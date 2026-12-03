@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "324613890502",
+    "project_id": "messmet-36ab0",
+    "storage_bucket": "messmet-36ab0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:324613890502:android:fc31933d5c2284d57552c7",
+        "android_client_info": {
+          "package_name": "com.messmate.ai"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "324613890502-cgu9nqs476lilsjr9j34shj9ejv8h2jj.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.messmate.ai",
+            "certificate_hash": "a34c95dc7167a746ab36fcccb6fa33422c4e52e5"
+          }
+        },
+        {
+          "client_id": "324613890502-24t42k0r336l1ptpp2ga4q1ae70rq51h.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCImJF-fW5-dtXds4_lPkYutu_xOfzuTAI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "324613890502-24t42k0r336l1ptpp2ga4q1ae70rq51h.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

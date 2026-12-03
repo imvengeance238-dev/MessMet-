@@ -1,0 +1,456 @@
+package com.messmate.ai.ui.navigation
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.paging.compose.collectAsLazyPagingItems
+import com.messmate.ai.domain.engine.MonthlyCalculationSummary
+import com.messmate.ai.domain.model.MemberRole
+import com.messmate.ai.ui.components.LiquidGlassBackdrop
+import com.messmate.ai.ui.components.SyncStatusBadge
+import com.messmate.ai.ui.components.shiftMonthKey
+import com.messmate.ai.ui.screens.*
+import com.messmate.ai.ui.theme.LocalStrings
+import com.messmate.ai.ui.viewmodel.*
+
+@Composable
+fun MessMateAppRoot(
+    mainViewModel: MainViewModel = hiltViewModel(),
+    authViewModel: AuthViewModel = hiltViewModel()
+) {
+    val session by mainViewModel.sessionState.collectAsStateWithLifecycle()
+    val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    when (session.entryDestination) {
+        AppEntryDestination.Splash -> SplashScreen()
+
+        AppEntryDestination.Auth -> AuthScreen(
+            uiState = authUiState,
+            currentLanguage = session.settings.language,
+            onLanguageChange = mainViewModel::setLanguage,
+            onLogin = authViewModel::loginWithEmail,
+            onRegister = authViewModel::registerWithEmail,
+            onGoogleSignIn = { authViewModel.signInWithGoogle(context) },
+            onForgotPassword = authViewModel::sendPasswordReset,
+            onDismissMessage = authViewModel::clearMessages
+        )
+
+        AppEntryDestination.ProfileCompletion -> ProfileCompletionScreen(
+            uid = session.uid.orEmpty(),
+            existingProfile = session.userProfile,
+            uiState = authUiState,
+            onSaveProfile = { name, email, phone, photo ->
+                authViewModel.completeProfile(session.uid.orEmpty(), name, email, phone, photo)
+            },
+            onSignOut = mainViewModel::signOut
+        )
+
+        AppEntryDestination.WorkspaceSetup -> session.userProfile?.let { profile ->
+            WorkspaceSetupScreen(
+                profile = profile,
+                uiState = authUiState,
+                onCreateMess = { messName -> authViewModel.createMessWorkspace(messName, profile) },
+                onJoinMess = { code -> authViewModel.joinMessByCode(code, profile) },
+                onSignOut = mainViewModel::signOut
+            )
+        }
+
+        AppEntryDestination.Home -> {
+            val mess = session.activeMess ?: return
+            val profile = session.userProfile ?: return
+            AuthenticatedMainScaffold(
+                session = session,
+                messId = mess.id,
+                userUid = profile.uid,
+                userName = profile.fullName,
+                mainViewModel = mainViewModel,
+                authViewModel = authViewModel
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AuthenticatedMainScaffold(
+    session: SessionUiState,
+    messId: String,
+    userUid: String,
+    userName: String,
+    mainViewModel: MainViewModel,
+    authViewModel: AuthViewModel
+) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: "dashboard"
+    val monthKey = session.settings.activeMonthKey
+    val isAdmin = session.isCurrentUserAdmin
+    val context = LocalContext.current
+
+    val s = LocalStrings.current
+    val bottomItems = listOf(
+        Triple("dashboard", s.navHome, Icons.Outlined.Dashboard),
+        Triple("attendance", s.navMeals, Icons.Outlined.Restaurant),
+        Triple("market", s.navMarket, Icons.Outlined.ShoppingBasket),
+        Triple("bills", s.navBills, Icons.Outlined.Receipt),
+        Triple("messages", s.navMessages, Icons.Outlined.Forum)
+    )
+
+    LiquidGlassBackdrop {
+        Scaffold(
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            topBar = {
+                TopAppBar(
+                    title = { Text("MessMate AI") },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent
+                    ),
+                    actions = {
+                        SyncStatusBadge(
+                            syncStatus = session.syncStatus,
+                            onSyncClick = mainViewModel::triggerManualSync
+                        )
+                        IconButton(onClick = { navController.navigate("reports") }) {
+                            Icon(Icons.Outlined.Assessment, contentDescription = "Reports")
+                        }
+                        IconButton(onClick = { navController.navigate("settings") }) {
+                            Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+                        }
+                    }
+                )
+            },
+            bottomBar = {
+                NavigationBar {
+                    bottomItems.forEach { (route, label, icon) ->
+                        NavigationBarItem(
+                            selected = currentRoute == route,
+                            onClick = {
+                                navController.navigate(route) {
+                                    popUpTo("dashboard") { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = { Icon(icon, contentDescription = label) },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = "dashboard",
+                modifier = Modifier.padding(innerPadding)
+            ) {
+                composable("dashboard") {
+                    val vm: DashboardViewModel = hiltViewModel()
+                    val dashState by remember(messId, userUid, monthKey) {
+                        vm.observeDashboard(messId, userUid, monthKey)
+                    }.collectAsStateWithLifecycle(initialValue = DashboardUiState(monthKey = monthKey))
+
+                    DashboardScreen(
+                        mess = session.activeMess!!,
+                        isAdmin = isAdmin,
+                        dashboard = dashState,
+                        showHandoverReminder = session.showMonthEndHandoverReminder,
+                        onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
+                        onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
+                        onNavigateRoute = { navController.navigate(it) }
+                    )
+                }
+
+                composable("members") {
+                    val vm: MembersViewModel = hiltViewModel()
+                    val paged = remember(messId) { vm.pagedMembers(messId) }.collectAsLazyPagingItems()
+                    val search by vm.searchQuery.collectAsStateWithLifecycle()
+                    val statusFilter by vm.statusFilter.collectAsStateWithLifecycle()
+                    val sortBy by vm.sortBy.collectAsStateWithLifecycle()
+                    val msg by vm.actionMessage.collectAsStateWithLifecycle()
+
+                    MemberDirectoryScreen(
+                        pagedMembers = paged,
+                        searchQuery = search,
+                        statusFilter = statusFilter,
+                        sortBy = sortBy,
+                        isAdmin = isAdmin,
+                        actionMessage = msg,
+                        onSearchChange = vm::updateSearch,
+                        onStatusFilterChange = vm::updateStatusFilter,
+                        onSortChange = vm::updateSortBy,
+                        onMemberClick = { uid -> navController.navigate("member_details/$uid") },
+                        onAddMember = { n, e, p -> vm.saveMember(messId, userUid, userName, null, n, e, p) },
+                        onDismissMessage = vm::clearMessage
+                    )
+                }
+
+                composable("member_details/{uid}") { entry ->
+                    val targetUid = entry.arguments?.getString("uid") ?: return@composable
+                    val vm: MembersViewModel = hiltViewModel()
+                    val details by remember(messId, targetUid, monthKey) {
+                        vm.observeMemberDetails(messId, targetUid, monthKey)
+                    }.collectAsStateWithLifecycle(initialValue = Triple(null, null, emptyList()))
+
+                    MemberDetailsScreen(
+                        member = details.first,
+                        bill = details.second,
+                        payments = details.third,
+                        isAdmin = isAdmin,
+                        onToggleStatus = { nextStatus -> vm.toggleStatus(messId, userUid, userName, targetUid, nextStatus) },
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable("attendance") {
+                    val vm: AttendanceAndRequestsViewModel = hiltViewModel()
+                    val dateIso by vm.selectedDateIso.collectAsStateWithLifecycle()
+                    val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val attendance by remember(messId, dateIso) { vm.observeDateAttendance(messId, dateIso) }.collectAsStateWithLifecycle(emptyList())
+                    val requests by remember(messId) { vm.observeAllRequests(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val feedback by vm.feedback.collectAsStateWithLifecycle()
+
+                    AttendanceScreen(
+                        selectedDateIso = dateIso,
+                        members = members,
+                        dateAttendance = attendance,
+                        requests = requests,
+                        isAdmin = isAdmin,
+                        currentUserUid = userUid,
+                        feedback = feedback,
+                        onDateChange = vm::setSelectedDate,
+                        onSetAttendance = { mUid, mName, period, st ->
+                            vm.setAttendance(messId, userUid, userName, mUid, mName, dateIso, period, st)
+                        },
+                        onSubmitCancellationRequest = { d, period, reason ->
+                            vm.submitCancellationRequest(messId, userUid, userName, d, period, reason)
+                        },
+                        onReviewRequest = { req, decision -> vm.reviewRequest(req, userUid, userName, decision) },
+                        onDismissFeedback = vm::clearFeedback
+                    )
+                }
+
+                composable("market") {
+                    val vm: MarketAndExpensesViewModel = hiltViewModel()
+                    val purchases by remember(messId, monthKey) { vm.observePurchases(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
+                    val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val feedback by vm.feedback.collectAsStateWithLifecycle()
+
+                    MarketScreen(
+                        monthKey = monthKey,
+                        purchases = purchases,
+                        members = members,
+                        isAdmin = isAdmin,
+                        feedback = feedback,
+                        onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
+                        onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
+                        onSavePurchase = { id, date, item, qty, unit, price, payer, notes ->
+                            vm.savePurchase(messId, userUid, userName, id, date, item, qty, unit, price, payer, notes)
+                        },
+                        onDeletePurchase = { vm.deletePurchase(messId, userUid, userName, it) },
+                        onDismissFeedback = vm::clearFeedback
+                    )
+                }
+
+                composable("expenses") {
+                    val vm: MarketAndExpensesViewModel = hiltViewModel()
+                    val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val gas by remember(messId, monthKey) { vm.observeGasConfig(messId, monthKey) }.collectAsStateWithLifecycle(null)
+                    val rents by remember(messId, monthKey) { vm.observeRents(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
+                    val other by remember(messId, monthKey) { vm.observeOtherExpenses(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
+                    val feedback by vm.feedback.collectAsStateWithLifecycle()
+
+                    ExpensesScreen(
+                        monthKey = monthKey,
+                        members = members,
+                        gasConfig = gas,
+                        rents = rents,
+                        otherExpenses = other,
+                        isAdmin = isAdmin,
+                        feedback = feedback,
+                        onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
+                        onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
+                        onUpdateGas = { amt -> vm.updateGasCharge(messId, monthKey, userUid, userName, amt) },
+                        onUpdateRent = { mUid, mName, amt, notes ->
+                            vm.updateMemberRent(messId, monthKey, mUid, mName, userUid, userName, amt, notes)
+                        },
+                        onSaveOtherExpense = { name, amt, date, method, assigned, custom, notes ->
+                            vm.saveOtherExpense(messId, userUid, userName, null, name, amt, date, method, assigned, custom, notes)
+                        },
+                        onDismissFeedback = vm::clearFeedback
+                    )
+                }
+
+                composable("payments") {
+                    val vm: PaymentsAndBillingViewModel = hiltViewModel()
+                    val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val payments by remember(messId, monthKey) { vm.observePayments(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
+                    val feedback by vm.feedback.collectAsStateWithLifecycle()
+
+                    PaymentsScreen(
+                        monthKey = monthKey,
+                        members = members,
+                        payments = payments,
+                        isAdmin = isAdmin,
+                        feedback = feedback,
+                        onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
+                        onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
+                        onSavePayment = { mUid, mName, amt, date, method, ref, notes ->
+                            vm.savePayment(messId, userUid, userName, null, mUid, mName, amt, date, method, ref, notes)
+                        },
+                        onDismissFeedback = vm::clearFeedback
+                    )
+                }
+
+                composable("bills") {
+                    val vm: PaymentsAndBillingViewModel = hiltViewModel()
+                    val summary by remember(messId, monthKey) {
+                        vm.observeCalculation(messId, monthKey)
+                    }.collectAsStateWithLifecycle(
+                        MonthlyCalculationSummary(monthKey, 0.0, 0.0, 0.0, 500.0, 0.0, 0.0, emptyList())
+                    )
+                    val snapshot by remember(messId, monthKey) { vm.observeSnapshot(messId, monthKey) }.collectAsStateWithLifecycle(null)
+                    val validation by vm.closingValidation.collectAsStateWithLifecycle()
+                    val feedback by vm.feedback.collectAsStateWithLifecycle()
+
+                    MonthlyBillsScreen(
+                        monthKey = monthKey,
+                        summary = summary,
+                        snapshot = snapshot,
+                        validationResult = validation,
+                        isAdmin = isAdmin,
+                        feedback = feedback,
+                        onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
+                        onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
+                        onCheckCloseValidation = { vm.checkCloseValidation(messId, monthKey) },
+                        onConfirmCloseMonth = { vm.closeMonth(messId, monthKey, userUid, userName) },
+                        onReopenMonth = { reason -> vm.reopenMonth(messId, monthKey, userUid, userName, reason) },
+                        onDismissValidation = vm::clearValidation,
+                        onDismissFeedback = vm::clearFeedback
+                    )
+                }
+
+                composable("messages") {
+                    val vm: MessagingViewModel = hiltViewModel()
+                    val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val conversations by remember(messId) { vm.observeAdminInbox(messId) }.collectAsStateWithLifecycle(emptyList())
+                    var selectedMemberUid by remember { mutableStateOf<String?>(null) }
+                    val threadMemberUid = if (isAdmin) selectedMemberUid else userUid
+                    val messages by remember(messId, threadMemberUid) {
+                        if (threadMemberUid == null) kotlinx.coroutines.flow.flowOf(emptyList())
+                        else vm.observeMessages("${messId}_$threadMemberUid")
+                    }.collectAsStateWithLifecycle(emptyList())
+
+                    LaunchedEffect(threadMemberUid, messages.size) {
+                        if (threadMemberUid != null) {
+                            vm.markRead(messId, threadMemberUid, userUid, if (isAdmin) MemberRole.ADMIN else MemberRole.MEMBER)
+                        }
+                    }
+
+                    PrivateMessagesScreen(
+                        isAdmin = isAdmin,
+                        currentUserUid = userUid,
+                        currentUserName = userName,
+                        members = members,
+                        conversations = conversations,
+                        selectedMemberUid = selectedMemberUid,
+                        messages = messages,
+                        onSelectConversation = { selectedMemberUid = it },
+                        onClearSelection = { selectedMemberUid = null },
+                        onSendMessage = { targetUid, targetName, text ->
+                            vm.sendMessage(
+                                messId, targetUid, targetName, userUid, userName,
+                                if (isAdmin) MemberRole.ADMIN else MemberRole.MEMBER, text
+                            )
+                        }
+                    )
+                }
+
+                composable("reports") {
+                    val vm: ReportsViewModel = hiltViewModel()
+                    val summary by remember(messId, monthKey) { vm.observeCalculation(messId, monthKey) }
+                        .collectAsStateWithLifecycle(MonthlyCalculationSummary(monthKey, 0.0, 0.0, 0.0, 500.0, 0.0, 0.0, emptyList()))
+                    val purchases by remember(messId, monthKey) { vm.observePurchases(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
+                    val payments by remember(messId, monthKey) { vm.observePayments(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
+                    val attendance by remember(messId, monthKey) { vm.observeAttendance(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
+                    val other by remember(messId, monthKey) { vm.observeOtherExpenses(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
+                    val snapshots by remember(messId) { vm.observeSnapshots(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val logs by remember(messId) { vm.observeAuditLogs(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val exportStatus by vm.exportStatus.collectAsStateWithLifecycle()
+
+                    ReportsScreen(
+                        monthKey = monthKey,
+                        summary = summary,
+                        purchases = purchases,
+                        payments = payments,
+                        attendance = attendance,
+                        otherExpenses = other,
+                        snapshots = snapshots,
+                        auditLogs = logs,
+                        exportStatus = exportStatus,
+                        onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
+                        onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
+                        onExportBills = { vm.exportBillsCsv(context, monthKey, summary.bills) },
+                        onExportMarket = { vm.exportMarketCsv(context, monthKey, purchases, members) },
+                        onExportPayments = { vm.exportPaymentsCsv(context, monthKey, payments, members) },
+                        onExportAttendance = { vm.exportAttendanceCsv(context, monthKey, attendance, members) },
+                        onDismissExportStatus = vm::clearStatus
+                    )
+                }
+
+                composable("ai_parser") {
+                    val vm: AiParserViewModel = hiltViewModel()
+                    val membersVm: MembersViewModel = hiltViewModel()
+                    val input by vm.commandInput.collectAsStateWithLifecycle()
+                    val parsed by vm.parsedResult.collectAsStateWithLifecycle()
+                    val feedback by vm.executionFeedback.collectAsStateWithLifecycle()
+                    val members by remember(messId) { membersVm.observeAllMembers(messId) }.collectAsStateWithLifecycle(emptyList())
+
+                    AiCommandParserScreen(
+                        isAdmin = isAdmin,
+                        commandInput = input,
+                        parsedResult = parsed,
+                        feedback = feedback,
+                        onInputChange = vm::updateInput,
+                        onParse = { vm.parseCommand(messId) },
+                        onConfirmExecute = { vm.confirmAndExecute(messId, userUid, userName, members) },
+                        onDismissPreview = vm::dismissPreview,
+                        onDismissFeedback = vm::clearFeedback
+                    )
+                }
+
+                composable("settings") {
+                    val membersVm: MembersViewModel = hiltViewModel()
+                    val members by remember(messId) { membersVm.observeAllMembers(messId) }.collectAsStateWithLifecycle(emptyList())
+
+                    SettingsAndAdminScreen(
+                        mess = session.activeMess,
+                        userProfile = session.userProfile,
+                        members = members,
+                        isAdmin = isAdmin,
+                        settings = session.settings,
+                        onThemeChange = mainViewModel::setThemeMode,
+                        onLanguageChange = mainViewModel::setLanguage,
+                        onReducedMotionChange = mainViewModel::setReducedMotion,
+                        onNotificationsChange = mainViewModel::setNotificationsEnabled,
+                        onLinkGoogle = { authViewModel.linkGoogleAccount(context) },
+                        onLinkEmailPassword = authViewModel::linkEmailPassword,
+                        onTransferAdmin = { targetUid -> membersVm.transferAdmin(messId, userUid, targetUid) },
+                        onSignOut = mainViewModel::signOut
+                    )
+                }
+            }
+        }
+    }
+}

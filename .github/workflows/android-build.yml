@@ -1,0 +1,175 @@
+name: Android Build
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build, Test & Sign
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # Decode the release keystore from the KEYSTORE_BASE64 secret into a
+      # temporary file outside the workspace. It is deleted again at the end
+      # of the job and never committed to the repository.
+      - name: Decode release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Release keystore decoded to \$RUNNER_TEMP/release.jks"
+          else
+            echo "::warning::KEYSTORE_BASE64 secret is not set - release APK will use the fallback (debug) signing key."
+          fi
+
+      # Each Gradle step retries up to 3 times: transient Maven Central /
+      # Plugin Portal errors are a known flake on shared runner IPs, and a
+      # failed resolution is cached as "missing" by Gradle, so retries use
+      # --refresh-dependencies to bust that poisoned cache entry.
+      - name: Run unit tests
+        run: |
+          set -o pipefail
+          set +e
+          {
+            rc=1
+            for attempt in 1 2 3; do
+              if [ "$attempt" = "1" ]; then
+                ./gradlew testDebugUnitTest
+              else
+                ./gradlew testDebugUnitTest --refresh-dependencies
+              fi
+              rc=$?
+              [ "$rc" -eq 0 ] && break
+              echo "::warning::./gradlew testDebugUnitTest failed (exit $rc) on attempt $attempt, retrying in 30s"
+              sleep 30
+            done
+            echo "$rc" > "$RUNNER_TEMP/step.rc"
+          } 2>&1 | tee "$RUNNER_TEMP/unit-tests.log"
+          exit "$(cat "$RUNNER_TEMP/step.rc")"
+
+      - name: Build Debug APK
+        run: |
+          set -o pipefail
+          set +e
+          {
+            rc=1
+            for attempt in 1 2 3; do
+              if [ "$attempt" = "1" ]; then
+                ./gradlew assembleDebug
+              else
+                ./gradlew assembleDebug --refresh-dependencies
+              fi
+              rc=$?
+              [ "$rc" -eq 0 ] && break
+              echo "::warning::./gradlew assembleDebug failed (exit $rc) on attempt $attempt, retrying in 30s"
+              sleep 30
+            done
+            echo "$rc" > "$RUNNER_TEMP/step.rc"
+          } 2>&1 | tee "$RUNNER_TEMP/assemble-debug.log"
+          exit "$(cat "$RUNNER_TEMP/step.rc")"
+
+      - name: Build Release APK
+        run: |
+          set -o pipefail
+          set +e
+          {
+            rc=1
+            for attempt in 1 2 3; do
+              if [ "$attempt" = "1" ]; then
+                ./gradlew assembleRelease
+              else
+                ./gradlew assembleRelease --refresh-dependencies
+              fi
+              rc=$?
+              [ "$rc" -eq 0 ] && break
+              echo "::warning::./gradlew assembleRelease failed (exit $rc) on attempt $attempt, retrying in 30s"
+              sleep 30
+            done
+            echo "$rc" > "$RUNNER_TEMP/step.rc"
+          } 2>&1 | tee "$RUNNER_TEMP/assemble-release.log"
+          exit "$(cat "$RUNNER_TEMP/step.rc")"
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+      # Prints the SHA-1/SHA-256 fingerprints of the certificate that signed
+      # each APK (keytool reads the APK signature block directly).
+      - name: Print APK certificate fingerprints (SHA1/SHA256)
+        run: |
+          for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
+            name=$(basename "$apk")
+            echo "==== keytool -printcert -jarfile $apk ===="
+            keytool -printcert -jarfile "$apk" | tee "$RUNNER_TEMP/$name.cert.txt"
+            sha1=$(grep -oE "SHA1: [0-9A-F:]+" "$RUNNER_TEMP/$name.cert.txt" | head -1 | cut -d' ' -f2)
+            sha256=$(grep -oE "SHA256: [0-9A-F:]+" "$RUNNER_TEMP/$name.cert.txt" | head -1 | cut -d' ' -f2)
+            echo "::notice::CERT $name SHA1=$sha1"
+            echo "::notice::CERT $name SHA256=$sha256"
+            {
+              echo "### $name"
+              echo "- SHA1: \`$sha1\`"
+              echo "- SHA256: \`$sha256\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      # Surfaces build/test errors as workflow annotations so they are visible
+      # even when the raw job logs cannot be downloaded.
+      - name: Publish failure diagnostics
+        if: failure()
+        run: |
+          shopt -s nullglob
+          found=0
+          for f in "$RUNNER_TEMP"/*.log; do
+            found=1
+            echo "::group::Diagnostics for $(basename "$f")"
+            grep -nE "^e: |error:|Execution failed|> Task .*FAILED|Caused by:|failing tests|expected:|java\.lang\.[A-Za-z.]*(Exception|Error)" "$f" \
+              | head -8 | while IFS= read -r line; do
+                line="${line//$'\r'/}"
+                line="${line//'%'/'%25'}"
+                line="${line//$'\n'/'%0A'}"
+                echo "::error::${line:0:600}"
+              done
+            tailtxt=$(tail -n 60 "$f")
+            tailtxt="${tailtxt//$'\r'/}"
+            tailtxt="${tailtxt//'%'/'%25'}"
+            tailtxt="${tailtxt//$'\n'/'%0A'}"
+            echo "::error::LOG TAIL ($(basename "$f")): ${tailtxt:0:60000}"
+            echo "::endgroup::"
+          done
+          if [ "$found" = "0" ]; then
+            echo "::error::No captured logs found - the job failed before a Gradle step ran."
+          fi
+
+      - name: Cleanup keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
