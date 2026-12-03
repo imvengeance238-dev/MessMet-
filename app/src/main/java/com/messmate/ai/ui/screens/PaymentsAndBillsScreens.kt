@@ -2,6 +2,7 @@ package com.messmate.ai.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -96,8 +97,8 @@ fun PaymentsScreen(
             title = { Text("Record Payment") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        members.take(3).forEach { m ->
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(members, key = { it.uid }) { m ->
                             FilterChip(
                                 selected = selectedMemberUid == m.uid,
                                 onClick = { selectedMemberUid = m.uid },

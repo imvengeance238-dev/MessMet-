@@ -2,6 +2,7 @@ package com.messmate.ai.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -142,8 +143,8 @@ fun MarketScreen(
                     OutlinedTextField(value = dateIso, onValueChange = { dateIso = it }, label = { Text("Date (yyyy-MM-dd)") })
                     if (members.isNotEmpty()) {
                         Text("Paid By:", style = MaterialTheme.typography.labelMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            members.take(3).forEach { m ->
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(members, key = { it.uid }) { m ->
                                 FilterChip(
                                     selected = paidByUid == m.uid,
                                     onClick = { paidByUid = m.uid },
@@ -314,8 +315,8 @@ fun ExpensesScreen(
                     }
                     if (method == ExpenseSharingMethod.INDIVIDUAL && members.isNotEmpty()) {
                         Text("Select 1 member:", style = MaterialTheme.typography.labelMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            members.take(3).forEach { m ->
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(members, key = { it.uid }) { m ->
                                 FilterChip(
                                     selected = selectedUids == setOf(m.uid),
                                     onClick = { selectedUids = setOf(m.uid) },

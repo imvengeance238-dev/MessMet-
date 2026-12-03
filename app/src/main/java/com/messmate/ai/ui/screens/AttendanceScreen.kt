@@ -15,6 +15,7 @@ import com.messmate.ai.domain.model.*
 import com.messmate.ai.ui.components.EmptyStateGlass
 import com.messmate.ai.ui.components.LiquidGlassCard
 import com.messmate.ai.ui.theme.LocalGlassPalette
+import com.messmate.ai.ui.theme.LocalStrings
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -36,6 +37,7 @@ fun AttendanceScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var showCancelDialog by remember { mutableStateOf(false) }
     val glass = LocalGlassPalette.current
+    val s = LocalStrings.current
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         if (feedback != null) {
@@ -49,7 +51,7 @@ fun AttendanceScreen(
         }
 
         TabRow(selectedTabIndex = selectedTab) {
-            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Daily Meals") })
+            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text(s.navMeals) })
             Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = {
                 val pending = requests.count { it.status == CancellationRequestStatus.PENDING }
                 Text(if (pending > 0) "Requests ($pending)" else "Requests")
@@ -70,19 +72,35 @@ fun AttendanceScreen(
                     }) { Icon(Icons.Outlined.ChevronLeft, "Previous day") }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(selectedDateIso, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Breakfast 0.5 • Lunch 1.0 • Dinner 0.5", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("0.5 / 1.0 / 0.5", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = {
                         val next = LocalDate.parse(selectedDateIso).plusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE)
                         onDateChange(next)
                     }) { Icon(Icons.Outlined.ChevronRight, "Next day") }
                 }
-                if (!isAdmin) {
+                if (isAdmin && members.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            members.forEach { m ->
+                                MealPeriod.entries.forEach { p ->
+                                    onSetAttendance(m.uid, m.fullName, p, AttendanceStatus.PRESENT)
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Outlined.DoneAll, null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(s.markAllPresent)
+                    }
+                } else if (!isAdmin) {
                     Spacer(modifier = Modifier.height(8.dp))
                     FilledTonalButton(onClick = { showCancelDialog = true }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Outlined.EventBusy, null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Request Meal Cancellation")
+                        Text("Request Meal Off")
                     }
                 }
             }
@@ -98,11 +116,11 @@ fun AttendanceScreen(
                     items(members, key = { it.uid }) { member ->
                         LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                             Text(member.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                             MealPeriod.entries.forEach { period ->
                                 val status = recordMap["${member.uid}_${period.name}"]?.status ?: AttendanceStatus.NOT_RECORDED
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -110,9 +128,9 @@ fun AttendanceScreen(
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         AttendanceStatus.entries.forEach { option ->
                                             val label = when (option) {
-                                                AttendanceStatus.PRESENT -> "P"
-                                                AttendanceStatus.ABSENT -> "A"
-                                                AttendanceStatus.NOT_RECORDED -> "?"
+                                                AttendanceStatus.PRESENT -> s.mealOn
+                                                AttendanceStatus.ABSENT -> s.mealOff
+                                                AttendanceStatus.NOT_RECORDED -> "—"
                                             }
                                             val selected = status == option
                                             FilterChip(
@@ -188,7 +206,7 @@ fun AttendanceScreen(
         var reason by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showCancelDialog = false },
-            title = { Text("Request Meal Cancellation") },
+            title = { Text("Request Meal Off") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Date: $selectedDateIso")

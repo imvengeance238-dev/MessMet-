@@ -4,7 +4,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,7 +17,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -45,31 +43,11 @@ fun LiquidGlassBackdrop(
         modifier = modifier
             .fillMaxSize()
             .background(
-                Brush.linearGradient(
-                    colors = listOf(glass.backdropStart, glass.backdropMid, glass.backdropEnd)
+                Brush.verticalGradient(
+                    colors = listOf(glass.backdropTop, glass.backdropBottom)
                 )
             )
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(glass.orbPrimary, Color.Transparent),
-                    center = Offset(size.width * 0.15f, size.height * 0.18f),
-                    radius = size.minDimension * 0.65f
-                ),
-                radius = size.minDimension * 0.65f,
-                center = Offset(size.width * 0.15f, size.height * 0.18f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(glass.orbSecondary, Color.Transparent),
-                    center = Offset(size.width * 0.88f, size.height * 0.72f),
-                    radius = size.minDimension * 0.7f
-                ),
-                radius = size.minDimension * 0.7f,
-                center = Offset(size.width * 0.88f, size.height * 0.72f)
-            )
-        }
         CompositionLocalProvider(LocalContentColor provides onBg) {
             Box(modifier = Modifier.fillMaxSize(), content = content)
         }
@@ -85,7 +63,7 @@ fun LiquidGlassCard(
 ) {
     val glass = LocalGlassPalette.current
     val reducedMotion = LocalReducedMotion.current
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(20.dp)
     val bgColor = if (elevated) glass.glassSurfaceElevated else glass.glassSurface
     val borderBrush = Brush.verticalGradient(
         colors = listOf(glass.glassBorderTop, glass.glassBorderBottom)
@@ -106,7 +84,7 @@ fun LiquidGlassCard(
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, borderBrush),
         tonalElevation = 0.dp,
-        shadowElevation = if (elevated) 8.dp else 3.dp
+        shadowElevation = if (elevated) 6.dp else 2.dp
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -133,7 +111,7 @@ fun MetricTile(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.16f)),
+                    .background(accentColor.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
@@ -182,9 +160,9 @@ fun SyncStatusBadge(
     Surface(
         onClick = onSyncClick,
         shape = RoundedCornerShape(50),
-        color = color.copy(alpha = 0.14f),
+        color = color.copy(alpha = 0.12f),
         contentColor = color,
-        border = BorderStroke(1.dp, color.copy(alpha = 0.35f))
+        border = BorderStroke(1.dp, color.copy(alpha = 0.30f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -296,9 +274,9 @@ fun ErrorBannerGlass(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = negative.copy(alpha = 0.14f),
+        color = negative.copy(alpha = 0.12f),
         contentColor = negative,
-        border = BorderStroke(1.dp, negative.copy(alpha = 0.4f))
+        border = BorderStroke(1.dp, negative.copy(alpha = 0.35f))
     ) {
         Row(
             modifier = Modifier.padding(12.dp),

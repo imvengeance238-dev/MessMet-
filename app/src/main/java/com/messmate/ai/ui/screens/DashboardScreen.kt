@@ -1,5 +1,6 @@
 package com.messmate.ai.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -8,6 +9,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.messmate.ai.domain.model.Mess
@@ -28,6 +33,8 @@ fun DashboardScreen(
 ) {
     val glass = LocalGlassPalette.current
     val s = LocalStrings.current
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -43,11 +50,24 @@ fun DashboardScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(mess.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text(
-                            if (isAdmin) "${s.adminWorkspace} • ${s.inviteLabel}: ${mess.inviteCode}" else s.memberWorkspace,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                if (isAdmin) "${s.adminWorkspace} • ${s.inviteLabel}: ${mess.inviteCode}" else s.memberWorkspace,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (isAdmin) {
+                                IconButton(
+                                    onClick = {
+                                        clipboard.setText(AnnotatedString(mess.inviteCode))
+                                        Toast.makeText(context, s.copiedToast, Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy invite code", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
                     }
                     AssistChip(
                         onClick = { onNavigateRoute("settings") },
@@ -77,10 +97,7 @@ fun DashboardScreen(
                         Icon(Icons.Outlined.NotificationsActive, null, tint = glass.warning)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(s.adminHandover, style = MaterialTheme.typography.titleMedium, color = glass.warning)
-                            Text(
-                                "Month-end handover reminder",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
+                            Text("Month-end handover reminder", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
@@ -94,6 +111,28 @@ fun DashboardScreen(
                 onPreviousMonth = onPreviousMonth,
                 onNextMonth = onNextMonth
             )
+        }
+
+        item(key = "quick_actions") {
+            LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                Text(s.quickActions, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickActionTile(s.navMeals, Icons.Outlined.Restaurant, Modifier.weight(1f)) { onNavigateRoute("attendance") }
+                    QuickActionTile(s.navMarket, Icons.Outlined.ShoppingBasket, Modifier.weight(1f)) { onNavigateRoute("market") }
+                    QuickActionTile(s.payments, Icons.Outlined.Payments, Modifier.weight(1f)) { onNavigateRoute("payments") }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickActionTile(s.members, Icons.Outlined.Groups, Modifier.weight(1f)) { onNavigateRoute("members") }
+                    QuickActionTile(s.expenses, Icons.Outlined.ReceiptLong, Modifier.weight(1f)) { onNavigateRoute("expenses") }
+                    if (isAdmin) {
+                        QuickActionTile(s.offlineAi, Icons.Outlined.AutoAwesome, Modifier.weight(1f)) { onNavigateRoute("ai_parser") }
+                    } else {
+                        QuickActionTile(s.reports, Icons.Outlined.Assessment, Modifier.weight(1f)) { onNavigateRoute("reports") }
+                    }
+                }
+            }
         }
 
         if (isAdmin) {
@@ -212,36 +251,25 @@ fun DashboardScreen(
                 }
             }
         }
+    }
+}
 
-        item(key = "quick_actions") {
-            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text(s.quickActions, style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { onNavigateRoute("members") }, modifier = Modifier.weight(1f)) {
-                        Text(s.members)
-                    }
-                    FilledTonalButton(onClick = { onNavigateRoute("expenses") }, modifier = Modifier.weight(1f)) {
-                        Text(s.expenses)
-                    }
-                    FilledTonalButton(onClick = { onNavigateRoute("reports") }, modifier = Modifier.weight(1f)) {
-                        Text(s.reports)
-                    }
-                }
-                if (isAdmin) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onNavigateRoute("ai_parser") }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Outlined.AutoAwesome, null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(s.offlineAi)
-                        }
-                        OutlinedButton(onClick = { onNavigateRoute("payments") }, modifier = Modifier.weight(1f)) {
-                            Text(s.payments)
-                        }
-                    }
-                }
-            }
+@Composable
+private fun QuickActionTile(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = modifier.height(68.dp),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
     }
 }
