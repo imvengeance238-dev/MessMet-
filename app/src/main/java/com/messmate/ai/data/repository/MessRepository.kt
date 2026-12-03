@@ -33,6 +33,8 @@ class MessRepository @Inject constructor(
     private val authRepository: AuthRepository,
     private val roleManager: RoleManager
 ) {
+    fun observeAllMesses(): Flow<List<Mess>> = messDao.observeAllMesses().map { it.map { e -> e.toDomain() } }
+
     fun observeMess(messId: String): Flow<Mess?> = messDao.observeMess(messId).map { it?.toDomain() }
 
     fun observeAllMembers(messId: String): Flow<List<Member>> =
@@ -269,6 +271,68 @@ class MessRepository @Inject constructor(
                 "ADMIN_TRANSFER", "MESS", messId,
                 "Transferred Admin role from ${currentAdmin.fullName} to ${targetMember.fullName}"
             )
+        }
+    }
+
+
+    suspend fun switchActiveMess(uid: String, messId: String) = withContext(Dispatchers.IO) {
+        authRepository.updateActiveMess(uid, messId)
+    }
+
+    suspend fun renameMess(messId: String, actorUid: String, actorName: String, newName: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                require(newName.isNotBlank()) { "Mess name cannot be empty." }
+                val mess = messDao.getMess(messId)?.toDomain() ?: error("Mess not found.")
+                require(mess.currentAdminUid == actorUid) { "Only Admin can rename the mess." }
+                val now = System.currentTimeMillis()
+                val updated = mess.copy(name = newName.trim(), updatedAt = now, version = mess.version + 1)
+                messDao.upsertMess(updated.toEntity())
+                syncManager.enqueueUpsert(
+                    messId, FirestoreCollections.MESSES, messId,
+                    mapOf("name" to updated.name, "updatedAt" to now, "version" to updated.version),
+                    mess.version
+                )
+                logAudit(messId, actorUid, actorName, "RENAME_MESS", "MESS", messId, "Renamed mess to '${updated.name}'")
+            }
+        }
+
+    suspend fun removeMemberPermanently(
+        messId: String,
+        actorUid: String,
+        actorName: String,
+        targetUid: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val mess = messDao.getMess(messId)?.toDomain() ?: error("Mess not found.")
+            require(mess.currentAdminUid == actorUid) { "Only Admin can remove members." }
+            require(targetUid != mess.currentAdminUid) { "Cannot remove the current Admin." }
+            val member = memberDao.getMember(messId, targetUid)?.toDomain()
+            memberDao.deleteMember(messId, targetUid)
+            syncManager.enqueueDelete(messId, FirestoreCollections.MEMBERS, "${messId}_$targetUid")
+            logAudit(messId, actorUid, actorName, "REMOVE_MEMBER", "MEMBER", targetUid, "Removed member ${member?.fullName ?: targetUid}")
+        }
+    }
+
+    suspend fun leaveMess(messId: String, uid: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val mess = messDao.getMess(messId)?.toDomain() ?: error("Mess not found.")
+            require(mess.currentAdminUid != uid) { "Transfer Admin role or delete the mess before leaving." }
+            memberDao.deleteMember(messId, uid)
+            syncManager.enqueueDelete(messId, FirestoreCollections.MEMBERS, "${messId}_$uid")
+            messDao.deleteMessById(messId)
+            authRepository.updateActiveMess(uid, null)
+        }
+    }
+
+    suspend fun deleteMessWorkspace(messId: String, adminUid: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val mess = messDao.getMess(messId)?.toDomain() ?: error("Mess not found.")
+            require(mess.currentAdminUid == adminUid) { "Only the current Admin can delete this mess." }
+            memberDao.deleteMembersByMess(messId)
+            messDao.deleteMessById(messId)
+            syncManager.enqueueDelete(messId, FirestoreCollections.MESSES, messId)
+            authRepository.updateActiveMess(adminUid, null)
         }
     }
 

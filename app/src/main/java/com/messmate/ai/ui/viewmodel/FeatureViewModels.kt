@@ -275,6 +275,14 @@ class MembersViewModel @Inject constructor(
         }
     }
 
+    fun removeMember(messId: String, actorUid: String, actorName: String, targetUid: String) {
+        viewModelScope.launch {
+            messRepository.removeMemberPermanently(messId, actorUid, actorName, targetUid)
+                .onSuccess { _actionMessage.value = "Member removed." }
+                .onFailure { _actionMessage.value = it.localizedMessage }
+        }
+    }
+
     fun transferAdmin(messId: String, currentAdminUid: String, targetUid: String) {
         viewModelScope.launch {
             messRepository.transferAdminResponsibility(messId, currentAdminUid, targetUid)
@@ -491,6 +499,14 @@ class MessagingViewModel @Inject constructor(
         viewModelScope.launch {
             messagingRepository.sendMessage(messId, memberUid, memberName, senderUid, senderName, senderRole, text)
         }
+    }
+
+    fun editMessage(messId: String, message: ChatMessage, newText: String) {
+        viewModelScope.launch { messagingRepository.editMessage(messId, message, newText) }
+    }
+
+    fun deleteMessage(messId: String, messageId: String) {
+        viewModelScope.launch { messagingRepository.deleteMessage(messId, messageId) }
     }
 
     fun markRead(messId: String, memberUid: String, readerUid: String, readerRole: MemberRole) {

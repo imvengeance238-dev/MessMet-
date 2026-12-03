@@ -90,6 +90,7 @@ class MainViewModel @Inject constructor(
             profile.activeMessId.isNullOrBlank() || mess == null -> AppEntryDestination.WorkspaceSetup
             else -> AppEntryDestination.Home
         }
+        realtimeSyncManager.updateUserContext(uid, mess?.currentAdminUid, settings.notificationsEnabled)
         val isAdmin = roleManager.isCurrentAdmin(mess, uid)
         val today = LocalDate.now()
         val handoverReminder = roleManager.shouldShowMonthEndAdminHandoverReminder(
@@ -137,6 +138,36 @@ class MainViewModel @Inject constructor(
 
     fun triggerManualSync() {
         syncManager.scheduleSync()
+    }
+
+
+    fun observeAllMesses(): Flow<List<Mess>> = messRepository.observeAllMesses()
+
+    fun switchMess(messId: String) {
+        val uid = sessionState.value.uid ?: return
+        viewModelScope.launch { messRepository.switchActiveMess(uid, messId) }
+    }
+
+    fun renameMess(newName: String) {
+        val s = sessionState.value
+        val messId = s.activeMess?.id ?: return
+        val uid = s.uid ?: return
+        val name = s.userProfile?.fullName ?: "Admin"
+        viewModelScope.launch { messRepository.renameMess(messId, uid, name, newName) }
+    }
+
+    fun leaveCurrentMess() {
+        val s = sessionState.value
+        val messId = s.activeMess?.id ?: return
+        val uid = s.uid ?: return
+        viewModelScope.launch { messRepository.leaveMess(messId, uid) }
+    }
+
+    fun deleteCurrentMess() {
+        val s = sessionState.value
+        val messId = s.activeMess?.id ?: return
+        val uid = s.uid ?: return
+        viewModelScope.launch { messRepository.deleteMessWorkspace(messId, uid) }
     }
 
     fun signOut() {

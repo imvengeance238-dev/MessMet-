@@ -275,7 +275,12 @@ private fun AuthenticatedMainScaffold(
                         bill = details.second,
                         payments = details.third,
                         isAdmin = isAdmin,
-                        onToggleStatus = { nextStatus -> vm.toggleStatus(messId, userUid, userName, targetUid, nextStatus) }
+                        onEditMember = { n, e, p -> vm.saveMember(messId, userUid, userName, targetUid, n, e, p) },
+                        onToggleStatus = { nextStatus -> vm.toggleStatus(messId, userUid, userName, targetUid, nextStatus) },
+                        onRemoveMember = {
+                            vm.removeMember(messId, userUid, userName, targetUid)
+                            navController.popBackStack()
+                        }
                     )
                 }
 
@@ -439,7 +444,9 @@ private fun AuthenticatedMainScaffold(
                                 messId, targetUid, targetName, userUid, userName,
                                 if (isAdmin) MemberRole.ADMIN else MemberRole.MEMBER, text
                             )
-                        }
+                        },
+                        onEditMessage = { msg, newText -> vm.editMessage(messId, msg, newText) },
+                        onDeleteMessage = { msgId -> vm.deleteMessage(messId, msgId) }
                     )
                 }
 
@@ -500,14 +507,20 @@ private fun AuthenticatedMainScaffold(
                 composable("settings") {
                     val membersVm: MembersViewModel = hiltViewModel()
                     val members by remember(messId) { membersVm.observeAllMembers(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val allMesses by remember { mainViewModel.observeAllMesses() }.collectAsStateWithLifecycle(emptyList())
 
                     SettingsAndAdminScreen(
                         mess = session.activeMess,
+                        allMesses = allMesses,
                         userProfile = session.userProfile,
                         members = members,
                         isAdmin = isAdmin,
                         settings = session.settings,
                         onOpenProfile = { navController.navigate("profile") { launchSingleTop = true } },
+                        onSwitchMess = mainViewModel::switchMess,
+                        onRenameMess = mainViewModel::renameMess,
+                        onLeaveMess = mainViewModel::leaveCurrentMess,
+                        onDeleteMess = mainViewModel::deleteCurrentMess,
                         onThemeChange = mainViewModel::setThemeMode,
                         onLanguageChange = mainViewModel::setLanguage,
                         onReducedMotionChange = mainViewModel::setReducedMotion,

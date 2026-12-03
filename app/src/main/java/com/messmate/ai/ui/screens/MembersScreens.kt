@@ -185,8 +185,12 @@ fun MemberDetailsScreen(
     bill: MonthlyBill?,
     payments: List<Payment>,
     isAdmin: Boolean,
-    onToggleStatus: (MembershipStatus) -> Unit
+    onEditMember: (String, String, String) -> Unit,
+    onToggleStatus: (MembershipStatus) -> Unit,
+    onRemoveMember: () -> Unit
 ) {
+    var showEditDialog by remember { mutableStateOf(false) }
+    var showRemoveConfirm by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -211,16 +215,37 @@ fun MemberDetailsScreen(
                         if (member.email.isNotBlank()) Text(member.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                if (isAdmin && member.role != MemberRole.ADMIN) {
+                if (isAdmin) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedButton(
-                        onClick = {
-                            val next = if (member.status == MembershipStatus.ACTIVE) MembershipStatus.INACTIVE else MembershipStatus.ACTIVE
-                            onToggleStatus(next)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (member.status == MembershipStatus.ACTIVE) "Deactivate Member (Keep History)" else "Reactivate Member")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        FilledTonalButton(onClick = { showEditDialog = true }, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Outlined.Edit, null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Edit")
+                        }
+                        if (member.role != MemberRole.ADMIN) {
+                            OutlinedButton(
+                                onClick = {
+                                    val next = if (member.status == MembershipStatus.ACTIVE) MembershipStatus.INACTIVE else MembershipStatus.ACTIVE
+                                    onToggleStatus(next)
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (member.status == MembershipStatus.ACTIVE) "Deactivate" else "Activate")
+                            }
+                        }
+                    }
+                    if (member.role != MemberRole.ADMIN) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TextButton(
+                            onClick = { showRemoveConfirm = true },
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Remove Member Permanently")
+                        }
                     }
                 }
             }
@@ -264,5 +289,44 @@ fun MemberDetailsScreen(
                 }
             }
         }
+    }
+
+    if (showEditDialog) {
+        var name by remember(member) { mutableStateOf(member.fullName) }
+        var email by remember(member) { mutableStateOf(member.email) }
+        var phone by remember(member) { mutableStateOf(member.phoneNumber) }
+        AlertDialog(
+            onDismissRequest = { showEditDialog = false },
+            title = { Text("Edit Member") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name *") })
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone *") })
+                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") })
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { onEditMember(name, email, phone); showEditDialog = false },
+                    enabled = name.isNotBlank() && phone.isNotBlank()
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showEditDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showRemoveConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRemoveConfirm = false },
+            title = { Text("Remove ${member.fullName}?") },
+            text = { Text("This removes the member from the directory across all devices.") },
+            confirmButton = {
+                Button(
+                    onClick = { showRemoveConfirm = false; onRemoveMember() },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { showRemoveConfirm = false }) { Text("Cancel") } }
+        )
     }
 }

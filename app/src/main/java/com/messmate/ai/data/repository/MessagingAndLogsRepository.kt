@@ -107,6 +107,34 @@ class MessagingAndLogsRepository @Inject constructor(
         }
     }
 
+
+    suspend fun editMessage(
+        messId: String,
+        message: ChatMessage,
+        newText: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(newText.isNotBlank()) { "Message cannot be empty." }
+            val updated = message.copy(text = newText.trim(), syncState = SyncState.PENDING)
+            messagingDao.upsertMessage(updated.toEntity())
+            syncManager.enqueueUpsert(
+                messId, FirestoreCollections.MESSAGES, message.id,
+                mapOf("text" to updated.text),
+                0L
+            )
+        }
+    }
+
+    suspend fun deleteMessage(
+        messId: String,
+        messageId: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            messagingDao.deleteMessageById(messageId)
+            syncManager.enqueueDelete(messId, FirestoreCollections.MESSAGES, messageId)
+        }
+    }
+
     suspend fun markConversationRead(
         messId: String,
         memberUid: String,

@@ -131,8 +131,11 @@ fun PrivateMessagesScreen(
     messages: List<ChatMessage>,
     onSelectConversation: (String) -> Unit,
     onClearSelection: () -> Unit,
-    onSendMessage: (String, String, String) -> Unit
+    onSendMessage: (String, String, String) -> Unit,
+    onEditMessage: (ChatMessage, String) -> Unit,
+    onDeleteMessage: (String) -> Unit
 ) {
+    var editingMsg by remember { mutableStateOf<ChatMessage?>(null) }
     val activeThreadMemberUid = if (isAdmin) selectedMemberUid else currentUserUid
 
     if (isAdmin && activeThreadMemberUid == null) {
@@ -206,7 +209,23 @@ fun PrivateMessagesScreen(
                             elevated = isMine,
                             modifier = Modifier.widthIn(max = 280.dp)
                         ) {
-                            Text(msg.senderName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(msg.senderName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                if (isMine || isAdmin) {
+                                    Row {
+                                        IconButton(onClick = { editingMsg = msg }, modifier = Modifier.size(22.dp)) {
+                                            Icon(Icons.Outlined.Edit, "Edit", modifier = Modifier.size(14.dp))
+                                        }
+                                        IconButton(onClick = { onDeleteMessage(msg.id) }, modifier = Modifier.size(22.dp)) {
+                                            Icon(Icons.Outlined.DeleteOutline, "Delete", modifier = Modifier.size(14.dp))
+                                        }
+                                    }
+                                }
+                            }
                             Text(msg.text, style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 "${timeFmt.format(Date(msg.sentAt))} • ${if (msg.isRead) "Read" else "Sent"}",
@@ -236,6 +255,27 @@ fun PrivateMessagesScreen(
                 ) { Icon(Icons.Outlined.Send, "Send") }
             }
         }
+    }
+
+    if (editingMsg != null) {
+        var editedText by remember(editingMsg) { mutableStateOf(editingMsg?.text.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { editingMsg = null },
+            title = { Text("Edit Message") },
+            text = {
+                OutlinedTextField(value = editedText, onValueChange = { editedText = it }, modifier = Modifier.fillMaxWidth())
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        editingMsg?.let { onEditMessage(it, editedText) }
+                        editingMsg = null
+                    },
+                    enabled = editedText.isNotBlank()
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editingMsg = null }) { Text("Cancel") } }
+        )
     }
 }
 
@@ -328,11 +368,16 @@ fun AiCommandParserScreen(
 @Composable
 fun SettingsAndAdminScreen(
     mess: Mess?,
+    allMesses: List<Mess>,
     userProfile: UserProfile?,
     members: List<Member>,
     isAdmin: Boolean,
     settings: AppSettings,
     onOpenProfile: () -> Unit,
+    onSwitchMess: (String) -> Unit,
+    onRenameMess: (String) -> Unit,
+    onLeaveMess: () -> Unit,
+    onDeleteMess: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onReducedMotionChange: (Boolean) -> Unit,
@@ -345,6 +390,8 @@ fun SettingsAndAdminScreen(
     val s = LocalStrings.current
     var showLinkEmailDialog by remember { mutableStateOf(false) }
     var transferTargetUid by remember { mutableStateOf<String?>(null) }
+    var showRenameMessDialog by remember { mutableStateOf(false) }
+    var showDeleteMessConfirm by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -512,6 +559,51 @@ fun SettingsAndAdminScreen(
             }
         }
 
+        // Workspace Management (Switch / Rename / Leave / Delete)
+        if (mess != null) {
+            item(key = "workspace_section") {
+                LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("Mess Workspace", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    if (isAdmin) {
+                        SettingsRowItem(
+                            icon = Icons.Outlined.Edit,
+                            title = "Rename Mess",
+                            subtitle = mess.name,
+                            onClick = { showRenameMessDialog = true }
+                        )
+                        HorizontalDivider()
+                    }
+                    if (allMesses.size > 1) {
+                        allMesses.filter { it.id != mess.id }.forEach { other ->
+                            SettingsRowItem(
+                                icon = Icons.Outlined.SwapHoriz,
+                                title = "Switch to ${other.name}",
+                                subtitle = "Code: ${other.inviteCode}",
+                                onClick = { onSwitchMess(other.id) }
+                            )
+                            HorizontalDivider()
+                        }
+                    }
+                    if (isAdmin) {
+                        SettingsRowItem(
+                            icon = Icons.Outlined.DeleteForever,
+                            title = "Delete Mess Workspace",
+                            subtitle = "Deletes this mess and returns to setup",
+                            onClick = { showDeleteMessConfirm = true }
+                        )
+                    } else {
+                        SettingsRowItem(
+                            icon = Icons.Outlined.ExitToApp,
+                            title = "Leave Mess",
+                            subtitle = mess.name,
+                            onClick = onLeaveMess
+                        )
+                    }
+                }
+            }
+        }
+
         // Sign Out
         item(key = "sign_out") {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -560,6 +652,34 @@ fun SettingsAndAdminScreen(
                 }) { Text("Confirm") }
             },
             dismissButton = { TextButton(onClick = { transferTargetUid = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (showRenameMessDialog && mess != null) {
+        var newMessName by remember(mess) { mutableStateOf(mess.name) }
+        AlertDialog(
+            onDismissRequest = { showRenameMessDialog = false },
+            title = { Text("Rename Mess") },
+            text = { OutlinedTextField(value = newMessName, onValueChange = { newMessName = it }, label = { Text("Mess Name") }) },
+            confirmButton = {
+                Button(onClick = { onRenameMess(newMessName); showRenameMessDialog = false }, enabled = newMessName.isNotBlank()) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showRenameMessDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showDeleteMessConfirm && mess != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteMessConfirm = false },
+            title = { Text("Delete '${mess.name}'?") },
+            text = { Text("This deletes the mess workspace and returns you to workspace setup.") },
+            confirmButton = {
+                Button(
+                    onClick = { showDeleteMessConfirm = false; onDeleteMess() },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteMessConfirm = false }) { Text("Cancel") } }
         )
     }
 }
