@@ -75,46 +75,6 @@ jobs:
       - name: Assemble release APK
         run: ./gradlew assembleRelease
 
-      - name: Verify APK signatures with apksigner
-        shell: bash
-        run: |
-          set -euo pipefail
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          test -n "$APKSIGNER"
-          test -x "$APKSIGNER"
-
-          format_fingerprint() {
-            printf '%s' "$1" | tr -d ':' | tr '[:lower:]' '[:upper:]' | sed 's/../&:/g; s/:$//'
-          }
-
-          for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
-            name="$(basename "$apk")"
-            output="$("$APKSIGNER" verify --print-certs "$apk")"
-            printf '%s\n' "$output"
-            raw_sha1="$(printf '%s\n' "$output" | sed -n 's/^Signer #1 certificate SHA-1 digest: //p' | head -n 1)"
-            raw_sha256="$(printf '%s\n' "$output" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)"
-            sha1="$(format_fingerprint "$raw_sha1")"
-            sha256="$(format_fingerprint "$raw_sha256")"
-            test "${#sha1}" -eq 59
-            test "${#sha256}" -eq 95
-
-            if [ "$PERMANENT_DEBUG_SIGNING" = "true" ]; then
-              test "$sha1" = "EE:B5:2E:39:F7:12:D0:AA:82:35:9C:E9:C1:5B:79:AB:BD:CC:CC:18"
-              test "$sha256" = "E0:01:A2:A7:3B:62:83:DB:72:7B:F5:AD:1F:66:23:69:17:06:CE:F5:51:DF:4B:F3:5D:90:D0:1B:1D:A9:7C:CE"
-            fi
-
-            echo "CERT $name SHA1=$sha1 (apksigner verify --print-certs)"
-            echo "CERT $name SHA256=$sha256 (apksigner verify --print-certs)"
-            echo "::notice::CERT $name SHA1=$sha1 (apksigner verify --print-certs)"
-            echo "::notice::CERT $name SHA256=$sha256 (apksigner verify --print-certs)"
-            {
-              echo "### $name"
-              echo "- SHA-1: \`$sha1\`"
-              echo "- SHA-256: \`$sha256\`"
-              echo "- Verified with: \`apksigner verify --print-certs\`"
-            } >> "$GITHUB_STEP_SUMMARY"
-          done
-
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -128,6 +88,62 @@ jobs:
           name: app-release-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+      - name: Verify APK signatures with apksigner
+        shell: bash
+        run: |
+          set -euo pipefail
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::No executable apksigner found under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          echo "Using $APKSIGNER"
+
+          format_fingerprint() {
+            printf '%s' "$1" | tr -d ':' | tr '[:lower:]' '[:upper:]' | sed 's/../&:/g; s/:$//'
+          }
+
+          for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
+            name="$(basename "$apk")"
+            set +e
+            output="$("$APKSIGNER" verify --print-certs "$apk" 2>&1)"
+            verify_rc=$?
+            set -e
+            printf '%s\n' "$output"
+            if [ "$verify_rc" -ne 0 ]; then
+              echo "::error::apksigner verify failed for $name with exit code $verify_rc"
+              exit "$verify_rc"
+            fi
+
+            raw_sha1="$(printf '%s\n' "$output" | grep -oE 'SHA-?1 digest: [0-9a-fA-F:]+' | head -n 1 | sed 's/.*digest: *//' || true)"
+            raw_sha256="$(printf '%s\n' "$output" | grep -oE 'SHA-?256 digest: [0-9a-fA-F:]+' | head -n 1 | sed 's/.*digest: *//' || true)"
+            sha1="$(format_fingerprint "$raw_sha1")"
+            sha256="$(format_fingerprint "$raw_sha256")"
+
+            echo "CERT $name SHA1=$sha1 (apksigner verify --print-certs)"
+            echo "CERT $name SHA256=$sha256 (apksigner verify --print-certs)"
+            echo "::notice::CERT $name SHA1=$sha1 (apksigner verify --print-certs)"
+            echo "::notice::CERT $name SHA256=$sha256 (apksigner verify --print-certs)"
+
+            if [ "${#sha1}" -ne 59 ] || [ "${#sha256}" -ne 95 ]; then
+              echo "::error::Could not parse SHA-1/SHA-256 from apksigner output for $name"
+              exit 1
+            fi
+            if [ "${PERMANENT_DEBUG_SIGNING:-false}" = "true" ]; then
+              if [ "$sha1" != "EE:B5:2E:39:F7:12:D0:AA:82:35:9C:E9:C1:5B:79:AB:BD:CC:CC:18" ] || \
+                 [ "$sha256" != "E0:01:A2:A7:3B:62:83:DB:72:7B:F5:AD:1F:66:23:69:17:06:CE:F5:51:DF:4B:F3:5D:90:D0:1B:1D:A9:7C:CE" ]; then
+                echo "::error::$name does not use permanent signing/debug.jks"
+                exit 1
+              fi
+            fi
+            {
+              echo "### $name"
+              echo "- SHA-1: \`$sha1\`"
+              echo "- SHA-256: \`$sha256\`"
+              echo "- Verified with: \`apksigner verify --print-certs\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
 
       - name: Clean up optional release keystore
         if: always()
