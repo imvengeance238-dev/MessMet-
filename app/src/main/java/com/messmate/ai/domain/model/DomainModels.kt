@@ -1,0 +1,254 @@
+package com.messmate.ai.domain.model
+
+data class UserProfile(
+    val uid: String,
+    val fullName: String,
+    val email: String,
+    val phoneNumber: String,
+    val photoUrl: String? = null,
+    val activeMessId: String? = null,
+    val linkedProviders: List<String> = emptyList(),
+    val profileCompleted: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+data class Mess(
+    val id: String,
+    val name: String,
+    val currentAdminUid: String,
+    val inviteCode: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val version: Long = 1L
+)
+
+data class Member(
+    val uid: String,
+    val messId: String,
+    val fullName: String,
+    val email: String,
+    val phoneNumber: String,
+    val photoUrl: String? = null,
+    val role: MemberRole = MemberRole.MEMBER,
+    val status: MembershipStatus = MembershipStatus.ACTIVE,
+    val joiningDate: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val version: Long = 1L,
+    val syncState: SyncState = SyncState.SYNCED
+)
+
+data class AttendanceRecord(
+    val id: String,
+    val messId: String,
+    val memberUid: String,
+    val dateIso: String,
+    val mealPeriod: MealPeriod,
+    val status: AttendanceStatus,
+    val updatedByUid: String,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val version: Long = 1L,
+    val syncState: SyncState = SyncState.SYNCED
+) {
+    val monthKey: String get() = dateIso.take(7)
+}
+
+data class MealCancellationRequest(
+    val id: String,
+    val messId: String,
+    val memberUid: String,
+    val memberName: String,
+    val dateIso: String,
+    val mealPeriod: MealPeriod,
+    val reason: String,
+    val status: CancellationRequestStatus = CancellationRequestStatus.PENDING,
+    val reviewedByUid: String? = null,
+    val reviewedAt: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val version: Long = 1L,
+    val syncState: SyncState = SyncState.SYNCED
+) {
+    val monthKey: String get() = dateIso.take(7)
+}
+
+data class MarketPurchase(
+    val id: String,
+    val messId: String,
+    val monthKey: String,
+    val purchaseDateIso: String,
+    val itemName: String,
+    val quantity: Double,
+    val unit: String,
+    val unitPrice: Double,
+    val totalPrice: Double,
+    val paidByUid: String,
+    val notes: String = "",
+    val createdByUid: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val version: Long = 1L,
+    val syncState: SyncState = SyncState.SYNCED
+)
+
+data class MonthlyGasConfig(
+    val id: String,
+    val messId: String,
+    val monthKey: String,
+    val gasChargePerMember: Double = DEFAULT_GAS_CHARGE,
+    val updatedByUid: String,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val version: Long = 1L,
+    val syncState: SyncState = SyncState.SYNCED
+) {
+    companion object {
+        const val DEFAULT_GAS_CHARGE = 500.0
+    }
+}
+
+data class MemberRentConfig(
+    val id: String,
+    val messId: String,
+    val monthKey: String,
+    val memberUid: String,
+    val rentAmount: Double,
+    val notes: String = "",
+    val updatedByUid: String,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val version: Long = 1L,
+    val syncState: SyncState = SyncState.SYNCED
+)
+
+data class OtherExpense(
+    val id: String,
+    val messId: String,
+    val monthKey: String,
+    val expenseName: String,
+    val amount: Double,
+    val dateIso: String,
+    val sharingMethod: ExpenseSharingMethod,
+    val assignedMemberUids: List<String>,
+    val customShares: Map<String, Double> = emptyMap(),
+    val notes: String = "",
+    val createdByUid: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val version: Long = 1L,
+    val syncState: SyncState = SyncState.SYNCED
+)
+
+data class Payment(
+    val id: String,
+    val messId: String,
+    val monthKey: String,
+    val memberUid: String,
+    val amount: Double,
+    val paymentDateIso: String,
+    val paymentMethod: PaymentMethod,
+    val reference: String = "",
+    val notes: String = "",
+    val recordedByUid: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val version: Long = 1L,
+    val syncState: SyncState = SyncState.SYNCED
+)
+
+data class MonthlyBill(
+    val id: String,
+    val messId: String,
+    val monthKey: String,
+    val memberUid: String,
+    val memberName: String,
+    val weightedMeals: Double,
+    val mealRate: Double,
+    val mealCost: Double,
+    val gasCharge: Double,
+    val rentCharge: Double,
+    val otherExpenseShare: Double,
+    val totalCharges: Double,
+    val marketPayerCredit: Double,
+    val paymentsTotal: Double,
+    val netPayable: Double,
+    val remainingBalance: Double,
+    val isClosedSnapshot: Boolean = false,
+    val generatedAt: Long = System.currentTimeMillis()
+)
+
+data class MonthlySnapshot(
+    val id: String,
+    val messId: String,
+    val monthKey: String,
+    val isClosed: Boolean,
+    val totalMarketExpense: Double,
+    val totalWeightedMeals: Double,
+    val appliedMealRate: Double,
+    val gasChargePerMember: Double,
+    val totalOtherExpenses: Double,
+    val totalPayments: Double,
+    val closedByUid: String? = null,
+    val closedAt: Long? = null,
+    val reopenedByUid: String? = null,
+    val reopenedAt: Long? = null,
+    val adjustmentReason: String? = null,
+    val version: Long = 1L
+)
+
+data class Conversation(
+    val id: String,
+    val messId: String,
+    val memberUid: String,
+    val memberName: String,
+    val lastMessageText: String = "",
+    val lastMessageAt: Long = 0L,
+    val unreadByAdminCount: Int = 0,
+    val unreadByMemberCount: Int = 0,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+data class ChatMessage(
+    val id: String,
+    val conversationId: String,
+    val messId: String,
+    val senderUid: String,
+    val senderName: String,
+    val senderRole: MemberRole,
+    val text: String,
+    val sentAt: Long = System.currentTimeMillis(),
+    val readAt: Long? = null,
+    val isRead: Boolean = false,
+    val syncState: SyncState = SyncState.SYNCED
+)
+
+data class AppNotification(
+    val id: String,
+    val messId: String,
+    val recipientUid: String,
+    val title: String,
+    val body: String,
+    val type: NotificationType,
+    val referenceId: String? = null,
+    val isRead: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+data class AuditLog(
+    val id: String,
+    val messId: String,
+    val actorUid: String,
+    val actorName: String,
+    val actionType: String,
+    val entityType: String,
+    val entityId: String,
+    val summary: String,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+data class AppSettings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val language: AppLanguage = AppLanguage.ENGLISH,
+    val reducedMotion: Boolean = false,
+    val notificationsEnabled: Boolean = true,
+    val currencySymbol: String = "৳",
+    val activeMonthKey: String = ""
+)
