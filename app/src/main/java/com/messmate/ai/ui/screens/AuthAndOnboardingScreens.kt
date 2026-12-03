@@ -1,0 +1,359 @@
+package com.messmate.ai.ui.screens
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.messmate.ai.domain.model.AppLanguage
+import com.messmate.ai.domain.model.UserProfile
+import com.messmate.ai.ui.components.ErrorBannerGlass
+import com.messmate.ai.ui.components.LiquidGlassBackdrop
+import com.messmate.ai.ui.components.LiquidGlassCard
+import com.messmate.ai.ui.theme.LocalStrings
+import com.messmate.ai.ui.viewmodel.AuthUiState
+
+@Composable
+fun SplashScreen() {
+    val s = LocalStrings.current
+    LiquidGlassBackdrop {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(32.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            LiquidGlassCard(elevated = true) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        Icons.Outlined.RestaurantMenu,
+                        contentDescription = null,
+                        modifier = Modifier.size(52.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(s.appName, style = MaterialTheme.typography.headlineMedium)
+                    Spacer(modifier = Modifier.height(16.dp))
+                    CircularProgressIndicator(strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AuthScreen(
+    uiState: AuthUiState,
+    currentLanguage: AppLanguage,
+    onLanguageChange: (AppLanguage) -> Unit,
+    onLogin: (String, String) -> Unit,
+    onRegister: (String, String) -> Unit,
+    onGoogleSignIn: () -> Unit,
+    onForgotPassword: (String) -> Unit,
+    onDismissMessage: () -> Unit
+) {
+    val s = LocalStrings.current
+    var isRegisterMode by remember { mutableStateOf(false) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+
+    LiquidGlassBackdrop {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        s.appName,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        if (isRegisterMode) s.authSubtitleRegister else s.authSubtitleSignIn,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AppLanguage.entries.forEach { lang ->
+                        FilterChip(
+                            selected = currentLanguage == lang,
+                            onClick = { onLanguageChange(lang) },
+                            label = { Text(lang.label) }
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+
+            if (uiState.error != null) {
+                ErrorBannerGlass(uiState.error, onDismiss = onDismissMessage)
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+            if (uiState.infoMessage != null) {
+                LiquidGlassCard {
+                    Text(uiState.infoMessage, color = MaterialTheme.colorScheme.primary)
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text(s.emailLabel) },
+                    leadingIcon = { Icon(Icons.Outlined.Email, null) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text(s.passwordLabel) },
+                    leadingIcon = { Icon(Icons.Outlined.Lock, null) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Button(
+                    onClick = { if (isRegisterMode) onRegister(email, password) else onLogin(email, password) },
+                    enabled = !uiState.isLoading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (uiState.isLoading) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text(if (isRegisterMode) s.createAccount else s.signIn)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onGoogleSignIn,
+                    enabled = !uiState.isLoading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.AccountCircle, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(s.continueWithGoogle)
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    TextButton(onClick = { isRegisterMode = !isRegisterMode }) {
+                        Text(if (isRegisterMode) s.alreadyHaveAccount else s.newUserRegister)
+                    }
+                    if (!isRegisterMode) {
+                        TextButton(onClick = { onForgotPassword(email) }) {
+                            Text(s.forgotPassword)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ProfileCompletionScreen(
+    uid: String,
+    existingProfile: UserProfile?,
+    uiState: AuthUiState,
+    onSaveProfile: (String, String, String, String?) -> Unit,
+    onSignOut: () -> Unit
+) {
+    val s = LocalStrings.current
+    var fullName by remember(existingProfile) { mutableStateOf(existingProfile?.fullName.orEmpty()) }
+    var email by remember(existingProfile) { mutableStateOf(existingProfile?.email.orEmpty()) }
+    var phone by remember(existingProfile) { mutableStateOf(existingProfile?.phoneNumber.orEmpty()) }
+    var photoUrl by remember(existingProfile) { mutableStateOf(existingProfile?.photoUrl.orEmpty()) }
+
+    LiquidGlassBackdrop {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                s.completeProfileTitle,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            if (uiState.error != null) {
+                ErrorBannerGlass(uiState.error)
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = fullName,
+                    onValueChange = { fullName = it },
+                    label = { Text("Full Name *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("${s.emailLabel} *") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text("Phone *") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = photoUrl,
+                    onValueChange = { photoUrl = it },
+                    label = { Text("Photo URL (Optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(
+                    onClick = { onSaveProfile(fullName, email, phone, photoUrl.takeIf { it.isNotBlank() }) },
+                    enabled = !uiState.isLoading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(s.saveAndContinue)
+                }
+                TextButton(onClick = onSignOut, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text(s.signOut)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WorkspaceSetupScreen(
+    profile: UserProfile,
+    uiState: AuthUiState,
+    onCreateMess: (String) -> Unit,
+    onJoinMess: (String) -> Unit,
+    onSignOut: () -> Unit
+) {
+    val s = LocalStrings.current
+    var messName by remember { mutableStateOf("") }
+    var inviteCode by remember { mutableStateOf("") }
+
+    LiquidGlassBackdrop {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                "${s.welcomePrefix}, ${profile.fullName}",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                s.workspaceSubtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (uiState.error != null) {
+                ErrorBannerGlass(uiState.error)
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                Text(s.createMessTitle, style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = messName,
+                    onValueChange = { messName = it },
+                    label = { Text(s.messNameHint) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = { onCreateMess(messName) },
+                    enabled = !uiState.isLoading && messName.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(s.createMessBtn)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Text(s.joinMessTitle, style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = inviteCode,
+                    onValueChange = { inviteCode = it.uppercase() },
+                    label = { Text(s.inviteCodeHint) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = { onJoinMess(inviteCode) },
+                    enabled = !uiState.isLoading && inviteCode.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(s.joinMessBtn)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            TextButton(onClick = onSignOut, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(s.signOut)
+            }
+        }
+    }
+}

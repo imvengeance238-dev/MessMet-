@@ -1,0 +1,127 @@
+package com.messmate.ai.data.repository
+
+import com.messmate.ai.data.local.dao.MessagingDao
+import com.messmate.ai.data.local.dao.NotificationAndAuditDao
+import com.messmate.ai.data.local.entity.toDomain
+import com.messmate.ai.data.local.entity.toEntity
+import com.messmate.ai.data.remote.FirestoreCollections
+import com.messmate.ai.data.sync.SyncManager
+import com.messmate.ai.domain.model.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class MessagingAndLogsRepository @Inject constructor(
+    private val messagingDao: MessagingDao,
+    private val notificationAndAuditDao: NotificationAndAuditDao,
+    private val syncManager: SyncManager
+) {
+    fun observeAdminInbox(messId: String): Flow<List<Conversation>> =
+        messagingDao.observeConversations(messId).map { it.map { e -> e.toDomain() } }
+
+    fun observeMemberConversation(messId: String, memberUid: String): Flow<Conversation?> =
+        messagingDao.observeMemberConversation(messId, memberUid).map { it?.toDomain() }
+
+    fun observeMessages(conversationId: String): Flow<List<ChatMessage>> =
+        messagingDao.observeMessages(conversationId).map { it.map { e -> e.toDomain() } }
+
+    fun observeNotifications(messId: String, uid: String): Flow<List<AppNotification>> =
+        notificationAndAuditDao.observeNotifications(messId, uid).map { it.map { e -> e.toDomain() } }
+
+    fun observeAuditLogs(messId: String): Flow<List<AuditLog>> =
+        notificationAndAuditDao.observeAuditLogs(messId).map { it.map { e -> e.toDomain() } }
+
+    /**
+     * One private conversation thread per member, tied to (messId, memberUid)
+     * so history persists seamlessly across Admin transfers.
+     */
+    suspend fun sendMessage(
+        messId: String,
+        memberUid: String,
+        memberName: String,
+        senderUid: String,
+        senderName: String,
+        senderRole: MemberRole,
+        text: String
+    ): Result<ChatMessage> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(text.isNotBlank()) { "Message cannot be empty." }
+            val conversationId = "${messId}_$memberUid"
+            val now = System.currentTimeMillis()
+            val existingConv = messagingDao.observeMemberConversation(messId, memberUid).first()?.toDomain()
+
+            val updatedConv = Conversation(
+                id = conversationId,
+                messId = messId,
+                memberUid = memberUid,
+                memberName = memberName,
+                lastMessageText = text.trim(),
+                lastMessageAt = now,
+                unreadByAdminCount = if (senderRole == MemberRole.MEMBER) (existingConv?.unreadByAdminCount ?: 0) + 1 else 0,
+                unreadByMemberCount = if (senderRole == MemberRole.ADMIN) (existingConv?.unreadByMemberCount ?: 0) + 1 else 0,
+                updatedAt = now
+            )
+            val msg = ChatMessage(
+                id = UUID.randomUUID().toString(),
+                conversationId = conversationId,
+                messId = messId,
+                senderUid = senderUid,
+                senderName = senderName,
+                senderRole = senderRole,
+                text = text.trim(),
+                sentAt = now,
+                isRead = false,
+                syncState = SyncState.PENDING
+            )
+
+            messagingDao.upsertConversation(updatedConv.toEntity())
+            messagingDao.upsertMessage(msg.toEntity())
+
+            syncManager.enqueueUpsert(
+                messId, FirestoreCollections.CONVERSATIONS, conversationId,
+                mapOf(
+                    "id" to conversationId, "messId" to messId, "memberUid" to memberUid,
+                    "memberName" to memberName, "lastMessageText" to updatedConv.lastMessageText,
+                    "lastMessageAt" to now, "unreadByAdminCount" to updatedConv.unreadByAdminCount,
+                    "unreadByMemberCount" to updatedConv.unreadByMemberCount, "updatedAt" to now
+                ),
+                0L
+            )
+            syncManager.enqueueUpsert(
+                messId, FirestoreCollections.MESSAGES, msg.id,
+                mapOf(
+                    "id" to msg.id, "conversationId" to conversationId, "messId" to messId,
+                    "senderUid" to senderUid, "senderName" to senderName,
+                    "senderRole" to senderRole.name, "text" to msg.text,
+                    "sentAt" to now, "isRead" to false
+                ),
+                0L
+            )
+            msg
+        }
+    }
+
+    suspend fun markConversationRead(
+        messId: String,
+        memberUid: String,
+        readerUid: String,
+        readerRole: MemberRole
+    ) = withContext(Dispatchers.IO) {
+        val conversationId = "${messId}_$memberUid"
+        val now = System.currentTimeMillis()
+        messagingDao.markConversationMessagesRead(conversationId, readerUid, now)
+        val existing = messagingDao.observeMemberConversation(messId, memberUid).first()?.toDomain() ?: return@withContext
+        val updated = if (readerRole == MemberRole.ADMIN) {
+            existing.copy(unreadByAdminCount = 0, updatedAt = now)
+        } else {
+            existing.copy(unreadByMemberCount = 0, updatedAt = now)
+        }
+        messagingDao.upsertConversation(updated.toEntity())
+    }
+}

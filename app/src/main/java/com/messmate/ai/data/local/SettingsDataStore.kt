@@ -1,0 +1,66 @@
+package com.messmate.ai.data.local
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.messmate.ai.domain.model.AppLanguage
+import com.messmate.ai.domain.model.AppSettings
+import com.messmate.ai.domain.model.ThemeMode
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private val Context.dataStore by preferencesDataStore(name = "messmate_settings")
+
+@Singleton
+class SettingsDataStore @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+    private val themeKey = stringPreferencesKey("theme_mode")
+    private val languageKey = stringPreferencesKey("app_language")
+    private val reducedMotionKey = booleanPreferencesKey("reduced_motion")
+    private val notificationsKey = booleanPreferencesKey("notifications_enabled")
+    private val activeMonthKey = stringPreferencesKey("active_month_key")
+
+    val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
+        val currentMonth = YearMonth.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))
+        AppSettings(
+            themeMode = runCatching {
+                ThemeMode.valueOf(prefs[themeKey] ?: ThemeMode.SYSTEM.name)
+            }.getOrDefault(ThemeMode.SYSTEM),
+            language = runCatching {
+                AppLanguage.valueOf(prefs[languageKey] ?: AppLanguage.ENGLISH.name)
+            }.getOrDefault(AppLanguage.ENGLISH),
+            reducedMotion = prefs[reducedMotionKey] ?: false,
+            notificationsEnabled = prefs[notificationsKey] ?: true,
+            currencySymbol = "৳",
+            activeMonthKey = prefs[activeMonthKey]?.takeIf { it.isNotBlank() } ?: currentMonth
+        )
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.dataStore.edit { it[themeKey] = mode.name }
+    }
+
+    suspend fun setLanguage(language: AppLanguage) {
+        context.dataStore.edit { it[languageKey] = language.name }
+    }
+
+    suspend fun setReducedMotion(enabled: Boolean) {
+        context.dataStore.edit { it[reducedMotionKey] = enabled }
+    }
+
+    suspend fun setNotificationsEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[notificationsKey] = enabled }
+    }
+
+    suspend fun setActiveMonthKey(monthKey: String) {
+        context.dataStore.edit { it[activeMonthKey] = monthKey }
+    }
+}
