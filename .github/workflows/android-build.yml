@@ -129,12 +129,17 @@ jobs:
             sha256=$(grep -oE "SHA256:[[:space:]]*([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}" "$out" | head -1 | grep -oE "([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}")
             tool="keytool -printcert -jarfile"
             if [ -z "$sha1" ] && [ -n "$APKSIGNER" ]; then
-              echo "==== fallback: apksigner print-certs $apk ===="
-              "$APKSIGNER" print-certs "$apk" > "$out" 2>&1
-              cat "$out"
-              sha1=$(grep -oE "SHA-1 digest: [0-9a-fA-F]+" "$out" | head -1 | awk '{print $NF}' | tr 'a-f' 'A-F' | sed 's/../&:/g;s/:$//')
-              sha256=$(grep -oE "SHA-256 digest: [0-9a-fA-F]+" "$out" | head -1 | awk '{print $NF}' | tr 'a-f' 'A-F' | sed 's/../&:/g;s/:$//')
-              tool="apksigner print-certs (keytool -printcert -jarfile cannot read v2/v3-only APK signatures)"
+              for cmd in "verify --print-certs" "print-certs"; do
+                echo "==== fallback: apksigner $cmd $apk ===="
+                "$APKSIGNER" $cmd "$apk" > "$out" 2>&1
+                cat "$out"
+                raw1=$(grep -oE "SHA-?1 digest: [0-9a-fA-F:]+" "$out" | head -1 | sed 's/.*digest: *//')
+                raw256=$(grep -oE "SHA-?256 digest: [0-9a-fA-F:]+" "$out" | head -1 | sed 's/.*digest: *//')
+                sha1=$(printf '%s' "$raw1" | tr -d ':' | tr 'a-f' 'A-F' | sed 's/../&:/g;s/:$//')
+                sha256=$(printf '%s' "$raw256" | tr -d ':' | tr 'a-f' 'A-F' | sed 's/../&:/g;s/:$//')
+                tool="apksigner $cmd (keytool -printcert -jarfile cannot read v2/v3-only APK signatures)"
+                [ -n "$sha1" ] && break
+              done
             fi
             echo "::notice::CERT $name SHA1=$sha1 ($tool)"
             echo "::notice::CERT $name SHA256=$sha256 ($tool)"
