@@ -110,22 +110,43 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
       # Prints the SHA-1/SHA-256 fingerprints of the certificate that signed
-      # each APK (keytool reads the APK signature block directly).
+      # each APK. Uses the requested `keytool -printcert -jarfile` first; APKs
+      # with minSdk 26 are signed v2/v3-only (no v1 JAR signature), which
+      # keytool cannot read, so an apksigner print-certs fallback keeps the
+      # fingerprints available either way.
       - name: Print APK certificate fingerprints (SHA1/SHA256)
         run: |
+          shopt -s nullglob
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
           for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
             name=$(basename "$apk")
+            out="$RUNNER_TEMP/$name.cert.txt"
             echo "==== keytool -printcert -jarfile $apk ===="
-            keytool -printcert -jarfile "$apk" | tee "$RUNNER_TEMP/$name.cert.txt"
-            sha1=$(grep -oE "SHA1: [0-9A-F:]+" "$RUNNER_TEMP/$name.cert.txt" | head -1 | cut -d' ' -f2)
-            sha256=$(grep -oE "SHA256: [0-9A-F:]+" "$RUNNER_TEMP/$name.cert.txt" | head -1 | cut -d' ' -f2)
-            echo "::notice::CERT $name SHA1=$sha1"
-            echo "::notice::CERT $name SHA256=$sha256"
+            keytool -printcert -jarfile "$apk" > "$out" 2>&1
+            cat "$out"
+            sha1=$(grep -oE "SHA1:[[:space:]]*([0-9A-Fa-f]{2}:){19}[0-9A-Fa-f]{2}" "$out" | head -1 | grep -oE "([0-9A-Fa-f]{2}:){19}[0-9A-Fa-f]{2}")
+            sha256=$(grep -oE "SHA256:[[:space:]]*([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}" "$out" | head -1 | grep -oE "([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}")
+            tool="keytool -printcert -jarfile"
+            if [ -z "$sha1" ] && [ -n "$APKSIGNER" ]; then
+              echo "==== fallback: apksigner print-certs $apk ===="
+              "$APKSIGNER" print-certs "$apk" > "$out" 2>&1
+              cat "$out"
+              sha1=$(grep -oE "SHA-1 digest: [0-9a-fA-F]+" "$out" | head -1 | awk '{print $NF}' | tr 'a-f' 'A-F' | sed 's/../&:/g;s/:$//')
+              sha256=$(grep -oE "SHA-256 digest: [0-9a-fA-F]+" "$out" | head -1 | awk '{print $NF}' | tr 'a-f' 'A-F' | sed 's/../&:/g;s/:$//')
+              tool="apksigner print-certs (keytool -printcert -jarfile cannot read v2/v3-only APK signatures)"
+            fi
+            echo "::notice::CERT $name SHA1=$sha1 ($tool)"
+            echo "::notice::CERT $name SHA256=$sha256 ($tool)"
             {
               echo "### $name"
               echo "- SHA1: \`$sha1\`"
               echo "- SHA256: \`$sha256\`"
+              echo "- Source: $tool"
             } >> "$GITHUB_STEP_SUMMARY"
+            if [ -z "$sha1" ]; then
+              raw=$(tr '\n' '/' < "$out" | sed 's/%/%25/g')
+              echo "::error::No fingerprints parsed for $name. Raw tool output: ${raw:0:500}"
+            fi
           done
 
       - name: Upload Debug APK
