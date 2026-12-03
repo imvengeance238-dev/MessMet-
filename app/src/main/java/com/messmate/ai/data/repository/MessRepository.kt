@@ -322,6 +322,7 @@ class MessRepository @Inject constructor(
             syncManager.enqueueDelete(messId, FirestoreCollections.MEMBERS, "${messId}_$uid")
             messDao.deleteMessById(messId)
             authRepository.updateActiveMess(uid, null)
+            Unit
         }
     }
 
@@ -333,6 +334,7 @@ class MessRepository @Inject constructor(
             messDao.deleteMessById(messId)
             syncManager.enqueueDelete(messId, FirestoreCollections.MESSES, messId)
             authRepository.updateActiveMess(adminUid, null)
+            Unit
         }
     }
 

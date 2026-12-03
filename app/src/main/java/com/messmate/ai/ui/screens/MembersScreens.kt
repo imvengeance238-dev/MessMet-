@@ -291,7 +291,7 @@ fun MemberDetailsScreen(
         }
     }
 
-    if (showEditDialog) {
+    if (showEditDialog && member != null) {
         var name by remember(member) { mutableStateOf(member.fullName) }
         var email by remember(member) { mutableStateOf(member.email) }
         var phone by remember(member) { mutableStateOf(member.phoneNumber) }
@@ -315,7 +315,7 @@ fun MemberDetailsScreen(
         )
     }
 
-    if (showRemoveConfirm) {
+    if (showRemoveConfirm && member != null) {
         AlertDialog(
             onDismissRequest = { showRemoveConfirm = false },
             title = { Text("Remove ${member.fullName}?") },
