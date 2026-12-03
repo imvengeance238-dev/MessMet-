@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: android-${{ github.workflow }}-${{ github.ref }}
@@ -66,14 +67,44 @@ jobs:
           test "$sha256" = "E0:01:A2:A7:3B:62:83:DB:72:7B:F5:AD:1F:66:23:69:17:06:CE:F5:51:DF:4B:F3:5D:90:D0:1B:1D:A9:7C:CE"
           printf 'Permanent keystore SHA-1: %s\nPermanent keystore SHA-256: %s\n' "$sha1" "$sha256"
 
+      - name: Download previous release APK from run 11
+        uses: actions/download-artifact@v4
+        with:
+          name: app-release-apk
+          path: ${{ runner.temp }}/previous-release
+          run-id: 47156564956
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Audit previous release signature and zip alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          ZIPALIGN="$(ls -d "$ANDROID_HOME"/build-tools/*/zipalign | sort -V | tail -n 1)"
+          PREVIOUS_APK="$RUNNER_TEMP/previous-release/app-release.apk"
+          test -f "$PREVIOUS_APK"
+          "$APKSIGNER" verify --verbose --print-certs "$PREVIOUS_APK" | tee "$RUNNER_TEMP/previous-apksigner.txt"
+          "$ZIPALIGN" -c -v 4 "$PREVIOUS_APK"
+
+          raw_sha1="$(grep -oE 'SHA-?1 digest: [0-9a-fA-F:]+' "$RUNNER_TEMP/previous-apksigner.txt" | head -n 1 | sed 's/.*digest: *//')"
+          raw_sha256="$(grep -oE 'SHA-?256 digest: [0-9a-fA-F:]+' "$RUNNER_TEMP/previous-apksigner.txt" | head -n 1 | sed 's/.*digest: *//')"
+          format_fingerprint() {
+            printf '%s' "$1" | tr -d ':' | tr '[:lower:]' '[:upper:]' | sed 's/../&:/g; s/:$//'
+          }
+          sha1="$(format_fingerprint "$raw_sha1")"
+          sha256="$(format_fingerprint "$raw_sha256")"
+          test "$sha1" = "EE:B5:2E:39:F7:12:D0:AA:82:35:9C:E9:C1:5B:79:AB:BD:CC:CC:18"
+          test "$sha256" = "E0:01:A2:A7:3B:62:83:DB:72:7B:F5:AD:1F:66:23:69:17:06:CE:F5:51:DF:4B:F3:5D:90:D0:1B:1D:A9:7C:CE"
+          echo "::notice::Previous release APK is signed, zipaligned, and matches signing/debug.jks: SHA1=$sha1 SHA256=$sha256"
+
       - name: Run debug unit tests
         run: ./gradlew testDebugUnitTest
 
+      - name: Clean and assemble release APK
+        run: ./gradlew clean assembleRelease
+
       - name: Assemble debug APK
         run: ./gradlew assembleDebug
-
-      - name: Assemble release APK
-        run: ./gradlew assembleRelease
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -144,6 +175,14 @@ jobs:
               echo "- Verified with: \`apksigner verify --print-certs\`"
             } >> "$GITHUB_STEP_SUMMARY"
           done
+
+      - name: Verify rebuilt APK zip alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIPALIGN="$(ls -d "$ANDROID_HOME"/build-tools/*/zipalign | sort -V | tail -n 1)"
+          "$ZIPALIGN" -c -v 4 app/build/outputs/apk/debug/app-debug.apk
+          "$ZIPALIGN" -c -v 4 app/build/outputs/apk/release/app-release.apk
 
       - name: Clean up optional release keystore
         if: always()
