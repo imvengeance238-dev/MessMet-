@@ -54,7 +54,7 @@ fun MemberDirectoryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Member Directory", style = MaterialTheme.typography.titleLarge)
+                Text("Members", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 if (isAdmin) {
                     FilledTonalButton(onClick = { showAddDialog = true }) {
                         Icon(Icons.Outlined.PersonAdd, null, modifier = Modifier.size(18.dp))
@@ -122,15 +122,13 @@ fun MemberDirectoryScreen(
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                ProfileAvatar(name = member.fullName, photoUrl = member.photoUrl, size = 46.dp)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(member.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Text(member.phoneNumber, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (member.email.isNotBlank()) {
-                                        Text(member.email, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     AssistChip(
@@ -187,22 +185,13 @@ fun MemberDetailsScreen(
     bill: MonthlyBill?,
     payments: List<Payment>,
     isAdmin: Boolean,
-    onToggleStatus: (MembershipStatus) -> Unit,
-    onBack: () -> Unit
+    onToggleStatus: (MembershipStatus) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "back") {
-            TextButton(onClick = onBack) {
-                Icon(Icons.Outlined.ArrowBack, null)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Back to Directory")
-            }
-        }
-
         if (member == null) {
             item { LoadingStateGlass("Loading member details...") }
             return@LazyColumn
@@ -210,18 +199,26 @@ fun MemberDetailsScreen(
 
         item(key = "profile") {
             LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                Text(member.fullName, style = MaterialTheme.typography.headlineMedium)
-                Text("${member.role.name} • ${member.status.name}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.height(6.dp))
-                Text("Phone: ${member.phoneNumber}", style = MaterialTheme.typography.bodyMedium)
-                if (member.email.isNotBlank()) Text("Email: ${member.email}", style = MaterialTheme.typography.bodyMedium)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    ProfileAvatar(name = member.fullName, photoUrl = member.photoUrl, size = 60.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(member.fullName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("${member.role.name} • ${member.status.name}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(member.phoneNumber, style = MaterialTheme.typography.bodyMedium)
+                        if (member.email.isNotBlank()) Text(member.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 if (isAdmin && member.role != MemberRole.ADMIN) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     OutlinedButton(
                         onClick = {
                             val next = if (member.status == MembershipStatus.ACTIVE) MembershipStatus.INACTIVE else MembershipStatus.ACTIVE
                             onToggleStatus(next)
-                        }
+                        },
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(if (member.status == MembershipStatus.ACTIVE) "Deactivate Member (Keep History)" else "Reactivate Member")
                     }
@@ -231,7 +228,7 @@ fun MemberDetailsScreen(
 
         item(key = "bill") {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Current Month Bill Breakdown", style = MaterialTheme.typography.titleMedium)
+                Text("Current Month Bill", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
                 if (bill == null) {
                     Text("No billing data for this month yet.", style = MaterialTheme.typography.bodyMedium)
@@ -249,7 +246,7 @@ fun MemberDetailsScreen(
         }
 
         item(key = "payment_header") {
-            Text("Payment History (${payments.size})", style = MaterialTheme.typography.titleMedium)
+            Text("Payment History (${payments.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
 
         if (payments.isEmpty()) {

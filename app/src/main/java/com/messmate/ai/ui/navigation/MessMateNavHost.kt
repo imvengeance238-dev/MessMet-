@@ -1,12 +1,16 @@
 package com.messmate.ai.ui.navigation
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
@@ -17,6 +21,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.model.MemberRole
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
+import com.messmate.ai.ui.components.ProfileAvatar
 import com.messmate.ai.ui.components.SyncStatusBadge
 import com.messmate.ai.ui.components.shiftMonthKey
 import com.messmate.ai.ui.screens.*
@@ -97,8 +102,28 @@ private fun AuthenticatedMainScaffold(
     val monthKey = session.settings.activeMonthKey
     val isAdmin = session.isCurrentUserAdmin
     val context = LocalContext.current
-
     val s = LocalStrings.current
+
+    val topLevelRoutes = setOf("dashboard", "attendance", "market", "bills", "messages")
+    val isTopLevel = currentRoute in topLevelRoutes
+
+    val screenTitle = when {
+        currentRoute == "dashboard" -> s.appName
+        currentRoute == "attendance" -> s.navMeals
+        currentRoute == "market" -> s.navMarket
+        currentRoute == "bills" -> s.navBills
+        currentRoute == "messages" -> s.navMessages
+        currentRoute == "members" -> s.members
+        currentRoute.startsWith("member_details") -> s.members
+        currentRoute == "expenses" -> s.expenses
+        currentRoute == "payments" -> s.payments
+        currentRoute == "reports" -> s.reports
+        currentRoute == "ai_parser" -> s.offlineAi
+        currentRoute == "settings" -> s.settingsTitle
+        currentRoute == "profile" -> s.profileTitle
+        else -> s.appName
+    }
+
     val bottomItems = listOf(
         Triple("dashboard", s.navHome, Icons.Outlined.Dashboard),
         Triple("attendance", s.navMeals, Icons.Outlined.Restaurant),
@@ -112,20 +137,41 @@ private fun AuthenticatedMainScaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             topBar = {
                 TopAppBar(
-                    title = { Text("MessMate AI") },
+                    title = { Text(screenTitle) },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = androidx.compose.ui.graphics.Color.Transparent
                     ),
+                    navigationIcon = {
+                        if (!isTopLevel) {
+                            IconButton(onClick = { navController.popBackStack() }) {
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                            }
+                        }
+                    },
                     actions = {
                         SyncStatusBadge(
                             syncStatus = session.syncStatus,
                             onSyncClick = mainViewModel::triggerManualSync
                         )
-                        IconButton(onClick = { navController.navigate("reports") }) {
-                            Icon(Icons.Outlined.Assessment, contentDescription = "Reports")
+                        if (currentRoute != "reports") {
+                            IconButton(onClick = { navController.navigate("reports") { launchSingleTop = true } }) {
+                                Icon(Icons.Outlined.Assessment, contentDescription = s.reports)
+                            }
                         }
-                        IconButton(onClick = { navController.navigate("settings") }) {
-                            Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+                        if (currentRoute != "settings") {
+                            IconButton(onClick = { navController.navigate("settings") { launchSingleTop = true } }) {
+                                Icon(Icons.Outlined.Settings, contentDescription = s.settingsTitle)
+                            }
+                        }
+                        if (currentRoute != "profile") {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            ProfileAvatar(
+                                name = userName,
+                                photoUrl = session.userProfile?.photoUrl,
+                                size = 32.dp,
+                                onClick = { navController.navigate("profile") { launchSingleTop = true } }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
                         }
                     }
                 )
@@ -133,13 +179,18 @@ private fun AuthenticatedMainScaffold(
             bottomBar = {
                 NavigationBar {
                     bottomItems.forEach { (route, label, icon) ->
+                        val selected = currentRoute == route
                         NavigationBarItem(
-                            selected = currentRoute == route,
+                            selected = selected,
                             onClick = {
-                                navController.navigate(route) {
-                                    popUpTo("dashboard") { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
+                                if (route == "dashboard") {
+                                    navController.popBackStack("dashboard", inclusive = false)
+                                } else {
+                                    navController.navigate(route) {
+                                        popUpTo("dashboard") { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
                                 }
                             },
                             icon = { Icon(icon, contentDescription = label) },
@@ -167,8 +218,25 @@ private fun AuthenticatedMainScaffold(
                         showHandoverReminder = session.showMonthEndHandoverReminder,
                         onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
                         onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
-                        onNavigateRoute = { navController.navigate(it) }
+                        onNavigateRoute = { route -> navController.navigate(route) { launchSingleTop = true } }
                     )
+                }
+
+                composable("profile") {
+                    val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
+                    session.userProfile?.let { profile ->
+                        ProfileScreen(
+                            userProfile = profile,
+                            mess = session.activeMess,
+                            isAdmin = isAdmin,
+                            uiState = authUiState,
+                            onSaveProfile = { name, email, phone, photo ->
+                                authViewModel.completeProfile(profile.uid, name, email, phone, photo)
+                            },
+                            onOpenSettings = { navController.navigate("settings") { launchSingleTop = true } },
+                            onSignOut = mainViewModel::signOut
+                        )
+                    }
                 }
 
                 composable("members") {
@@ -207,8 +275,7 @@ private fun AuthenticatedMainScaffold(
                         bill = details.second,
                         payments = details.third,
                         isAdmin = isAdmin,
-                        onToggleStatus = { nextStatus -> vm.toggleStatus(messId, userUid, userName, targetUid, nextStatus) },
-                        onBack = { navController.popBackStack() }
+                        onToggleStatus = { nextStatus -> vm.toggleStatus(messId, userUid, userName, targetUid, nextStatus) }
                     )
                 }
 
@@ -440,6 +507,7 @@ private fun AuthenticatedMainScaffold(
                         members = members,
                         isAdmin = isAdmin,
                         settings = session.settings,
+                        onOpenProfile = { navController.navigate("profile") { launchSingleTop = true } },
                         onThemeChange = mainViewModel::setThemeMode,
                         onLanguageChange = mainViewModel::setLanguage,
                         onReducedMotionChange = mainViewModel::setReducedMotion,

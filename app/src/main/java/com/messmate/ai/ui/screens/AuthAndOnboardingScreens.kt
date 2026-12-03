@@ -1,5 +1,8 @@
 package com.messmate.ai.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -10,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -19,8 +23,11 @@ import com.messmate.ai.domain.model.UserProfile
 import com.messmate.ai.ui.components.ErrorBannerGlass
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
 import com.messmate.ai.ui.components.LiquidGlassCard
+import com.messmate.ai.ui.components.ProfileAvatar
 import com.messmate.ai.ui.theme.LocalStrings
 import com.messmate.ai.ui.viewmodel.AuthUiState
+import com.messmate.ai.util.ImageHelper
+import kotlinx.coroutines.launch
 
 @Composable
 fun SplashScreen() {
@@ -192,10 +199,24 @@ fun ProfileCompletionScreen(
     onSignOut: () -> Unit
 ) {
     val s = LocalStrings.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var fullName by remember(existingProfile) { mutableStateOf(existingProfile?.fullName.orEmpty()) }
     var email by remember(existingProfile) { mutableStateOf(existingProfile?.email.orEmpty()) }
     var phone by remember(existingProfile) { mutableStateOf(existingProfile?.phoneNumber.orEmpty()) }
-    var photoUrl by remember(existingProfile) { mutableStateOf(existingProfile?.photoUrl.orEmpty()) }
+    var localPhotoUri by remember(existingProfile) { mutableStateOf(existingProfile?.photoUrl) }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val saved = ImageHelper.saveProfilePhotoLocally(context, uri, uid)
+                if (saved != null) localPhotoUri = saved
+            }
+        }
+    }
 
     LiquidGlassBackdrop {
         Column(
@@ -220,6 +241,40 @@ fun ProfileCompletionScreen(
             }
 
             LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    ProfileAvatar(
+                        name = fullName.ifBlank { "M" },
+                        photoUrl = localPhotoUri,
+                        size = 84.dp,
+                        onClick = {
+                            photoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = {
+                            photoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }) {
+                            Icon(Icons.Outlined.AddAPhoto, null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(s.pickPhoto)
+                        }
+                        if (!localPhotoUri.isNullOrBlank()) {
+                            TextButton(onClick = { localPhotoUri = null }) {
+                                Text(s.removePhoto)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = fullName,
                     onValueChange = { fullName = it },
@@ -245,17 +300,9 @@ fun ProfileCompletionScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = photoUrl,
-                    onValueChange = { photoUrl = it },
-                    label = { Text("Photo URL (Optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(
-                    onClick = { onSaveProfile(fullName, email, phone, photoUrl.takeIf { it.isNotBlank() }) },
+                    onClick = { onSaveProfile(fullName, email, phone, localPhotoUri) },
                     enabled = !uiState.isLoading,
                     modifier = Modifier.fillMaxWidth()
                 ) {

@@ -19,6 +19,8 @@ import com.messmate.ai.ui.components.EmptyStateGlass
 import com.messmate.ai.ui.components.ErrorBannerGlass
 import com.messmate.ai.ui.components.LiquidGlassCard
 import com.messmate.ai.ui.components.MonthSelectorBar
+import com.messmate.ai.ui.components.ProfileAvatar
+import com.messmate.ai.ui.components.SettingsRowItem
 import com.messmate.ai.ui.components.formatTaka
 import com.messmate.ai.ui.theme.LocalStrings
 import java.text.SimpleDateFormat
@@ -330,6 +332,7 @@ fun SettingsAndAdminScreen(
     members: List<Member>,
     isAdmin: Boolean,
     settings: AppSettings,
+    onOpenProfile: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onReducedMotionChange: (Boolean) -> Unit,
@@ -346,99 +349,178 @@ fun SettingsAndAdminScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item(key = "language") {
-            LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                Text(s.languageLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppLanguage.entries.forEach { lang ->
-                        FilterChip(
-                            selected = settings.language == lang,
-                            onClick = { onLanguageChange(lang) },
-                            label = { Text(lang.label) }
+        // Profile Header Card
+        item(key = "profile_header") {
+            LiquidGlassCard(
+                elevated = true,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onOpenProfile
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    ProfileAvatar(
+                        name = userProfile?.fullName.orEmpty().ifBlank { "M" },
+                        photoUrl = userProfile?.photoUrl,
+                        size = 56.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            userProfile?.fullName.orEmpty().ifBlank { s.profileTitle },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            userProfile?.email.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            if (isAdmin) "${s.adminWorkspace} • ${mess?.name.orEmpty()}" else "${s.memberWorkspace} • ${mess?.name.orEmpty()}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = s.editProfile, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
 
-        item(key = "appearance") {
-            LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                Text(s.appearanceLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThemeMode.entries.forEach { mode ->
-                        val label = when (mode) {
-                            ThemeMode.SYSTEM -> s.themeSystem
-                            ThemeMode.LIGHT -> s.themeLight
-                            ThemeMode.DARK -> s.themeDark
-                        }
-                        FilterChip(
-                            selected = settings.themeMode == mode,
-                            onClick = { onThemeChange(mode) },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.reducedMotion)
-                    Switch(checked = settings.reducedMotion, onCheckedChange = onReducedMotionChange)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.notifications)
-                    Switch(checked = settings.notificationsEnabled, onCheckedChange = onNotificationsChange)
-                }
-            }
-        }
-
-        item(key = "account_linking") {
+        // Preferences Section
+        item(key = "preferences_section") {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Account & Security", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("UID: ${userProfile?.uid.orEmpty()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Linked: ${userProfile?.linkedProviders?.joinToString().orEmpty()}", style = MaterialTheme.typography.bodyMedium)
+                Text(s.preferencesSection, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onLinkGoogle, modifier = Modifier.weight(1f)) { Text("Link Google") }
-                    OutlinedButton(onClick = { showLinkEmailDialog = true }, modifier = Modifier.weight(1f)) { Text("Link Email") }
-                }
-            }
-        }
 
-        if (isAdmin && mess != null) {
-            item(key = "admin_transfer") {
-                LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("Admin Management & Handover", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Transferring revokes your Admin role and promotes the selected active member.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    val eligible = members.filter { it.status == MembershipStatus.ACTIVE && it.uid != mess.currentAdminUid }
-                    if (eligible.isEmpty()) {
-                        Text("No other active members available for Admin transfer.", style = MaterialTheme.typography.bodyMedium)
-                    } else {
-                        eligible.forEach { m ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(m.fullName, modifier = Modifier.weight(1f))
-                                FilledTonalButton(onClick = { transferTargetUid = m.uid }) { Text("Make Admin") }
+                SettingsRowItem(
+                    icon = Icons.Outlined.Translate,
+                    title = s.languageLabel,
+                    subtitle = settings.language.label,
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AppLanguage.entries.forEach { lang ->
+                                FilterChip(
+                                    selected = settings.language == lang,
+                                    onClick = { onLanguageChange(lang) },
+                                    label = { Text(lang.label) }
+                                )
                             }
                         }
                     }
+                )
+                HorizontalDivider()
+
+                Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Outlined.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(s.appearanceLabel, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemeMode.entries.forEach { mode ->
+                            val label = when (mode) {
+                                ThemeMode.SYSTEM -> s.themeSystem
+                                ThemeMode.LIGHT -> s.themeLight
+                                ThemeMode.DARK -> s.themeDark
+                            }
+                            FilterChip(
+                                selected = settings.themeMode == mode,
+                                onClick = { onThemeChange(mode) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Animation,
+                    title = s.reducedMotion,
+                    trailing = {
+                        Switch(checked = settings.reducedMotion, onCheckedChange = onReducedMotionChange)
+                    }
+                )
+                HorizontalDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Notifications,
+                    title = s.notifications,
+                    trailing = {
+                        Switch(checked = settings.notificationsEnabled, onCheckedChange = onNotificationsChange)
+                    }
+                )
+            }
+        }
+
+        // Account & Security Section
+        item(key = "account_section") {
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Text(s.accountSecurity, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(6.dp))
+                SettingsRowItem(
+                    icon = Icons.Outlined.Person,
+                    title = s.editProfile,
+                    subtitle = userProfile?.phoneNumber,
+                    onClick = onOpenProfile
+                )
+                HorizontalDivider()
+                SettingsRowItem(
+                    icon = Icons.Outlined.AccountCircle,
+                    title = s.linkGoogle,
+                    subtitle = if (userProfile?.linkedProviders?.contains("google.com") == true) "Connected" else "Tap to connect Google",
+                    onClick = onLinkGoogle
+                )
+                HorizontalDivider()
+                SettingsRowItem(
+                    icon = Icons.Outlined.Email,
+                    title = s.linkEmail,
+                    subtitle = if (userProfile?.linkedProviders?.contains("password") == true) "Connected" else "Add password login",
+                    onClick = { showLinkEmailDialog = true }
+                )
+            }
+        }
+
+        // Admin Management Section
+        if (isAdmin && mess != null) {
+            item(key = "admin_section") {
+                LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(s.adminHandover, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    val eligible = members.filter { it.status == MembershipStatus.ACTIVE && it.uid != mess.currentAdminUid }
+                    if (eligible.isEmpty()) {
+                        Text("No other active members available.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        eligible.forEachIndexed { idxItem, m ->
+                            if (idxItem > 0) HorizontalDivider()
+                            SettingsRowItem(
+                                icon = Icons.Outlined.AdminPanelSettings,
+                                title = m.fullName,
+                                subtitle = m.phoneNumber,
+                                trailing = {
+                                    FilledTonalButton(onClick = { transferTargetUid = m.uid }) {
+                                        Text(s.makeAdmin)
+                                    }
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
 
+        // Sign Out
         item(key = "sign_out") {
-            Button(
-                onClick = onSignOut,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Sign Out")
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                SettingsRowItem(
+                    icon = Icons.Outlined.Logout,
+                    title = s.signOut,
+                    subtitle = userProfile?.email,
+                    onClick = onSignOut
+                )
             }
         }
     }
@@ -448,13 +530,13 @@ fun SettingsAndAdminScreen(
         var password by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showLinkEmailDialog = false },
-            title = { Text("Link Email & Password") },
+            title = { Text(s.linkEmail) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") })
+                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(s.emailLabel) })
                     OutlinedTextField(
                         value = password, onValueChange = { password = it },
-                        label = { Text("Password") }, visualTransformation = PasswordVisualTransformation()
+                        label = { Text(s.passwordLabel) }, visualTransformation = PasswordVisualTransformation()
                     )
                 }
             },
@@ -475,7 +557,7 @@ fun SettingsAndAdminScreen(
                 Button(onClick = {
                     transferTargetUid?.let(onTransferAdmin)
                     transferTargetUid = null
-                }) { Text("Confirm Transfer") }
+                }) { Text("Confirm") }
             },
             dismissButton = { TextButton(onClick = { transferTargetUid = null }) { Text("Cancel") } }
         )
