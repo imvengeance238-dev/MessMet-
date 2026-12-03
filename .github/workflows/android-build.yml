@@ -116,13 +116,14 @@ jobs:
       # fingerprints available either way.
       - name: Print APK certificate fingerprints (SHA1/SHA256)
         run: |
+          set +e
           shopt -s nullglob
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
           for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
             name=$(basename "$apk")
             out="$RUNNER_TEMP/$name.cert.txt"
             echo "==== keytool -printcert -jarfile $apk ===="
-            keytool -printcert -jarfile "$apk" > "$out" 2>&1
+            keytool -printcert -jarfile "$apk" > "$out" 2>&1 || true
             cat "$out"
             sha1=$(grep -oE "SHA1:[[:space:]]*([0-9A-Fa-f]{2}:){19}[0-9A-Fa-f]{2}" "$out" | head -1 | grep -oE "([0-9A-Fa-f]{2}:){19}[0-9A-Fa-f]{2}")
             sha256=$(grep -oE "SHA256:[[:space:]]*([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}" "$out" | head -1 | grep -oE "([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}")
