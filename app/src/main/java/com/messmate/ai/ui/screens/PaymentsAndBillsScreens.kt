@@ -35,6 +35,7 @@ fun PaymentsScreen(
     onDismissFeedback: () -> Unit
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    val canEditMonth = isCurrentMonth(monthKey)
     val memberNames = remember(members) { members.associate { it.uid to it.fullName } }
     val totalPaid = remember(payments) { payments.sumOf { it.amount } }
 
@@ -149,6 +150,7 @@ fun MonthlyBillsScreen(
 ) {
     var showReopenDialog by remember { mutableStateOf(false) }
     val isClosed = snapshot?.isClosed == true
+    val canEditMonth = isCurrentMonth(monthKey)
     val glass = LocalGlassPalette.current
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
@@ -171,7 +173,7 @@ fun MonthlyBillsScreen(
                     Text("Meal Rate: ${formatTaka(summary.mealRate)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("Total Meals: ${summary.totalWeightedMeals} • Market: ${formatTaka(summary.totalMarketExpense)}", style = MaterialTheme.typography.bodyMedium)
                 }
-                if (isAdmin) {
+                if (isAdmin && canEditMonth) {
                     if (isClosed) {
                         OutlinedButton(onClick = { showReopenDialog = true }) { Text("Reopen") }
                     } else {

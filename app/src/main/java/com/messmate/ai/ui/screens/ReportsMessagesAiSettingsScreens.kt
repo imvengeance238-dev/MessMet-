@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.messmate.ai.domain.engine.MonthlyCalculationSummary
@@ -543,22 +544,57 @@ fun SettingsAndAdminScreen(
                         Text("No other active members available.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         eligible.forEachIndexed { idxItem, m ->
-                            if (idxItem > 0) HorizontalDivider()
-                            SettingsRowItem(
-                                icon = Icons.Outlined.AdminPanelSettings,
-                                title = m.fullName,
-                                subtitle = m.phoneNumber,
-                                trailing = {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        FilledTonalButton(onClick = { transferTargetUid = m.uid }) {
-                                            Text(s.makeAdmin)
-                                        }
-                                        OutlinedButton(onClick = { onRemoveMember(m.uid) }) {
-                                            Text("Remove")
-                                        }
+                            if (idxItem > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    ProfileAvatar(name = m.fullName, photoUrl = m.photoUrl, size = 40.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = m.fullName,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = m.phoneNumber.ifBlank { m.email },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
-                            )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = { transferTargetUid = m.uid },
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.AdminPanelSettings, null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(s.makeAdmin, maxLines = 1)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onRemoveMember(m.uid) },
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                    ) {
+                                        Icon(Icons.Outlined.PersonRemove, null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Remove", maxLines = 1)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

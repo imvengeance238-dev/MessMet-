@@ -50,6 +50,15 @@ fun LiquidGlassBackdrop(
                     colors = listOf(glass.backdropTop, glass.backdropBottom)
                 )
             )
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                        Color.Transparent
+                    ),
+                    radius = 900f
+                )
+            )
     ) {
         CompositionLocalProvider(LocalContentColor provides onBg) {
             Box(modifier = Modifier.fillMaxSize(), content = content)
@@ -261,6 +270,9 @@ fun MonthSelectorBar(
     val label = runCatching {
         YearMonth.parse(monthKey).format(DateTimeFormatter.ofPattern("MMMM yyyy"))
     }.getOrDefault(monthKey)
+    val isCurrent = isCurrentMonth(monthKey)
+    val isPast = isPastMonth(monthKey)
+    val canGoNext = isPast
 
     LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -271,19 +283,90 @@ fun MonthSelectorBar(
             IconButton(onClick = onPreviousMonth) {
                 Icon(Icons.Outlined.ChevronLeft, contentDescription = "Previous month")
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (isClosed) {
-                    Text(
-                        "CLOSED",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = LocalGlassPalette.current.warning
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (isCurrent && !isClosed) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = LocalGlassPalette.current.positive.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                "CURRENT MONTH",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LocalGlassPalette.current.positive,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    if (isPast) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = LocalGlassPalette.current.warning.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                "READ-ONLY ARCHIVE",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LocalGlassPalette.current.warning,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    if (isClosed) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                "CLOSED",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             }
-            IconButton(onClick = onNextMonth) {
-                Icon(Icons.Outlined.ChevronRight, contentDescription = "Next month")
+            IconButton(
+                onClick = onNextMonth,
+                enabled = canGoNext
+            ) {
+                Icon(
+                    Icons.Outlined.ChevronRight,
+                    contentDescription = "Next month",
+                    tint = if (canGoNext) LocalContentColor.current else LocalContentColor.current.copy(alpha = 0.25f)
+                )
             }
+        }
+    }
+}
+
+@Composable
+fun ReadOnlyArchiveBanner(monthKey: String) {
+    val warning = LocalGlassPalette.current.warning
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = warning.copy(alpha = 0.11f),
+        border = BorderStroke(1.dp, warning.copy(alpha = 0.28f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(Icons.Outlined.Lock, contentDescription = null, tint = warning, modifier = Modifier.size(16.dp))
+            Text(
+                "$monthKey is a past month archive. Records are view-only and cannot be edited.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = warning
+            )
         }
     }
 }
@@ -378,9 +461,30 @@ fun ErrorBannerGlass(
 
 fun formatTaka(amount: Double): String = "৳${"%.2f".format(amount)}"
 
+private val MONTH_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM")
+
+fun realCurrentMonthKey(): String = YearMonth.now().format(MONTH_FMT)
+
+fun isCurrentMonth(monthKey: String): Boolean = monthKey == realCurrentMonthKey()
+
+fun isPastMonth(monthKey: String): Boolean = runCatching {
+    YearMonth.parse(monthKey).isBefore(YearMonth.now())
+}.getOrDefault(false)
+
+fun isFutureMonth(monthKey: String): Boolean = runCatching {
+    YearMonth.parse(monthKey).isAfter(YearMonth.now())
+}.getOrDefault(false)
+
+fun clampToCurrentMonth(monthKey: String): String = runCatching {
+    val parsed = YearMonth.parse(monthKey)
+    val now = YearMonth.now()
+    if (parsed.isAfter(now)) now.format(MONTH_FMT) else parsed.format(MONTH_FMT)
+}.getOrDefault(realCurrentMonthKey())
+
 fun shiftMonthKey(monthKey: String, deltaMonths: Long): String {
     return runCatching {
-        YearMonth.parse(monthKey).plusMonths(deltaMonths)
-            .format(DateTimeFormatter.ofPattern("yyyy-MM"))
-    }.getOrDefault(monthKey)
+        val shifted = YearMonth.parse(monthKey).plusMonths(deltaMonths)
+        val now = YearMonth.now()
+        if (shifted.isAfter(now)) now.format(MONTH_FMT) else shifted.format(MONTH_FMT)
+    }.getOrDefault(realCurrentMonthKey())
 }

@@ -18,6 +18,8 @@ import com.messmate.ai.domain.model.*
 import com.messmate.ai.ui.components.EmptyStateGlass
 import com.messmate.ai.ui.components.LiquidGlassCard
 import com.messmate.ai.ui.components.MonthSelectorBar
+import com.messmate.ai.ui.components.ReadOnlyArchiveBanner
+import com.messmate.ai.ui.components.isCurrentMonth
 import com.messmate.ai.ui.components.formatTaka
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -57,6 +59,10 @@ fun MarketScreen(
         }
 
         MonthSelectorBar(monthKey = monthKey, onPreviousMonth = onPreviousMonth, onNextMonth = onNextMonth)
+        if (!canEditMonth) {
+            Spacer(modifier = Modifier.height(8.dp))
+            ReadOnlyArchiveBanner(monthKey)
+        }
         Spacer(modifier = Modifier.height(10.dp))
 
         LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {

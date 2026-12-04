@@ -6,7 +6,12 @@ import com.messmate.ai.data.auth.AuthRepository
 import com.messmate.ai.data.local.SettingsDataStore
 import com.messmate.ai.data.remote.MessRealtimeSyncManager
 import com.messmate.ai.data.repository.MessRepository
+import android.content.Context
+import com.messmate.ai.data.sync.MessLiveNotificationService
 import com.messmate.ai.data.sync.SyncManager
+import com.messmate.ai.ui.components.clampToCurrentMonth
+import com.messmate.ai.ui.components.realCurrentMonthKey
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.messmate.ai.data.sync.SyncStatusSummary
 import com.messmate.ai.domain.engine.RoleManager
 import com.messmate.ai.domain.model.*
@@ -40,6 +45,7 @@ data class SessionUiState(
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val authRepository: AuthRepository,
     private val messRepository: MessRepository,
     private val settingsDataStore: SettingsDataStore,
@@ -91,6 +97,11 @@ class MainViewModel @Inject constructor(
             else -> AppEntryDestination.Home
         }
         realtimeSyncManager.updateUserContext(uid, mess?.currentAdminUid, settings.notificationsEnabled)
+        if (mess != null && uid != null && settings.notificationsEnabled) {
+            MessLiveNotificationService.start(appContext, mess.id, uid, mess.currentAdminUid)
+        } else {
+            MessLiveNotificationService.stop(appContext)
+        }
         val isAdmin = roleManager.isCurrentAdmin(mess, uid)
         val today = LocalDate.now()
         val handoverReminder = roleManager.shouldShowMonthEndAdminHandoverReminder(
@@ -132,8 +143,20 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { settingsDataStore.setNotificationsEnabled(enabled) }
     }
 
+    init {
+        viewModelScope.launch {
+            settingsDataStore.settingsFlow.first().let { s ->
+                val clamped = clampToCurrentMonth(s.activeMonthKey)
+                if (clamped != s.activeMonthKey) {
+                    settingsDataStore.setActiveMonthKey(clamped)
+                }
+            }
+        }
+    }
+
     fun setActiveMonthKey(monthKey: String) {
-        viewModelScope.launch { settingsDataStore.setActiveMonthKey(monthKey) }
+        val safeMonth = clampToCurrentMonth(monthKey)
+        viewModelScope.launch { settingsDataStore.setActiveMonthKey(safeMonth) }
     }
 
     fun triggerManualSync() {

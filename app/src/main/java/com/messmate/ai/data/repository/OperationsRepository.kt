@@ -640,6 +640,11 @@ class OperationsRepository @Inject constructor(
     }
 
     private suspend fun ensureMonthOpen(messId: String, monthKey: String) {
+        val realCurrent = java.time.YearMonth.now()
+        val target = runCatching { java.time.YearMonth.parse(monthKey) }.getOrNull()
+        require(target == realCurrent) {
+            "Only the current month ($realCurrent) can be edited. Past months are read-only archives and future months are locked."
+        }
         val snapshot = billingDao.observeMonthSnapshot(messId, monthKey).first()?.toDomain()
         require(snapshot?.isClosed != true) {
             "Month $monthKey is closed and frozen. Reopen it from Monthly Bills before making edits."

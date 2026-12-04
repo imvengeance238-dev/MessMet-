@@ -14,6 +14,9 @@ import androidx.compose.ui.unit.dp
 import com.messmate.ai.domain.model.*
 import com.messmate.ai.ui.components.EmptyStateGlass
 import com.messmate.ai.ui.components.LiquidGlassCard
+import com.messmate.ai.ui.components.ReadOnlyArchiveBanner
+import com.messmate.ai.ui.components.isCurrentMonth
+import java.time.YearMonth
 import com.messmate.ai.ui.theme.LocalGlassPalette
 import com.messmate.ai.ui.theme.LocalStrings
 import java.time.LocalDate
@@ -38,6 +41,11 @@ fun AttendanceScreen(
     var showCancelDialog by remember { mutableStateOf(false) }
     val glass = LocalGlassPalette.current
     val s = LocalStrings.current
+    val selectedMonthKey = runCatching { YearMonth.from(LocalDate.parse(selectedDateIso)).toString() }.getOrDefault("")
+    val canEditSelectedDate = isCurrentMonth(selectedMonthKey)
+    val canGoNextDay = runCatching {
+        !YearMonth.from(LocalDate.parse(selectedDateIso).plusDays(1)).isAfter(YearMonth.now())
+    }.getOrDefault(false)
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         if (feedback != null) {
@@ -74,12 +82,25 @@ fun AttendanceScreen(
                         Text(selectedDateIso, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("0.5 / 1.0 / 0.5", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = {
-                        val next = LocalDate.parse(selectedDateIso).plusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE)
-                        onDateChange(next)
-                    }) { Icon(Icons.Outlined.ChevronRight, "Next day") }
+                    IconButton(
+                        enabled = canGoNextDay,
+                        onClick = {
+                            val next = LocalDate.parse(selectedDateIso).plusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE)
+                            onDateChange(next)
+                        }
+                    ) {
+                        Icon(
+                            Icons.Outlined.ChevronRight,
+                            "Next day",
+                            tint = if (canGoNextDay) LocalContentColor.current else LocalContentColor.current.copy(alpha = 0.25f)
+                        )
+                    }
                 }
-                if (isAdmin && members.isNotEmpty()) {
+                if (!canEditSelectedDate) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ReadOnlyArchiveBanner(selectedMonthKey)
+                }
+                if (isAdmin && canEditSelectedDate && members.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Button(
                         onClick = {
@@ -95,7 +116,7 @@ fun AttendanceScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(s.markAllPresent)
                     }
-                } else if (!isAdmin) {
+                } else if (!isAdmin && canEditSelectedDate) {
                     Spacer(modifier = Modifier.height(8.dp))
                     FilledTonalButton(onClick = { showCancelDialog = true }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Outlined.EventBusy, null, modifier = Modifier.size(18.dp))
@@ -140,7 +161,7 @@ fun AttendanceScreen(
                                                         onSetAttendance(member.uid, member.fullName, period, option)
                                                     }
                                                 },
-                                                enabled = isAdmin || selected,
+                                                enabled = isAdmin && canEditSelectedDate || selected,
                                                 label = { Text(label) }
                                             )
                                         }

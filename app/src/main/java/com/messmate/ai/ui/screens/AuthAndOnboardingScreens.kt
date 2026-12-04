@@ -3,8 +3,13 @@ package com.messmate.ai.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -13,10 +18,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.messmate.ai.domain.model.AppLanguage
 import com.messmate.ai.domain.model.UserProfile
@@ -24,11 +35,11 @@ import com.messmate.ai.ui.components.ErrorBannerGlass
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
 import com.messmate.ai.ui.components.LiquidGlassCard
 import com.messmate.ai.ui.components.ProfileAvatar
+import com.messmate.ai.ui.theme.LocalGlassPalette
 import com.messmate.ai.ui.theme.LocalStrings
 import com.messmate.ai.ui.viewmodel.AuthUiState
 import com.messmate.ai.util.ImageHelper
 import kotlinx.coroutines.launch
-
 @Composable
 fun SplashScreen() {
     val s = LocalStrings.current
@@ -73,9 +84,11 @@ fun AuthScreen(
     onDismissMessage: () -> Unit
 ) {
     val s = LocalStrings.current
+    val glass = LocalGlassPalette.current
     var mode by remember { mutableStateOf(AuthScreenMode.LOGIN) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
 
     LiquidGlassBackdrop {
         Column(
@@ -84,33 +97,85 @@ fun AuthScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.Center
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (mode == AuthScreenMode.FORGOT) {
-                TextButton(onClick = { mode = AuthScreenMode.LOGIN }) {
-                    Icon(Icons.Outlined.ArrowBack, null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Back to ${s.signIn}")
+            // Top Language Pill Bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = glass.glassSurface,
+                    border = BorderStroke(1.dp, glass.glassBorderTop)
+                ) {
+                    Row(modifier = Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        AppLanguage.entries.forEach { lang ->
+                            val selected = currentLanguage == lang
+                            Surface(
+                                onClick = { onLanguageChange(lang) },
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                            ) {
+                                Text(
+                                    text = lang.label,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            if (mode == AuthScreenMode.FORGOT) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { mode = AuthScreenMode.LOGIN }) {
+                        Icon(Icons.Outlined.ArrowBack, null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Back to ${s.signIn}")
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(60.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Outlined.LockReset, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+                }
+                Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     s.forgotPassword.removeSuffix("?"),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     "Enter your registered email and we will send a password reset link.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(18.dp))
                 if (uiState.error != null) {
                     ErrorBannerGlass(uiState.error, onDismiss = onDismissMessage)
                     Spacer(modifier = Modifier.height(12.dp))
                 }
                 if (uiState.infoMessage != null) {
-                    LiquidGlassCard { Text(uiState.infoMessage, color = MaterialTheme.colorScheme.primary) }
+                    LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Text(uiState.infoMessage, color = MaterialTheme.colorScheme.primary)
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                 }
                 LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
@@ -121,61 +186,115 @@ fun AuthScreen(
                         leadingIcon = { Icon(Icons.Outlined.Email, null) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                     Button(
                         onClick = { onForgotPassword(email) },
                         enabled = !uiState.isLoading && email.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
                     ) {
                         if (uiState.isLoading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Text("Send Reset Link")
+                        else Text("Send Reset Link", fontWeight = FontWeight.SemiBold)
                     }
                 }
                 return@Column
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        s.appName,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        if (mode == AuthScreenMode.REGISTER) s.authSubtitleRegister else s.authSubtitleSignIn,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AppLanguage.entries.forEach { lang ->
-                        FilterChip(
-                            selected = currentLanguage == lang,
-                            onClick = { onLanguageChange(lang) },
-                            label = { Text(lang.label) }
+            // Branded Hero Emblem
+            Box(
+                modifier = Modifier
+                    .size(70.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                glass.glassSurfaceElevated
+                            )
                         )
-                    }
-                }
+                    )
+                    .border(
+                        width = 1.2.dp,
+                        brush = Brush.verticalGradient(listOf(glass.glassBorderTop, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))),
+                        shape = RoundedCornerShape(22.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Outlined.RestaurantMenu,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(34.dp)
+                )
             }
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                s.appName,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                if (mode == AuthScreenMode.REGISTER) s.authSubtitleRegister else s.authSubtitleSignIn,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
 
             if (uiState.error != null) {
                 ErrorBannerGlass(uiState.error, onDismiss = onDismissMessage)
                 Spacer(modifier = Modifier.height(12.dp))
             }
             if (uiState.infoMessage != null) {
-                LiquidGlassCard { Text(uiState.infoMessage, color = MaterialTheme.colorScheme.primary) }
+                LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(uiState.infoMessage, color = MaterialTheme.colorScheme.primary)
+                }
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
             LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                // Segmented Mode Switcher
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(modifier = Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(
+                            AuthScreenMode.LOGIN to s.signIn,
+                            AuthScreenMode.REGISTER to s.createAccount
+                        ).forEach { (targetMode, label) ->
+                            val selected = mode == targetMode
+                            Surface(
+                                onClick = { mode = targetMode },
+                                shape = RoundedCornerShape(11.dp),
+                                color = if (selected) glass.glassSurfaceElevated else Color.Transparent,
+                                shadowElevation = if (selected) 2.dp else 0.dp,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = label,
+                                    modifier = Modifier.padding(vertical = 9.dp),
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
@@ -183,6 +302,7 @@ fun AuthScreen(
                     leadingIcon = { Icon(Icons.Outlined.Email, null) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -191,58 +311,114 @@ fun AuthScreen(
                     onValueChange = { password = it },
                     label = { Text(s.passwordLabel) },
                     leadingIcon = { Icon(Icons.Outlined.Lock, null) },
-                    visualTransformation = PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                            )
+                        }
+                    },
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+
+                if (mode == AuthScreenMode.LOGIN) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = { mode = AuthScreenMode.FORGOT },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = s.forgotPassword,
+                                maxLines = 1,
+                                softWrap = false,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                    }
+                } else {
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Button(
                     onClick = { if (mode == AuthScreenMode.REGISTER) onRegister(email, password) else onLogin(email, password) },
                     enabled = !uiState.isLoading,
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
                 ) {
                     if (uiState.isLoading) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                     } else {
-                        Text(if (mode == AuthScreenMode.REGISTER) s.createAccount else s.signIn)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    TextButton(onClick = {
-                        mode = if (mode == AuthScreenMode.REGISTER) AuthScreenMode.LOGIN else AuthScreenMode.REGISTER
-                    }) {
-                        Text(if (mode == AuthScreenMode.REGISTER) s.alreadyHaveAccount else s.newUserRegister)
-                    }
-                    if (mode == AuthScreenMode.LOGIN) {
-                        TextButton(onClick = { mode = AuthScreenMode.FORGOT }) {
-                            Text(s.forgotPassword)
-                        }
+                        Text(
+                            text = if (mode == AuthScreenMode.REGISTER) s.createAccount else s.signIn,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                HorizontalDivider(modifier = Modifier.weight(1f))
+                HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                 Text("  or  ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                HorizontalDivider(modifier = Modifier.weight(1f))
+                HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            OutlinedButton(
-                onClick = onGoogleSignIn,
-                enabled = !uiState.isLoading,
-                modifier = Modifier.fillMaxWidth().height(48.dp)
+            Surface(
+                onClick = { if (!uiState.isLoading) onGoogleSignIn() },
+                shape = RoundedCornerShape(16.dp),
+                color = glass.glassSurfaceElevated,
+                border = BorderStroke(1.dp, glass.glassBorderTop),
+                shadowElevation = 3.dp,
+                modifier = Modifier.fillMaxWidth().height(52.dp)
             ) {
-                Icon(Icons.Outlined.AccountCircle, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(s.continueWithGoogle)
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        Icons.Outlined.AccountCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        s.continueWithGoogle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.VerifiedUser,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    "Synced with Supabase • Offline-first",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                )
             }
         }
     }
