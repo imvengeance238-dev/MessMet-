@@ -318,7 +318,7 @@ class MessRepository @Inject constructor(
 
             // Execute atomic SECURITY DEFINER RPC so RLS never blocks mid-transfer
             supabaseDataSource.transferMessAdminRpc(messId, targetMemberUid)
-            messDao.upsertMess(result.updatedMess.copy(syncState = SyncState.SYNCED).toEntity())
+            messDao.upsertMess(result.updatedMess.toEntity())
             memberDao.upsertMember(result.updatedPreviousAdmin.copy(syncState = SyncState.SYNCED).toEntity())
             memberDao.upsertMember(result.updatedNewAdmin.copy(syncState = SyncState.SYNCED).toEntity())
 
