@@ -23,6 +23,7 @@ import javax.inject.Singleton
 @Singleton
 class OperationsRepository @Inject constructor(
     private val attendanceDao: AttendanceDao,
+    private val messDao: MessDao,
     private val mealRequestDao: MealRequestDao,
     private val marketDao: MarketDao,
     private val expenseDao: ExpenseDao,
