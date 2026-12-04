@@ -1,5 +1,6 @@
 package com.messmate.ai.data.repository
 
+import com.messmate.ai.data.local.dao.MessDao
 import com.messmate.ai.data.local.dao.MessagingDao
 import com.messmate.ai.data.local.dao.NotificationAndAuditDao
 import com.messmate.ai.data.local.entity.toDomain
