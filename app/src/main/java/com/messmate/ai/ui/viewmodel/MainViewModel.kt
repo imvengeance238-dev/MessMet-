@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.messmate.ai.data.auth.AuthRepository
 import com.messmate.ai.data.local.SettingsDataStore
+import com.messmate.ai.data.local.dao.MealRequestDao
+import com.messmate.ai.data.local.dao.MessagingDao
+import com.messmate.ai.data.local.entity.ChatMessageEntity
 import com.messmate.ai.data.remote.MessRealtimeSyncManager
 import com.messmate.ai.data.repository.MessRepository
 import android.content.Context
@@ -39,7 +42,9 @@ data class SessionUiState(
     val isCurrentUserAdmin: Boolean = false,
     val settings: AppSettings = AppSettings(),
     val syncStatus: SyncStatusSummary = SyncStatusSummary(),
-    val showMonthEndHandoverReminder: Boolean = false
+    val showMonthEndHandoverReminder: Boolean = false,
+    val pendingRequestsCount: Int = 0,
+    val unreadMessagesCount: Int = 0
 )
 
 @HiltViewModel
@@ -51,7 +56,9 @@ class MainViewModel @Inject constructor(
     private val settingsDataStore: SettingsDataStore,
     private val syncManager: SyncManager,
     private val realtimeSyncManager: MessRealtimeSyncManager,
-    private val roleManager: RoleManager
+    private val roleManager: RoleManager,
+    private val mealRequestDao: MealRequestDao,
+    private val messagingDao: MessagingDao
 ) : ViewModel() {
 
     private var lastLiveServiceKey: String? = null
@@ -71,6 +78,17 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    private val pendingReqCountFlow: Flow<Int> = profileFlow.flatMapLatest { profile ->
+        val messId = profile?.activeMessId
+        if (messId.isNullOrBlank()) flowOf(0) else mealRequestDao.observePendingRequestCount(messId)
+    }
+
+    private val unreadMsgsFlow: Flow<List<ChatMessageEntity>> = profileFlow.flatMapLatest { profile ->
+        val messId = profile?.activeMessId
+        if (profile == null || messId.isNullOrBlank()) flowOf(emptyList())
+        else messagingDao.observeUnreadIncomingMessages(messId, profile.uid)
+    }
+
     private val memberFlow: Flow<Member?> = profileFlow.flatMapLatest { profile ->
         val messId = profile?.activeMessId
         if (profile == null || messId.isNullOrBlank()) flowOf(null)
@@ -83,7 +101,9 @@ class MainViewModel @Inject constructor(
         messFlow,
         memberFlow,
         settingsDataStore.settingsFlow,
-        syncManager.syncStatus
+        syncManager.syncStatus,
+        pendingReqCountFlow,
+        unreadMsgsFlow
     ) { values ->
         val uid = values[0] as String?
         val profile = values[1] as UserProfile?
@@ -91,6 +111,9 @@ class MainViewModel @Inject constructor(
         val member = values[3] as Member?
         val settings = values[4] as AppSettings
         val syncStatus = values[5] as SyncStatusSummary
+        val pendingReqCount = values[6] as Int
+        @Suppress("UNCHECKED_CAST")
+        val unreadMsgs = values[7] as List<ChatMessageEntity>
 
         val destination = when {
             uid == null -> AppEntryDestination.Auth
@@ -127,7 +150,11 @@ class MainViewModel @Inject constructor(
             isCurrentUserAdmin = isAdmin,
             settings = settings,
             syncStatus = syncStatus,
-            showMonthEndHandoverReminder = handoverReminder
+            showMonthEndHandoverReminder = handoverReminder,
+            pendingRequestsCount = if (isAdmin) pendingReqCount else 0,
+            unreadMessagesCount = if (uid != null && mess != null) {
+                unreadMsgs.count { isAdmin || it.conversationId == "${mess.id}_$uid" }
+            } else 0
         )
     }.stateIn(
         scope = viewModelScope,

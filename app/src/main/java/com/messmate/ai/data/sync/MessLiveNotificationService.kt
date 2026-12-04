@@ -12,11 +12,6 @@ import com.messmate.ai.util.NotificationHelper
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
-/**
- * Keeps Supabase Realtime WebSocket connected in the background when notifications are enabled
- * so incoming chat messages and meal-off requests trigger immediate heads-up notifications
- * even when the app is minimized or closed.
- */
 @AndroidEntryPoint
 class MessLiveNotificationService : Service() {
 
@@ -26,16 +21,26 @@ class MessLiveNotificationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val action = intent?.action
-        if (action == ACTION_STOP) {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (intent?.action == ACTION_STOP) {
+            prefs.edit().clear().apply()
+            realtimeSyncManager.stopSync()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
 
-        val messId = intent?.getStringExtra(EXTRA_MESS_ID)
-        val uid = intent?.getStringExtra(EXTRA_UID)
-        val adminUid = intent?.getStringExtra(EXTRA_ADMIN_UID)
+        val messId = intent?.getStringExtra(EXTRA_MESS_ID) ?: prefs.getString(KEY_MESS_ID, null)
+        val uid = intent?.getStringExtra(EXTRA_UID) ?: prefs.getString(KEY_UID, null)
+        val adminUid = intent?.getStringExtra(EXTRA_ADMIN_UID) ?: prefs.getString(KEY_ADMIN_UID, null)
+
+        if (intent != null && !messId.isNullOrBlank()) {
+            prefs.edit()
+                .putString(KEY_MESS_ID, messId)
+                .putString(KEY_UID, uid)
+                .putString(KEY_ADMIN_UID, adminUid)
+                .apply()
+        }
 
         val notification = notificationHelper.buildLiveSyncNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -48,7 +53,7 @@ class MessLiveNotificationService : Service() {
             startForeground(NotificationHelper.LIVE_SYNC_NOTIFICATION_ID, notification)
         }
 
-        if (!messId.isNullOrBlank()) {
+        if (!messId.isNullOrBlank() && !uid.isNullOrBlank()) {
             realtimeSyncManager.updateUserContext(uid, adminUid, notificationsEnabled = true)
             realtimeSyncManager.startSync(messId)
         }
@@ -57,6 +62,10 @@ class MessLiveNotificationService : Service() {
     }
 
     companion object {
+        private const val PREFS_NAME = "messmate_live_service"
+        private const val KEY_MESS_ID = "mess_id"
+        private const val KEY_UID = "uid"
+        private const val KEY_ADMIN_UID = "admin_uid"
         private const val ACTION_START = "com.messmate.ai.action.START_LIVE_SYNC"
         private const val ACTION_STOP = "com.messmate.ai.action.STOP_LIVE_SYNC"
         private const val EXTRA_MESS_ID = "extra_mess_id"

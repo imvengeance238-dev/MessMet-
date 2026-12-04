@@ -195,7 +195,20 @@ private fun AuthenticatedMainScaffold(
                                     }
                                 }
                             },
-                            icon = { Icon(icon, contentDescription = label) },
+                            icon = {
+                                val badgeCount = when (route) {
+                                    "attendance" -> session.pendingRequestsCount
+                                    "messages" -> session.unreadMessagesCount
+                                    else -> 0
+                                }
+                                if (badgeCount > 0) {
+                                    BadgedBox(badge = { Badge { Text(if (badgeCount > 99) "99+" else "$badgeCount") } }) {
+                                        Icon(icon, contentDescription = label)
+                                    }
+                                } else {
+                                    Icon(icon, contentDescription = label)
+                                }
+                            },
                             label = { Text(label) }
                         )
                     }

@@ -103,6 +103,9 @@ interface AttendanceDao {
 
 @Dao
 interface MealRequestDao {
+    @Query("SELECT COUNT(*) FROM meal_requests WHERE messId = :messId AND status = 'PENDING'")
+    fun observePendingRequestCount(messId: String): Flow<Int>
+
     @Query("SELECT * FROM meal_requests WHERE messId = :messId ORDER BY createdAt DESC")
     fun observeAllRequests(messId: String): Flow<List<MealRequestEntity>>
 
@@ -216,6 +219,9 @@ interface MessagingDao {
 
     @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY sentAt ASC")
     fun observeMessages(conversationId: String): Flow<List<ChatMessageEntity>>
+
+    @Query("SELECT * FROM messages WHERE messId = :messId AND senderUid != :myUid AND isRead = 0")
+    fun observeUnreadIncomingMessages(messId: String, myUid: String): Flow<List<ChatMessageEntity>>
 
     @Upsert
     suspend fun upsertMessage(message: ChatMessageEntity)

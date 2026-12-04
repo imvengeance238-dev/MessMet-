@@ -1,6 +1,7 @@
 package com.messmate.ai.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -307,7 +308,21 @@ fun AiCommandParserScreen(
         }
 
         LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-            Text("Offline Bangla AI Parser", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Offline Bangla AI Parser", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = LocalGlassPalette.current.warning.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        "BETA",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = LocalGlassPalette.current.warning
+                    )
+                }
+            }
             Text("Works 100% offline. Always asks for Admin confirmation before saving.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(10.dp))
 
