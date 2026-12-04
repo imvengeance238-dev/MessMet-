@@ -54,6 +54,8 @@ class MainViewModel @Inject constructor(
     private val roleManager: RoleManager
 ) : ViewModel() {
 
+    private var lastLiveServiceKey: String? = null
+
     private val profileFlow: Flow<UserProfile?> = authRepository.observeAuthUid().flatMapLatest { uid ->
         if (uid == null) flowOf(null) else authRepository.observeUserProfile(uid)
     }
@@ -97,10 +99,16 @@ class MainViewModel @Inject constructor(
             else -> AppEntryDestination.Home
         }
         realtimeSyncManager.updateUserContext(uid, mess?.currentAdminUid, settings.notificationsEnabled)
-        if (mess != null && uid != null && settings.notificationsEnabled) {
-            MessLiveNotificationService.start(appContext, mess.id, uid, mess.currentAdminUid)
-        } else {
-            MessLiveNotificationService.stop(appContext)
+        val serviceKey = if (mess != null && uid != null && settings.notificationsEnabled) {
+            "${mess.id}|$uid|${mess.currentAdminUid}"
+        } else null
+        if (serviceKey != lastLiveServiceKey) {
+            lastLiveServiceKey = serviceKey
+            if (serviceKey != null && mess != null) {
+                MessLiveNotificationService.start(appContext, mess.id, uid, mess.currentAdminUid)
+            } else {
+                MessLiveNotificationService.stop(appContext)
+            }
         }
         val isAdmin = roleManager.isCurrentAdmin(mess, uid)
         val today = LocalDate.now()

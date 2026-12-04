@@ -76,7 +76,7 @@ class MessRealtimeSyncManager @Inject constructor(
         }
         pollJob = scope.launch {
             while (isActive && activeMessId == messId) {
-                delay(5_000)
+                delay(15_000)
                 if (activeMessId == messId) {
                     pullAllMessData(messId)
                 }

@@ -70,6 +70,7 @@ fun LiquidGlassBackdrop(
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
     elevated: Boolean = false,
+    animateSize: Boolean = false,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -81,7 +82,7 @@ fun LiquidGlassCard(
         colors = listOf(glass.glassBorderTop, glass.glassBorderBottom)
     )
 
-    val animatedModifier = if (reducedMotion) {
+    val animatedModifier = if (reducedMotion || !animateSize) {
         modifier
     } else {
         modifier.animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
@@ -96,7 +97,7 @@ fun LiquidGlassCard(
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, borderBrush),
         tonalElevation = 0.dp,
-        shadowElevation = if (elevated) 6.dp else 2.dp
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
