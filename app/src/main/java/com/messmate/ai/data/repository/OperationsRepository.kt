@@ -3,6 +3,7 @@ package com.messmate.ai.data.repository
 import com.messmate.ai.data.local.dao.*
 import com.messmate.ai.data.local.entity.toDomain
 import com.messmate.ai.data.local.entity.toEntity
+import com.messmate.ai.data.remote.SupabaseDataSource
 import com.messmate.ai.data.remote.SupabaseTables
 import com.messmate.ai.data.sync.SyncManager
 import com.messmate.ai.domain.engine.AccountingEngine
@@ -30,6 +31,7 @@ class OperationsRepository @Inject constructor(
     private val memberDao: MemberDao,
     private val auditDao: NotificationAndAuditDao,
     private val syncManager: SyncManager,
+    private val supabaseDataSource: SupabaseDataSource,
     private val accountingEngine: AccountingEngine
 ) {
     fun observeMonthAttendance(messId: String, monthKey: String): Flow<List<AttendanceRecord>> =
@@ -209,6 +211,15 @@ class OperationsRepository @Inject constructor(
                 ),
                 0L
             )
+            val adminUid = messDao.getMess(messId)?.currentAdminUid.orEmpty()
+            if (adminUid.isNotBlank() && adminUid != memberUid) {
+                supabaseDataSource.sendWebPush(
+                    adminUid,
+                    messId,
+                    "New Meal Off Request",
+                    "$memberName: ${mealPeriod.displayName} on $dateIso"
+                )
+            }
             req
         }
     }
@@ -260,6 +271,14 @@ class OperationsRepository @Inject constructor(
                     mealPeriod = request.mealPeriod,
                     status = AttendanceStatus.ABSENT
                 ).getOrThrow()
+            }
+            if (request.memberUid != adminUid) {
+                supabaseDataSource.sendWebPush(
+                    request.memberUid,
+                    request.messId,
+                    "Meal Request ${decision.name}",
+                    "${request.mealPeriod.displayName} on ${request.dateIso}"
+                )
             }
             logAudit(
                 request.messId, adminUid, adminName, "MEAL_REQUEST_$decision",

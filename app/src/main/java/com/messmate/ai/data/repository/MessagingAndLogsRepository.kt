@@ -4,6 +4,7 @@ import com.messmate.ai.data.local.dao.MessagingDao
 import com.messmate.ai.data.local.dao.NotificationAndAuditDao
 import com.messmate.ai.data.local.entity.toDomain
 import com.messmate.ai.data.local.entity.toEntity
+import com.messmate.ai.data.remote.SupabaseDataSource
 import com.messmate.ai.data.remote.SupabaseTables
 import com.messmate.ai.data.sync.SyncManager
 import com.messmate.ai.domain.model.*
@@ -20,7 +21,9 @@ import javax.inject.Singleton
 class MessagingAndLogsRepository @Inject constructor(
     private val messagingDao: MessagingDao,
     private val notificationAndAuditDao: NotificationAndAuditDao,
-    private val syncManager: SyncManager
+    private val syncManager: SyncManager,
+    private val supabaseDataSource: SupabaseDataSource,
+    private val messDao: MessDao
 ) {
     fun observeAdminInbox(messId: String): Flow<List<Conversation>> =
         messagingDao.observeConversations(messId).map { it.map { e -> e.toDomain() } }
@@ -103,6 +106,10 @@ class MessagingAndLogsRepository @Inject constructor(
                 ),
                 0L
             )
+            val targetUid = if (senderRole == MemberRole.ADMIN) memberUid else messDao.getMess(messId)?.currentAdminUid.orEmpty()
+            if (targetUid.isNotBlank() && targetUid != senderUid) {
+                supabaseDataSource.sendWebPush(targetUid, messId, "Message from $senderName", msg.text)
+            }
             msg
         }
     }

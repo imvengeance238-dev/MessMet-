@@ -1,5 +1,6 @@
 package com.messmate.ai.data.remote
 
+import com.messmate.ai.BuildConfig
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
@@ -10,6 +11,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import java.net.HttpURLConnection
+import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -60,6 +63,33 @@ class SupabaseDataSource @Inject constructor(
         return supabase.postgrest[table]
             .select { filter { eq(column, value) } }
             .decodeList<JsonObject>()
+    }
+
+    suspend fun sendWebPush(recipientUid: String, messId: String, title: String, body: String) {
+        if (recipientUid.isBlank() || messId.isBlank()) return
+        runCatching {
+            awaitAuthSession()
+            val token = supabase.auth.currentAccessTokenOrNull() ?: return
+            val payload = buildJsonObject {
+                put("recipient_uid", recipientUid)
+                put("mess_id", messId)
+                put("title", title.take(180))
+                put("body", body.take(900))
+            }.toString()
+            val url = URL("${BuildConfig.SUPABASE_URL.trimEnd('/')}/functions/v1/send-push")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 5000
+                readTimeout = 5000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            conn.responseCode
+            conn.disconnect()
+        }
     }
 
     suspend fun joinMessByInviteCodeRpc(inviteCode: String): JsonObject {
