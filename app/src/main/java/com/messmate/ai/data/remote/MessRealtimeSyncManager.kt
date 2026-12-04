@@ -14,6 +14,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -44,6 +46,7 @@ class MessRealtimeSyncManager @Inject constructor(
     private var activeMessId: String? = null
     private var activeChannel: RealtimeChannel? = null
     private var listenerJob: Job? = null
+    private var pollJob: Job? = null
 
     @Volatile private var currentUserUid: String? = null
     @Volatile private var currentAdminUid: String? = null
@@ -64,6 +67,14 @@ class MessRealtimeSyncManager @Inject constructor(
         scope.launch {
             pullAllMessData(messId)
             subscribeRealtime(messId)
+        }
+        pollJob = scope.launch {
+            while (isActive && activeMessId == messId) {
+                delay(10_000)
+                if (activeMessId == messId) {
+                    pullAllMessData(messId)
+                }
+            }
         }
     }
 
@@ -272,6 +283,8 @@ class MessRealtimeSyncManager @Inject constructor(
     fun stopSync() {
         listenerJob?.cancel()
         listenerJob = null
+        pollJob?.cancel()
+        pollJob = null
         val ch = activeChannel
         activeChannel = null
         activeMessId = null

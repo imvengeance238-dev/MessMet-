@@ -10,10 +10,17 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import com.messmate.ai.data.local.dao.PendingSyncDao
 import com.messmate.ai.data.local.entity.PendingSyncOperationEntity
+import com.messmate.ai.data.remote.SupabaseDataSource
 import com.messmate.ai.domain.model.SyncState
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -28,8 +35,12 @@ data class SyncStatusSummary(
 @Singleton
 class SyncManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val pendingSyncDao: PendingSyncDao
+    private val pendingSyncDao: PendingSyncDao,
+    private val supabaseDataSource: SupabaseDataSource
 ) {
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val flushMutex = Mutex()
+
     val syncStatus: Flow<SyncStatusSummary> = pendingSyncDao.observePendingCount().map { count ->
         SyncStatusSummary(
             pendingCount = count,
@@ -54,7 +65,7 @@ class SyncManager @Inject constructor(
             expectedVersion = expectedVersion
         )
         pendingSyncDao.enqueue(op)
-        scheduleSync()
+        ioScope.launch { flushPendingNow() }
     }
 
     suspend fun enqueueDelete(
@@ -72,10 +83,66 @@ class SyncManager @Inject constructor(
             expectedVersion = 0L
         )
         pendingSyncDao.enqueue(op)
-        scheduleSync()
+        ioScope.launch { flushPendingNow() }
+    }
+
+    suspend fun flushPendingNow(): Boolean = flushMutex.withLock {
+        val operations = pendingSyncDao.getQueuedOperations()
+        if (operations.isEmpty()) return@withLock true
+
+        val hasSession = supabaseDataSource.awaitAuthSession()
+        if (!hasSession) {
+            enqueueBackgroundWorker()
+            return@withLock false
+        }
+
+        var hasTransientFailure = false
+        for (op in operations) {
+            pendingSyncDao.updateStatus(
+                operationId = op.operationId,
+                status = SyncState.SYNCING.name,
+                retryCount = op.retryCount,
+                lastError = null,
+                updatedAt = System.currentTimeMillis()
+            )
+            try {
+                when (op.operationType) {
+                    "UPSERT" -> supabaseDataSource.upsertJson(op.collectionName, op.payloadJson)
+                    "DELETE" -> supabaseDataSource.deleteById(op.collectionName, "id", op.documentId)
+                }
+                pendingSyncDao.deleteOperation(op.operationId)
+            } catch (e: Exception) {
+                val msg = e.localizedMessage.orEmpty()
+                val isPermanentRejection = op.retryCount >= 3 && (
+                    msg.contains("42501") ||
+                        msg.contains("23502") ||
+                        msg.contains("23503") ||
+                        msg.contains("row-level security", ignoreCase = true) ||
+                        msg.contains("violates", ignoreCase = true)
+                    )
+                if (isPermanentRejection) {
+                    pendingSyncDao.deleteOperation(op.operationId)
+                } else {
+                    hasTransientFailure = true
+                    pendingSyncDao.updateStatus(
+                        operationId = op.operationId,
+                        status = SyncState.ERROR.name,
+                        retryCount = op.retryCount + 1,
+                        lastError = msg,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                }
+            }
+        }
+        if (hasTransientFailure) enqueueBackgroundWorker()
+        !hasTransientFailure
     }
 
     fun scheduleSync() {
+        ioScope.launch { flushPendingNow() }
+    }
+
+    private fun enqueueBackgroundWorker() {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()

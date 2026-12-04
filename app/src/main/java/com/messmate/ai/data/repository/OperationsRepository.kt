@@ -235,10 +235,15 @@ class OperationsRepository @Inject constructor(
             syncManager.enqueueUpsert(
                 request.messId, SupabaseTables.MEAL_REQUESTS, request.id,
                 mapOf(
+                    "id" to request.id,
+                    "mess_id" to request.messId,
+                    "member_uid" to request.memberUid,
+                    "member_name" to request.memberName,
+                    "date_iso" to request.dateIso,
+                    "meal_period" to request.mealPeriod.name,
+                    "reason" to request.reason,
                     "status" to decision.name,
                     "reviewed_by_uid" to adminUid,
-
-
                     "version" to updated.version
                 ),
                 request.version
@@ -629,8 +634,18 @@ class OperationsRepository @Inject constructor(
             syncManager.enqueueUpsert(
                 messId, SupabaseTables.MONTHLY_SNAPSHOTS, existing.id,
                 mapOf(
-                    "is_closed" to false, "reopened_by_uid" to adminUid,
-                     "adjustment_reason" to updated.adjustmentReason,
+                    "id" to existing.id,
+                    "mess_id" to messId,
+                    "month_key" to monthKey,
+                    "is_closed" to false,
+                    "total_market_expense" to existing.totalMarketExpense,
+                    "total_weighted_meals" to existing.totalWeightedMeals,
+                    "applied_meal_rate" to existing.appliedMealRate,
+                    "gas_charge_per_member" to existing.gasChargePerMember,
+                    "total_other_expenses" to existing.totalOtherExpenses,
+                    "total_payments" to existing.totalPayments,
+                    "reopened_by_uid" to adminUid,
+                    "adjustment_reason" to updated.adjustmentReason,
                     "version" to updated.version
                 ),
                 existing.version
