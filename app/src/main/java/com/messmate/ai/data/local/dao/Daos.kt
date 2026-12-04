@@ -223,6 +223,9 @@ interface MessagingDao {
     @Query("SELECT * FROM messages WHERE messId = :messId AND senderUid != :myUid AND isRead = 0")
     fun observeUnreadIncomingMessages(messId: String, myUid: String): Flow<List<ChatMessageEntity>>
 
+    @Query("SELECT id FROM messages WHERE messId = :messId AND isRead = 1")
+    suspend fun getReadMessageIds(messId: String): List<String>
+
     @Upsert
     suspend fun upsertMessage(message: ChatMessageEntity)
 

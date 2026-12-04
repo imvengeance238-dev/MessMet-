@@ -65,6 +65,21 @@ class SupabaseDataSource @Inject constructor(
             .decodeList<JsonObject>()
     }
 
+    suspend fun markThreadMessagesReadRemote(conversationId: String, readerUid: String) {
+        runCatching {
+            awaitAuthSession()
+            supabase.postgrest[SupabaseTables.MESSAGES].update({
+                set("is_read", true)
+            }) {
+                filter {
+                    eq("conversation_id", conversationId)
+                    neq("sender_uid", readerUid)
+                    eq("is_read", false)
+                }
+            }
+        }
+    }
+
     suspend fun sendWebPush(recipientUid: String, messId: String, title: String, body: String) {
         if (recipientUid.isBlank() || messId.isBlank()) return
         runCatching {

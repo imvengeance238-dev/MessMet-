@@ -161,6 +161,7 @@ class MessagingAndLogsRepository @Inject constructor(
         val conversationId = "${messId}_$memberUid"
         val now = System.currentTimeMillis()
         messagingDao.markConversationMessagesRead(conversationId, readerUid, now)
+        supabaseDataSource.markThreadMessagesReadRemote(conversationId, readerUid)
         val existing = messagingDao.observeMemberConversation(messId, memberUid).first()?.toDomain() ?: return@withContext
         val updated = if (readerRole == MemberRole.ADMIN) {
             existing.copy(unreadByAdminCount = 0, updatedAt = now)
@@ -168,5 +169,18 @@ class MessagingAndLogsRepository @Inject constructor(
             existing.copy(unreadByMemberCount = 0, updatedAt = now)
         }
         messagingDao.upsertConversation(updated.toEntity())
+        syncManager.enqueueUpsert(
+            messId, SupabaseTables.CONVERSATIONS, conversationId,
+            mapOf(
+                "id" to conversationId,
+                "mess_id" to messId,
+                "member_uid" to memberUid,
+                "member_name" to updated.memberName,
+                "last_message_text" to updated.lastMessageText,
+                "unread_by_admin_count" to updated.unreadByAdminCount,
+                "unread_by_member_count" to updated.unreadByMemberCount
+            ),
+            0L
+        )
     }
 }

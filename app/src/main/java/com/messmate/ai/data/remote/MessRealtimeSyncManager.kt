@@ -236,16 +236,19 @@ class MessRealtimeSyncManager @Inject constructor(
             }
             if (convs.isNotEmpty()) messagingDao.upsertConversations(convs)
 
+            val locallyReadIds = messagingDao.getReadMessageIds(messId).toHashSet()
             val msgs = supabaseDataSource.getByColumn(SupabaseTables.MESSAGES, "mess_id", messId).map { d ->
+                val msgId = d.str("id")
+                val remoteRead = d["is_read"]?.jsonPrimitive?.booleanOrNull ?: false
                 ChatMessage(
-                    id = d.str("id"),
+                    id = msgId,
                     conversationId = d.str("conversation_id"),
                     messId = messId,
                     senderUid = d.str("sender_uid"),
                     senderName = d.str("sender_name"),
                     senderRole = runCatching { MemberRole.valueOf(d.str("sender_role")) }.getOrDefault(MemberRole.MEMBER),
                     text = d.str("text"),
-                    isRead = d["is_read"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    isRead = remoteRead || locallyReadIds.contains(msgId),
                     syncState = SyncState.SYNCED
                 ).toEntity()
             }
