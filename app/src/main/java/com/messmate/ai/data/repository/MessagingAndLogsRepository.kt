@@ -119,7 +119,16 @@ class MessagingAndLogsRepository @Inject constructor(
             messagingDao.upsertMessage(updated.toEntity())
             syncManager.enqueueUpsert(
                 messId, SupabaseTables.MESSAGES, message.id,
-                mapOf("text" to updated.text),
+                mapOf(
+                    "id" to message.id,
+                    "conversation_id" to message.conversationId,
+                    "mess_id" to messId,
+                    "sender_uid" to message.senderUid,
+                    "sender_name" to message.senderName,
+                    "sender_role" to message.senderRole.name,
+                    "text" to updated.text,
+                    "is_read" to message.isRead
+                ),
                 0L
             )
         }

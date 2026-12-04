@@ -24,6 +24,12 @@ class SyncWorker @AssistedInject constructor(
         val operations = pendingSyncDao.getQueuedOperations()
         if (operations.isEmpty()) return@withContext Result.success()
 
+        // Ensure Supabase Auth session JWT is loaded from storage before calling Postgrest RLS
+        val hasSession = supabaseDataSource.awaitAuthSession()
+        if (!hasSession) {
+            return@withContext Result.retry()
+        }
+
         var hasTransientFailure = false
 
         for (op in operations) {
@@ -41,14 +47,27 @@ class SyncWorker @AssistedInject constructor(
                 }
                 pendingSyncDao.deleteOperation(op.operationId)
             } catch (e: Exception) {
-                hasTransientFailure = true
-                pendingSyncDao.updateStatus(
-                    operationId = op.operationId,
-                    status = SyncState.ERROR.name,
-                    retryCount = op.retryCount + 1,
-                    lastError = e.localizedMessage,
-                    updatedAt = System.currentTimeMillis()
-                )
+                val msg = e.localizedMessage.orEmpty()
+                val isPermanentRejection = op.retryCount >= 3 && (
+                    msg.contains("42501") ||
+                        msg.contains("23502") ||
+                        msg.contains("23503") ||
+                        msg.contains("row-level security", ignoreCase = true) ||
+                        msg.contains("violates", ignoreCase = true)
+                    )
+                if (isPermanentRejection) {
+                    // Drop permanently rejected stale operation so it doesn't block the queue forever
+                    pendingSyncDao.deleteOperation(op.operationId)
+                } else {
+                    hasTransientFailure = true
+                    pendingSyncDao.updateStatus(
+                        operationId = op.operationId,
+                        status = SyncState.ERROR.name,
+                        retryCount = op.retryCount + 1,
+                        lastError = msg,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                }
             }
         }
 
