@@ -40,6 +40,7 @@ fun MarketScreen(
     var filterPayerUid by remember { mutableStateOf<String?>(null) }
     var editingPurchase by remember { mutableStateOf<MarketPurchase?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    val canEditMonth = isCurrentMonth(monthKey)
 
     val memberNames = remember(members) { members.associate { it.uid to it.fullName } }
     val filtered = remember(purchases, filterPayerUid) {
