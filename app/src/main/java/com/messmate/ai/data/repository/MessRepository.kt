@@ -316,14 +316,11 @@ class MessRepository @Inject constructor(
             memberDao.upsertMember(result.updatedPreviousAdmin.copy(syncState = SyncState.PENDING).toEntity())
             memberDao.upsertMember(result.updatedNewAdmin.copy(syncState = SyncState.PENDING).toEntity())
 
-            // Update target member to ADMIN, then mess current_admin_uid, then revoke old admin
-            enqueueMemberSync(result.updatedNewAdmin)
-            syncManager.enqueueUpsert(
-                messId, SupabaseTables.MESSES, messId,
-                mapOf("id" to messId, "name" to mess.name, "current_admin_uid" to targetMemberUid, "invite_code" to mess.inviteCode, "version" to result.updatedMess.version),
-                mess.version
-            )
-            enqueueMemberSync(result.updatedPreviousAdmin)
+            // Execute atomic SECURITY DEFINER RPC so RLS never blocks mid-transfer
+            supabaseDataSource.transferMessAdminRpc(messId, targetMemberUid)
+            messDao.upsertMess(result.updatedMess.copy(syncState = SyncState.SYNCED).toEntity())
+            memberDao.upsertMember(result.updatedPreviousAdmin.copy(syncState = SyncState.SYNCED).toEntity())
+            memberDao.upsertMember(result.updatedNewAdmin.copy(syncState = SyncState.SYNCED).toEntity())
 
             logAudit(
                 messId, currentAdminUid, currentAdmin.fullName,

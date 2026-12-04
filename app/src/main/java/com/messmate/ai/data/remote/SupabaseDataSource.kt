@@ -107,6 +107,15 @@ class SupabaseDataSource @Inject constructor(
         }
     }
 
+    suspend fun transferMessAdminRpc(messId: String, targetUid: String) {
+        awaitAuthSession()
+        val params = buildJsonObject {
+            put("p_mess_id", messId)
+            put("p_target_uid", targetUid)
+        }
+        supabase.postgrest.rpc("transfer_mess_admin", params)
+    }
+
     suspend fun joinMessByInviteCodeRpc(inviteCode: String): JsonObject {
         awaitAuthSession()
         val params = buildJsonObject { put("p_invite_code", inviteCode.trim().uppercase()) }

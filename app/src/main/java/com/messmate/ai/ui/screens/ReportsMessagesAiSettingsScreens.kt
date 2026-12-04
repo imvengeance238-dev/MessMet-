@@ -1,5 +1,12 @@
 package com.messmate.ai.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
@@ -123,6 +130,7 @@ fun ReportsScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PrivateMessagesScreen(
     isAdmin: Boolean,
@@ -139,13 +147,20 @@ fun PrivateMessagesScreen(
     onDeleteMessage: (String) -> Unit
 ) {
     var editingMsg by remember { mutableStateOf<ChatMessage?>(null) }
+    var actionSheetMsg by remember { mutableStateOf<ChatMessage?>(null) }
+    val clipboard = LocalClipboardManager.current
+    val glass = LocalGlassPalette.current
     val activeThreadMemberUid = if (isAdmin) selectedMemberUid else currentUserUid
 
     if (isAdmin && activeThreadMemberUid == null) {
         val convMap = remember(conversations) { conversations.associateBy { it.memberUid } }
         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-            Text("Admin Private Inbox", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("Threads persist per member across Admin transfers.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Messages", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                "Tap any member to open your private conversation",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(modifier = Modifier.height(12.dp))
 
             val memberList = members.filter { it.uid != currentUserUid }
@@ -159,13 +174,26 @@ fun PrivateMessagesScreen(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { onSelectConversation(member.uid) }
                         ) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ProfileAvatar(name = member.fullName, photoUrl = member.photoUrl, size = 44.dp)
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(member.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        conv?.lastMessageText?.takeIf { it.isNotBlank() } ?: "Tap to start a private conversation",
+                                        member.fullName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        conv?.lastMessageText?.takeIf { it.isNotBlank() } ?: "Tap to start chatting",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 if ((conv?.unreadByAdminCount ?: 0) > 0) {
@@ -178,86 +206,222 @@ fun PrivateMessagesScreen(
             }
         }
     } else if (activeThreadMemberUid != null) {
-        val targetMemberName = members.firstOrNull { it.uid == activeThreadMemberUid }?.fullName ?: currentUserName
+        val targetMember = members.firstOrNull { it.uid == activeThreadMemberUid }
+        val targetMemberName = targetMember?.fullName ?: currentUserName
         var draft by remember { mutableStateOf("") }
         val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+        val listState = rememberLazyListState()
 
-        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (isAdmin) {
-                    IconButton(onClick = onClearSelection) { Icon(Icons.Outlined.ArrowBack, "Inbox") }
-                }
-                Column {
-                    Text(
-                        if (isAdmin) targetMemberName else "Private Chat with Current Admin",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+        LaunchedEffect(messages.size) {
+            if (messages.isNotEmpty()) {
+                listState.animateScrollToItem(messages.lastIndex)
+            }
+        }
+
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+            // WhatsApp/Messenger style chat header
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (isAdmin) {
+                        IconButton(onClick = onClearSelection, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Outlined.ArrowBack, "Inbox")
+                        }
+                    }
+                    ProfileAvatar(
+                        name = if (isAdmin) targetMemberName else "Admin",
+                        photoUrl = if (isAdmin) targetMember?.photoUrl else null,
+                        size = 38.dp
                     )
-                    Text("Enduring thread • Read receipts enabled", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isAdmin) targetMemberName else "Mess Admin",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Private chat • Long-press message for options",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
+
             Spacer(modifier = Modifier.height(10.dp))
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(vertical = 4.dp)
             ) {
                 items(messages, key = { it.id }) { msg ->
                     val isMine = msg.senderUid == currentUserUid
+                    val bubbleShape = RoundedCornerShape(
+                        topStart = 18.dp,
+                        topEnd = 18.dp,
+                        bottomStart = if (isMine) 18.dp else 4.dp,
+                        bottomEnd = if (isMine) 4.dp else 18.dp
+                    )
+                    val bubbleBg = if (isMine) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                    } else {
+                        glass.glassSurfaceElevated
+                    }
+                    val bubbleBorder = if (isMine) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+                    } else {
+                        glass.glassBorderTop
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
                     ) {
-                        LiquidGlassCard(
-                            elevated = isMine,
-                            modifier = Modifier.widthIn(max = 280.dp)
+                        Surface(
+                            shape = bubbleShape,
+                            color = bubbleBg,
+                            border = BorderStroke(1.dp, bubbleBorder),
+                            modifier = Modifier
+                                .widthIn(min = 84.dp, max = 285.dp)
+                                .combinedClickable(
+                                    onClick = {},
+                                    onLongClick = { actionSheetMsg = msg }
+                                )
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(msg.senderName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                if (isMine || isAdmin) {
-                                    Row {
-                                        IconButton(onClick = { editingMsg = msg }, modifier = Modifier.size(22.dp)) {
-                                            Icon(Icons.Outlined.Edit, "Edit", modifier = Modifier.size(14.dp))
-                                        }
-                                        IconButton(onClick = { onDeleteMessage(msg.id) }, modifier = Modifier.size(22.dp)) {
-                                            Icon(Icons.Outlined.DeleteOutline, "Delete", modifier = Modifier.size(14.dp))
-                                        }
+                            Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
+                                Text(
+                                    text = msg.text,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Row(
+                                    modifier = Modifier.align(Alignment.End),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = timeFmt.format(Date(msg.sentAt)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (isMine) {
+                                        Icon(
+                                            imageVector = if (msg.isRead) Icons.Outlined.DoneAll else Icons.Outlined.Done,
+                                            contentDescription = if (msg.isRead) "Read" else "Sent",
+                                            tint = if (msg.isRead) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(14.dp)
+                                        )
                                     }
                                 }
                             }
-                            Text(msg.text, style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                "${timeFmt.format(Date(msg.sentAt))} • ${if (msg.isRead) "Read" else "Sent"}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    label = { Text("Write a private message...") },
+
+            // Sleek pill input bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = glass.glassSurfaceElevated,
+                    border = BorderStroke(1.dp, glass.glassBorderTop),
                     modifier = Modifier.weight(1f)
-                )
+                ) {
+                    TextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        placeholder = { Text("Message...") },
+                        maxLines = 4,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 FilledIconButton(
                     onClick = {
                         if (draft.isNotBlank()) {
                             onSendMessage(activeThreadMemberUid, targetMemberName, draft)
                             draft = ""
                         }
-                    }
-                ) { Icon(Icons.Outlined.Send, "Send") }
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Outlined.Send, "Send")
+                }
             }
         }
+    }
+
+    if (actionSheetMsg != null) {
+        val targetMsg = actionSheetMsg!!
+        val canModify = targetMsg.senderUid == currentUserUid || isAdmin
+        AlertDialog(
+            onDismissRequest = { actionSheetMsg = null },
+            title = { Text("Message Options") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(targetMsg.text))
+                            actionSheetMsg = null
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Copy Text", modifier = Modifier.weight(1f))
+                    }
+                    if (canModify) {
+                        TextButton(
+                            onClick = {
+                                editingMsg = targetMsg
+                                actionSheetMsg = null
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Outlined.Edit, null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Edit Message", modifier = Modifier.weight(1f))
+                        }
+                        TextButton(
+                            onClick = {
+                                onDeleteMessage(targetMsg.id)
+                                actionSheetMsg = null
+                            },
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Delete Message", modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { actionSheetMsg = null }) { Text("Close") }
+            }
+        )
     }
 
     if (editingMsg != null) {
