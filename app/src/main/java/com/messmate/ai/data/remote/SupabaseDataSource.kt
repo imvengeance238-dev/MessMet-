@@ -1,8 +1,8 @@
 package com.messmate.ai.data.remote
 
-import io.github.jan.tennert.supabase.SupabaseClient
-import io.github.jan.tennert.supabase.postgrest.postgrest
-import io.github.jan.tennert.supabase.postgrest.rpc
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
