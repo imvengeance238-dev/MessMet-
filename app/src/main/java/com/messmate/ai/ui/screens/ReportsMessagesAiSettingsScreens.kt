@@ -383,7 +383,8 @@ fun SettingsAndAdminScreen(
     onReducedMotionChange: (Boolean) -> Unit,
     onNotificationsChange: (Boolean) -> Unit,
     onLinkGoogle: () -> Unit,
-    onLinkEmailPassword: (String, String) -> Unit,
+    onSetLinkedPassword: (String) -> Unit,
+    onRemoveMember: (String) -> Unit,
     onTransferAdmin: (String) -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -523,9 +524,9 @@ fun SettingsAndAdminScreen(
                 )
                 HorizontalDivider()
                 SettingsRowItem(
-                    icon = Icons.Outlined.Email,
-                    title = s.linkEmail,
-                    subtitle = if (userProfile?.linkedProviders?.contains("password") == true) "Connected" else "Add password login",
+                    icon = Icons.Outlined.Key,
+                    title = "Set / Link Password Login",
+                    subtitle = "Sign in with Email + Password using your same User ID",
                     onClick = { showLinkEmailDialog = true }
                 )
             }
@@ -548,8 +549,13 @@ fun SettingsAndAdminScreen(
                                 title = m.fullName,
                                 subtitle = m.phoneNumber,
                                 trailing = {
-                                    FilledTonalButton(onClick = { transferTargetUid = m.uid }) {
-                                        Text(s.makeAdmin)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        FilledTonalButton(onClick = { transferTargetUid = m.uid }) {
+                                            Text(s.makeAdmin)
+                                        }
+                                        OutlinedButton(onClick = { onRemoveMember(m.uid) }) {
+                                            Text("Remove")
+                                        }
                                     }
                                 }
                             )
@@ -618,22 +624,21 @@ fun SettingsAndAdminScreen(
     }
 
     if (showLinkEmailDialog) {
-        var email by remember { mutableStateOf(userProfile?.email.orEmpty()) }
         var password by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showLinkEmailDialog = false },
-            title = { Text(s.linkEmail) },
+            title = { Text("Set / Link Password") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(s.emailLabel) })
-                    OutlinedTextField(
-                        value = password, onValueChange = { password = it },
-                        label = { Text(s.passwordLabel) }, visualTransformation = PasswordVisualTransformation()
-                    )
-                }
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it },
+                    label = { Text("New Password (6+ chars)") }, visualTransformation = PasswordVisualTransformation()
+                )
             },
             confirmButton = {
-                Button(onClick = { onLinkEmailPassword(email, password); showLinkEmailDialog = false }) { Text("Link") }
+                Button(
+                    onClick = { onSetLinkedPassword(password); showLinkEmailDialog = false },
+                    enabled = password.length >= 6
+                ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { showLinkEmailDialog = false }) { Text("Cancel") } }
         )

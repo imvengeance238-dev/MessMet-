@@ -3,7 +3,7 @@ package com.messmate.ai.data.repository
 import com.messmate.ai.data.local.dao.*
 import com.messmate.ai.data.local.entity.toDomain
 import com.messmate.ai.data.local.entity.toEntity
-import com.messmate.ai.data.remote.FirestoreCollections
+import com.messmate.ai.data.remote.SupabaseTables
 import com.messmate.ai.data.sync.SyncManager
 import com.messmate.ai.domain.engine.AccountingEngine
 import com.messmate.ai.domain.engine.MonthlyCalculationSummary
@@ -159,12 +159,12 @@ class OperationsRepository @Inject constructor(
             )
             attendanceDao.upsertAttendance(record.toEntity())
             syncManager.enqueueUpsert(
-                messId, FirestoreCollections.ATTENDANCE, id,
+                messId, SupabaseTables.ATTENDANCE, id,
                 mapOf(
-                    "id" to id, "messId" to messId, "memberUid" to memberUid,
-                    "dateIso" to dateIso, "mealPeriod" to mealPeriod.name,
-                    "status" to status.name, "updatedByUid" to actorUid,
-                    "updatedAt" to now, "version" to now
+                    "id" to id, "mess_id" to messId, "member_uid" to memberUid,
+                    "date_iso" to dateIso, "meal_period" to mealPeriod.name,
+                    "status" to status.name, "updated_by_uid" to actorUid,
+                     "version" to now
                 ),
                 0L
             )
@@ -199,13 +199,13 @@ class OperationsRepository @Inject constructor(
             )
             mealRequestDao.upsertRequest(req.toEntity())
             syncManager.enqueueUpsert(
-                messId, FirestoreCollections.MEAL_REQUESTS, req.id,
+                messId, SupabaseTables.MEAL_REQUESTS, req.id,
                 mapOf(
-                    "id" to req.id, "messId" to messId, "memberUid" to memberUid,
-                    "memberName" to memberName, "dateIso" to dateIso,
-                    "mealPeriod" to mealPeriod.name, "reason" to req.reason,
-                    "status" to req.status.name, "createdAt" to now,
-                    "updatedAt" to now, "version" to 1L
+                    "id" to req.id, "mess_id" to messId, "member_uid" to memberUid,
+                    "member_name" to memberName, "date_iso" to dateIso,
+                    "meal_period" to mealPeriod.name, "reason" to req.reason,
+                    "status" to req.status.name,
+                     "version" to 1L
                 ),
                 0L
             )
@@ -233,12 +233,12 @@ class OperationsRepository @Inject constructor(
             )
             mealRequestDao.upsertRequest(updated.toEntity())
             syncManager.enqueueUpsert(
-                request.messId, FirestoreCollections.MEAL_REQUESTS, request.id,
+                request.messId, SupabaseTables.MEAL_REQUESTS, request.id,
                 mapOf(
                     "status" to decision.name,
-                    "reviewedByUid" to adminUid,
-                    "reviewedAt" to now,
-                    "updatedAt" to now,
+                    "reviewed_by_uid" to adminUid,
+
+
                     "version" to updated.version
                 ),
                 request.version
@@ -305,15 +305,15 @@ class OperationsRepository @Inject constructor(
             )
             marketDao.upsertPurchase(purchase.toEntity())
             syncManager.enqueueUpsert(
-                messId, FirestoreCollections.MARKET_PURASES_SAFE, id,
+                messId, SupabaseTables.MARKET_PURCHASES, id,
                 mapOf(
-                    "id" to id, "messId" to messId, "monthKey" to monthKey,
-                    "purchaseDateIso" to purchaseDateIso, "itemName" to purchase.itemName,
+                    "id" to id, "mess_id" to messId, "month_key" to monthKey,
+                    "purchase_date_iso" to purchaseDateIso, "item_name" to purchase.itemName,
                     "quantity" to purchase.quantity, "unit" to purchase.unit,
-                    "unitPrice" to purchase.unitPrice, "totalPrice" to purchase.totalPrice,
-                    "paidByUid" to paidByUid, "notes" to purchase.notes,
-                    "createdByUid" to actorUid, "createdAt" to now,
-                    "updatedAt" to now, "version" to now
+                    "unit_price" to purchase.unitPrice, "total_price" to purchase.totalPrice,
+                    "paid_by_uid" to paidByUid, "notes" to purchase.notes,
+                    "created_by_uid" to actorUid,
+                     "version" to now
                 ),
                 0L
             )
@@ -327,7 +327,7 @@ class OperationsRepository @Inject constructor(
             runCatching {
                 ensureMonthOpen(messId, purchase.monthKey)
                 marketDao.deletePurchaseById(purchase.id)
-                syncManager.enqueueDelete(messId, FirestoreCollections.MARKET_PURCHASES, purchase.id)
+                syncManager.enqueueDelete(messId, SupabaseTables.MARKET_PURCHASES, purchase.id)
                 logAudit(messId, actorUid, actorName, "MARKET_DELETE", "MARKET", purchase.id, "Deleted market item ${purchase.itemName}")
             }
         }
@@ -356,11 +356,11 @@ class OperationsRepository @Inject constructor(
             )
             expenseDao.upsertGasConfig(config.toEntity())
             syncManager.enqueueUpsert(
-                messId, FirestoreCollections.GAS_CONFIGS, id,
+                messId, SupabaseTables.GAS_CONFIGS, id,
                 mapOf(
-                    "id" to id, "messId" to messId, "monthKey" to monthKey,
-                    "gasChargePerMember" to config.gasChargePerMember,
-                    "updatedByUid" to adminUid, "updatedAt" to now, "version" to now
+                    "id" to id, "mess_id" to messId, "month_key" to monthKey,
+                    "gas_charge_per_member" to config.gasChargePerMember,
+                    "updated_by_uid" to adminUid,  "version" to now
                 ),
                 0L
             )
@@ -397,12 +397,12 @@ class OperationsRepository @Inject constructor(
             )
             expenseDao.upsertRentConfig(config.toEntity())
             syncManager.enqueueUpsert(
-                messId, FirestoreCollections.RENT_CONFIGS, id,
+                messId, SupabaseTables.RENT_CONFIGS, id,
                 mapOf(
-                    "id" to id, "messId" to messId, "monthKey" to monthKey,
-                    "memberUid" to memberUid, "rentAmount" to config.rentAmount,
-                    "notes" to config.notes, "updatedByUid" to adminUid,
-                    "updatedAt" to now, "version" to now
+                    "id" to id, "mess_id" to messId, "month_key" to monthKey,
+                    "member_uid" to memberUid, "rent_amount" to config.rentAmount,
+                    "notes" to config.notes, "updated_by_uid" to adminUid,
+                     "version" to now
                 ),
                 0L
             )
@@ -450,15 +450,15 @@ class OperationsRepository @Inject constructor(
             accountingEngine.allocateExpenseShares(expense)
             expenseDao.upsertOtherExpense(expense.toEntity())
             syncManager.enqueueUpsert(
-                messId, FirestoreCollections.EXPENSES, id,
+                messId, SupabaseTables.EXPENSES, id,
                 mapOf(
-                    "id" to id, "messId" to messId, "monthKey" to monthKey,
-                    "expenseName" to expense.expenseName, "amount" to expense.amount,
-                    "dateIso" to dateIso, "sharingMethod" to sharingMethod.name,
-                    "assignedMemberUids" to expense.assignedMemberUids,
-                    "customShares" to expense.customShares, "notes" to expense.notes,
-                    "createdByUid" to actorUid, "createdAt" to now,
-                    "updatedAt" to now, "version" to now
+                    "id" to id, "mess_id" to messId, "month_key" to monthKey,
+                    "expense_name" to expense.expenseName, "amount" to expense.amount,
+                    "date_iso" to dateIso, "sharing_method" to sharingMethod.name,
+                    "assigned_member_uids" to expense.assignedMemberUids,
+                    "custom_shares" to expense.customShares, "notes" to expense.notes,
+                    "created_by_uid" to actorUid,
+                     "version" to now
                 ),
                 0L
             )
@@ -504,14 +504,14 @@ class OperationsRepository @Inject constructor(
             )
             paymentDao.upsertPayment(payment.toEntity())
             syncManager.enqueueUpsert(
-                messId, FirestoreCollections.PAYMENTS, id,
+                messId, SupabaseTables.PAYMENTS, id,
                 mapOf(
-                    "id" to id, "messId" to messId, "monthKey" to monthKey,
-                    "memberUid" to memberUid, "amount" to payment.amount,
-                    "paymentDateIso" to paymentDateIso, "paymentMethod" to paymentMethod.name,
+                    "id" to id, "mess_id" to messId, "month_key" to monthKey,
+                    "member_uid" to memberUid, "amount" to payment.amount,
+                    "payment_date_iso" to paymentDateIso, "payment_method" to paymentMethod.name,
                     "reference" to payment.reference, "notes" to payment.notes,
-                    "recordedByUid" to actorUid, "createdAt" to now,
-                    "updatedAt" to now, "version" to now
+                    "recorded_by_uid" to actorUid,
+                     "version" to now
                 ),
                 0L
             )
@@ -571,32 +571,32 @@ class OperationsRepository @Inject constructor(
                 billingDao.upsertSnapshot(snapshot.toEntity())
 
                 syncManager.enqueueUpsert(
-                    messId, FirestoreCollections.MONTHLY_SNAPSHOTS, snapshotId,
+                    messId, SupabaseTables.MONTHLY_SNAPSHOTS, snapshotId,
                     mapOf(
-                        "id" to snapshotId, "messId" to messId, "monthKey" to monthKey,
-                        "isClosed" to true, "totalMarketExpense" to snapshot.totalMarketExpense,
-                        "totalWeightedMeals" to snapshot.totalWeightedMeals,
-                        "appliedMealRate" to snapshot.appliedMealRate,
-                        "gasChargePerMember" to snapshot.gasChargePerMember,
-                        "totalOtherExpenses" to snapshot.totalOtherExpenses,
-                        "totalPayments" to snapshot.totalPayments,
-                        "closedByUid" to adminUid, "closedAt" to now, "version" to snapshot.version
+                        "id" to snapshotId, "mess_id" to messId, "month_key" to monthKey,
+                        "is_closed" to true, "total_market_expense" to snapshot.totalMarketExpense,
+                        "total_weighted_meals" to snapshot.totalWeightedMeals,
+                        "applied_meal_rate" to snapshot.appliedMealRate,
+                        "gas_charge_per_member" to snapshot.gasChargePerMember,
+                        "total_other_expenses" to snapshot.totalOtherExpenses,
+                        "total_payments" to snapshot.totalPayments,
+                        "closed_by_uid" to adminUid,  "version" to snapshot.version
                     ),
                     existing?.version ?: 0L
                 )
                 for (bill in frozenBills) {
                     syncManager.enqueueUpsert(
-                        messId, FirestoreCollections.MONTHLY_BILLS, bill.id,
+                        messId, SupabaseTables.MONTHLY_BILLS, bill.id,
                         mapOf(
-                            "id" to bill.id, "messId" to messId, "monthKey" to monthKey,
-                            "memberUid" to bill.memberUid, "memberName" to bill.memberName,
-                            "weightedMeals" to bill.weightedMeals, "mealRate" to bill.mealRate,
-                            "mealCost" to bill.mealCost, "gasCharge" to bill.gasCharge,
-                            "rentCharge" to bill.rentCharge, "otherExpenseShare" to bill.otherExpenseShare,
-                            "totalCharges" to bill.totalCharges, "marketPayerCredit" to bill.marketPayerCredit,
-                            "paymentsTotal" to bill.paymentsTotal, "netPayable" to bill.netPayable,
-                            "remainingBalance" to bill.remainingBalance, "isClosedSnapshot" to true,
-                            "generatedAt" to now
+                            "id" to bill.id, "mess_id" to messId, "month_key" to monthKey,
+                            "member_uid" to bill.memberUid, "member_name" to bill.memberName,
+                            "weighted_meals" to bill.weightedMeals, "meal_rate" to bill.mealRate,
+                            "meal_cost" to bill.mealCost, "gas_charge" to bill.gasCharge,
+                            "rent_charge" to bill.rentCharge, "other_expense_share" to bill.otherExpenseShare,
+                            "total_charges" to bill.totalCharges, "market_payer_credit" to bill.marketPayerCredit,
+                            "payments_total" to bill.paymentsTotal, "net_payable" to bill.netPayable,
+                            "remaining_balance" to bill.remainingBalance, "is_closed_snapshot" to true,
+
                         ),
                         0L
                     )
@@ -627,10 +627,10 @@ class OperationsRepository @Inject constructor(
             )
             billingDao.upsertSnapshot(updated.toEntity())
             syncManager.enqueueUpsert(
-                messId, FirestoreCollections.MONTHLY_SNAPSHOTS, existing.id,
+                messId, SupabaseTables.MONTHLY_SNAPSHOTS, existing.id,
                 mapOf(
-                    "isClosed" to false, "reopenedByUid" to adminUid,
-                    "reopenedAt" to now, "adjustmentReason" to updated.adjustmentReason,
+                    "is_closed" to false, "reopened_by_uid" to adminUid,
+                     "adjustment_reason" to updated.adjustmentReason,
                     "version" to updated.version
                 ),
                 existing.version
@@ -668,9 +668,9 @@ class OperationsRepository @Inject constructor(
         auditDao.upsertAuditLog(log.toEntity())
     }
 
-    private val FirestoreCollections.MARKET_PURASES_SAFE: String
+    private val SupabaseTables.MARKET_PURCHASES: String
         get() = FirestoreCollections.MARKET_PURASES_INTERNAL
 
     private val FirestoreCollections.MARKET_PURASES_INTERNAL: String
-        get() = FirestoreCollections.MARKET_PURCHASES
+        get() = SupabaseTables.MARKET_PURCHASES
 }

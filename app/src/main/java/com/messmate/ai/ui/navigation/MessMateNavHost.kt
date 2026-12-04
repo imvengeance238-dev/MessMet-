@@ -526,7 +526,8 @@ private fun AuthenticatedMainScaffold(
                         onReducedMotionChange = mainViewModel::setReducedMotion,
                         onNotificationsChange = mainViewModel::setNotificationsEnabled,
                         onLinkGoogle = { authViewModel.linkGoogleAccount(context) },
-                        onLinkEmailPassword = authViewModel::linkEmailPassword,
+                        onSetLinkedPassword = authViewModel::setOrLinkPassword,
+                        onRemoveMember = { targetUid -> membersVm.removeMember(messId, userUid, userName, targetUid) },
                         onTransferAdmin = { targetUid -> membersVm.transferAdmin(messId, userUid, targetUid) },
                         onSignOut = mainViewModel::signOut
                     )

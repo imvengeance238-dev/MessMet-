@@ -4,7 +4,7 @@ import com.messmate.ai.data.local.dao.MessagingDao
 import com.messmate.ai.data.local.dao.NotificationAndAuditDao
 import com.messmate.ai.data.local.entity.toDomain
 import com.messmate.ai.data.local.entity.toEntity
-import com.messmate.ai.data.remote.FirestoreCollections
+import com.messmate.ai.data.remote.SupabaseTables
 import com.messmate.ai.data.sync.SyncManager
 import com.messmate.ai.domain.model.*
 import kotlinx.coroutines.Dispatchers
@@ -84,22 +84,22 @@ class MessagingAndLogsRepository @Inject constructor(
             messagingDao.upsertMessage(msg.toEntity())
 
             syncManager.enqueueUpsert(
-                messId, FirestoreCollections.CONVERSATIONS, conversationId,
+                messId, SupabaseTables.CONVERSATIONS, conversationId,
                 mapOf(
-                    "id" to conversationId, "messId" to messId, "memberUid" to memberUid,
-                    "memberName" to memberName, "lastMessageText" to updatedConv.lastMessageText,
-                    "lastMessageAt" to now, "unreadByAdminCount" to updatedConv.unreadByAdminCount,
-                    "unreadByMemberCount" to updatedConv.unreadByMemberCount, "updatedAt" to now
+                    "id" to conversationId, "mess_id" to messId, "member_uid" to memberUid,
+                    "member_name" to memberName, "last_message_text" to updatedConv.lastMessageText,
+                     "unread_by_admin_count" to updatedConv.unreadByAdminCount,
+                    "unread_by_member_count" to updatedConv.unreadByMemberCount,
                 ),
                 0L
             )
             syncManager.enqueueUpsert(
-                messId, FirestoreCollections.MESSAGES, msg.id,
+                messId, SupabaseTables.MESSAGES, msg.id,
                 mapOf(
-                    "id" to msg.id, "conversationId" to conversationId, "messId" to messId,
-                    "senderUid" to senderUid, "senderName" to senderName,
-                    "senderRole" to senderRole.name, "text" to msg.text,
-                    "sentAt" to now, "isRead" to false
+                    "id" to msg.id, "conversation_id" to conversationId, "mess_id" to messId,
+                    "sender_uid" to senderUid, "sender_name" to senderName,
+                    "sender_role" to senderRole.name, "text" to msg.text,
+                     "is_read" to false
                 ),
                 0L
             )
@@ -118,7 +118,7 @@ class MessagingAndLogsRepository @Inject constructor(
             val updated = message.copy(text = newText.trim(), syncState = SyncState.PENDING)
             messagingDao.upsertMessage(updated.toEntity())
             syncManager.enqueueUpsert(
-                messId, FirestoreCollections.MESSAGES, message.id,
+                messId, SupabaseTables.MESSAGES, message.id,
                 mapOf("text" to updated.text),
                 0L
             )
@@ -131,7 +131,7 @@ class MessagingAndLogsRepository @Inject constructor(
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             messagingDao.deleteMessageById(messageId)
-            syncManager.enqueueDelete(messId, FirestoreCollections.MESSAGES, messageId)
+            syncManager.enqueueDelete(messId, SupabaseTables.MESSAGES, messageId)
         }
     }
 

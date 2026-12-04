@@ -1,6 +1,7 @@
 package com.messmate.ai.data.auth
 
 import android.content.Context
+import android.net.Uri
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
@@ -9,26 +10,32 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import com.google.firebase.auth.EmailAuthProvider
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseAuthUserCollisionException
-import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.GoogleAuthProvider
 import com.messmate.ai.R
 import com.messmate.ai.data.local.dao.UserDao
 import com.messmate.ai.data.local.entity.toDomain
 import com.messmate.ai.data.local.entity.toEntity
-import com.messmate.ai.data.remote.FirestoreCollections
-import com.messmate.ai.data.remote.FirestoreDataSource
+import com.messmate.ai.data.remote.SupabaseDataSource
+import com.messmate.ai.data.remote.SupabaseTables
 import com.messmate.ai.domain.model.UserProfile
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.jan.tennert.supabase.SupabaseClient
+import io.github.jan.tennert.supabase.auth.auth
+import https://www.google.com/search?q=io.github.jan.tennert.supabase.auth.providers.Google
+import io.github.jan.tennert.supabase.auth.providers.builtin.Email
+import io.github.jan.tennert.supabase.auth.providers.builtin.IDToken
+import io.github.jan.tennert.supabase.auth.status.SessionStatus
+import io.github.jan.tennert.supabase.postgrest.postgrest
+import io.github.jan.tennert.supabase.storage.storage
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,18 +47,15 @@ sealed interface AuthResultState {
 @Singleton
 class AuthRepository @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val firebaseAuth: FirebaseAuth,
+    private val supabase: SupabaseClient,
     private val userDao: UserDao,
-    private val firestoreDataSource: FirestoreDataSource
+    private val supabaseDataSource: SupabaseDataSource
 ) {
-    val currentFirebaseUser: FirebaseUser? get() = firebaseAuth.currentUser
-
-    fun observeAuthUid(): Flow<String?> = callbackFlow {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            trySend(auth.currentUser?.uid)
+    fun observeAuthUid(): Flow<String?> = supabase.auth.sessionStatus.map { status ->
+        when (status) {
+            is SessionStatus.Authenticated -> status.session.user?.id
+            else -> supabase.auth.currentUserOrNull()?.id
         }
-        firebaseAuth.addAuthStateListener(listener)
-        awaitClose { firebaseAuth.removeAuthStateListener(listener) }
     }
 
     fun observeUserProfile(uid: String): Flow<UserProfile?> =
@@ -60,9 +64,13 @@ class AuthRepository @Inject constructor(
     suspend fun registerWithEmail(email: String, password: String): AuthResultState =
         withContext(Dispatchers.IO) {
             runCatching {
-                val res = firebaseAuth.createUserWithEmailAndPassword(email.trim(), password).await()
-                val user = res.user ?: error("Registration failed.")
-                syncOrCreateProfile(user)
+                supabase.auth.signUpWith(Email) {
+                    this.email = email.trim()
+                    this.password = password
+                }
+                val user = supabase.auth.currentUserOrNull()
+                    ?: error("Account created. Check your email or disable Confirm Email in Supabase Auth.")
+                syncOrCreateProfile(user.id, user.email.orEmpty())
             }.fold(
                 onSuccess = { AuthResultState.Success(it) },
                 onFailure = { AuthResultState.Error(it.localizedMessage ?: "Registration failed.") }
@@ -72,9 +80,12 @@ class AuthRepository @Inject constructor(
     suspend fun loginWithEmail(email: String, password: String): AuthResultState =
         withContext(Dispatchers.IO) {
             runCatching {
-                val res = firebaseAuth.signInWithEmailAndPassword(email.trim(), password).await()
-                val user = res.user ?: error("Login failed.")
-                syncOrCreateProfile(user)
+                supabase.auth.signInWith(Email) {
+                    this.email = email.trim()
+                    this.password = password
+                }
+                val user = supabase.auth.currentUserOrNull() ?: error("Login failed.")
+                syncOrCreateProfile(user.id, user.email.orEmpty())
             }.fold(
                 onSuccess = { AuthResultState.Success(it) },
                 onFailure = { AuthResultState.Error(it.localizedMessage ?: "Login failed.") }
@@ -86,63 +97,173 @@ class AuthRepository @Inject constructor(
             runCatching {
                 val webClientId = resolveWebClientId()
                 require(webClientId.isNotBlank()) {
-                    "Google Sign-In requires google-services.json or google_web_client_id in strings.xml."
+                    "Set google_web_client_id in strings.xml to use native Google Sign-In."
                 }
                 val idToken = fetchGoogleIdToken(activityContext, webClientId)
-                val firebaseCredential = GoogleAuthProvider.getCredential(idToken, null)
-
-                val current = firebaseAuth.currentUser
-                val signedInUser = if (current != null && current.providerData.none { it.providerId == GoogleAuthProvider.PROVIDER_ID }) {
-                    current.linkWithCredential(firebaseCredential).await().user ?: current
-                } else {
-                    firebaseAuth.signInWithCredential(firebaseCredential).await().user
-                        ?: error("Google Sign-In returned null user.")
+                supabase.auth.signInWith(IDToken) {
+                    provider = Google
+                    this.idToken = idToken
                 }
-                syncOrCreateProfile(signedInUser)
+                val user = supabase.auth.currentUserOrNull() ?: error("Google Sign-In failed.")
+                syncOrCreateProfile(user.id, user.email.orEmpty())
             }.fold(
                 onSuccess = { AuthResultState.Success(it) },
                 onFailure = { err ->
-                    val msg = when (err) {
-                        is FirebaseAuthUserCollisionException ->
-                            "An account with this email already exists. Sign in with your existing method and link accounts in Settings."
-                        is NoCredentialException ->
-                            "No Google account available on this device, or SHA-1 fingerprint does not match Firebase Console."
-                        else -> err.localizedMessage ?: "Google Sign-In failed."
+                    val msg = if (err is NoCredentialException) {
+                        "No Google account available on this device, or SHA-1 does not match Google Cloud Console."
+                    } else {
+                        err.localizedMessage ?: "Google Sign-In failed."
                     }
                     AuthResultState.Error(msg)
                 }
             )
         }
 
-    suspend fun linkEmailPassword(email: String, password: String): Result<UserProfile> =
+    /**
+     * Adds or updates a password on the currently signed-in Supabase user (same UID),
+     * enabling Email+Password login for Google-created accounts.
+     */
+    suspend fun setOrLinkPassword(newPassword: String): Result<UserProfile> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val user = firebaseAuth.currentUser ?: error("Not signed in.")
-                val credential = EmailAuthProvider.getCredential(email.trim(), password)
-                user.linkWithCredential(credential).await()
-                syncOrCreateProfile(user)
+                require(newPassword.length >= 6) { "Password must be at least 6 characters." }
+                supabase.auth.updateUser { password = newPassword }
+                val user = supabase.auth.currentUserOrNull() ?: error("Not signed in.")
+                syncOrCreateProfile(user.id, user.email.orEmpty())
             }
         }
 
     suspend fun linkGoogleAccount(activityContext: Context): Result<UserProfile> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val user = firebaseAuth.currentUser ?: error("Not signed in.")
                 val webClientId = resolveWebClientId()
-                require(webClientId.isNotBlank()) {
-                    "Google Web Client ID is not configured."
-                }
+                require(webClientId.isNotBlank()) { "Google Web Client ID is not configured." }
                 val idToken = fetchGoogleIdToken(activityContext, webClientId)
-                val credential = GoogleAuthProvider.getCredential(idToken, null)
-                user.linkWithCredential(credential).await()
-                syncOrCreateProfile(user)
+                supabase.auth.signInWith(IDToken) {
+                    provider = Google
+                    this.idToken = idToken
+                }
+                val user = supabase.auth.currentUserOrNull() ?: error("Linking failed.")
+                syncOrCreateProfile(user.id, user.email.orEmpty())
             }
         }
 
-    /**
-     * Tries One-Tap GetGoogleIdOption first, then falls back to GetSignInWithGoogleOption
-     * whenever Credential Manager throws NoCredentialException ("No credentials available").
-     */
+    suspend fun sendPasswordReset(email: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                supabase.auth.resetPasswordForEmail(email.trim())
+            }
+        }
+
+    suspend fun completeUserProfile(
+        uid: String,
+        fullName: String,
+        email: String,
+        phoneNumber: String,
+        photoUrl: String?
+    ): Result<UserProfile> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(fullName.isNotBlank()) { "Full Name is required." }
+            require(email.isNotBlank()) { "Email is required." }
+            require(phoneNumber.isNotBlank()) { "Phone Number is required." }
+
+            val uploadedPhotoUrl = uploadAvatarIfLocalFile(uid, photoUrl) ?: photoUrl
+            val existing = userDao.getUser(uid)?.toDomain()
+
+            val payload = buildJsonObject {
+                put("uid", uid)
+                put("full_name", fullName.trim())
+                put("email", email.trim())
+                put("phone_number", phoneNumber.trim())
+                if (uploadedPhotoUrl != null) put("photo_url", uploadedPhotoUrl)
+                if (existing?.activeMessId != null) put("active_mess_id", existing.activeMessId)
+                put("profile_completed", true)
+            }
+            supabase.postgrest[SupabaseTables.USERS].upsert(payload)
+
+            val updated = UserProfile(
+                uid = uid,
+                fullName = fullName.trim(),
+                email = email.trim(),
+                phoneNumber = phoneNumber.trim(),
+                photoUrl = uploadedPhotoUrl,
+                activeMessId = existing?.activeMessId,
+                linkedProviders = existing?.linkedProviders.orEmpty(),
+                profileCompleted = true,
+                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                updatedAt = System.currentTimeMillis()
+            )
+            userDao.upsertUser(updated.toEntity())
+            updated
+        }
+    }
+
+    suspend fun updateActiveMess(uid: String, messId: String?) = withContext(Dispatchers.IO) {
+        val current = userDao.getUser(uid)?.toDomain() ?: return@withContext
+        val updated = current.copy(activeMessId = messId, updatedAt = System.currentTimeMillis())
+        userDao.upsertUser(updated.toEntity())
+        runCatching {
+            supabase.postgrest[SupabaseTables.USERS].update(
+                buildJsonObject {
+                    if (messId != null) put("active_mess_id", messId) else put("active_mess_id", null as String?)
+                }
+            ) { filter { eq("uid", uid) } }
+        }
+    }
+
+    suspend fun signOut() = withContext(Dispatchers.IO) {
+        runCatching { supabase.auth.signOut() }
+        runCatching {
+            CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+        }
+    }
+
+    private suspend fun uploadAvatarIfLocalFile(uid: String, photoUrl: String?): String? {
+        if (photoUrl.isNullOrBlank() || !photoUrl.startsWith("file://")) return photoUrl
+        return runCatching {
+            val file = File(Uri.parse(photoUrl).path ?: return null)
+            if (!file.exists()) return null
+            val bytes = file.readBytes()
+            val path = "$uid/avatar.jpg"
+            val bucket = supabase.storage.from("avatars")
+            bucket.upload(path, bytes) { upsert = true }
+            bucket.publicUrl(path) + "?t=${System.currentTimeMillis()}"
+        }.getOrDefault(photoUrl)
+    }
+
+    private suspend fun syncOrCreateProfile(uid: String, fallbackEmail: String): UserProfile {
+        val local = userDao.getUser(uid)?.toDomain()
+        val remote = runCatching {
+            supabaseDataSource.getByColumn(SupabaseTables.USERS, "uid", uid).firstOrNull()
+        }.getOrNull()
+
+        val profile = if (remote != null) {
+            UserProfile(
+                uid = uid,
+                fullName = remote["full_name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                email = remote["email"]?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { fallbackEmail },
+                phoneNumber = remote["phone_number"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                photoUrl = remote["photo_url"]?.jsonPrimitive?.contentOrNull,
+                activeMessId = remote["active_mess_id"]?.jsonPrimitive?.contentOrNull,
+                linkedProviders = emptyList(),
+                profileCompleted = remote["profile_completed"]?.jsonPrimitive?.booleanOrNull ?: false
+            )
+        } else {
+            UserProfile(
+                uid = uid,
+                fullName = local?.fullName.orEmpty(),
+                email = local?.email?.ifBlank { fallbackEmail } ?: fallbackEmail,
+                phoneNumber = local?.phoneNumber.orEmpty(),
+                photoUrl = local?.photoUrl,
+                activeMessId = local?.activeMessId,
+                linkedProviders = emptyList(),
+                profileCompleted = local?.profileCompleted ?: false
+            )
+        }
+        userDao.upsertUser(profile.toEntity())
+        return profile
+    }
+
     private suspend fun fetchGoogleIdToken(activityContext: Context, webClientId: String): String {
         val credentialManager = CredentialManager.create(activityContext)
         val oneTapOption = GetGoogleIdOption.Builder()
@@ -166,139 +287,5 @@ class AuthRepository @Inject constructor(
         return GoogleIdTokenCredential.createFrom(response.credential.data).idToken
     }
 
-    suspend fun sendPasswordReset(email: String): Result<Unit> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                firebaseAuth.sendPasswordResetEmail(email.trim()).await()
-                Unit
-            }
-        }
-
-    suspend fun completeUserProfile(
-        uid: String,
-        fullName: String,
-        email: String,
-        phoneNumber: String,
-        photoUrl: String?
-    ): Result<UserProfile> = withContext(Dispatchers.IO) {
-        runCatching {
-            require(fullName.isNotBlank()) { "Full Name is required." }
-            require(email.isNotBlank()) { "Email is required." }
-            require(phoneNumber.isNotBlank()) { "Phone Number is required." }
-
-            val existing = userDao.getUser(uid)?.toDomain()
-            val providers = firebaseAuth.currentUser?.providerData
-                ?.map { it.providerId }
-                ?.filter { it != "firebase" }
-                ?.distinct()
-                ?: existing?.linkedProviders.orEmpty()
-
-            val updated = UserProfile(
-                uid = uid,
-                fullName = fullName.trim(),
-                email = email.trim(),
-                phoneNumber = phoneNumber.trim(),
-                photoUrl = photoUrl?.takeIf { it.isNotBlank() },
-                activeMessId = existing?.activeMessId,
-                linkedProviders = providers,
-                profileCompleted = true,
-                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis()
-            )
-            userDao.upsertUser(updated.toEntity())
-            runCatching {
-                firestoreDataSource.upsertWithVersionCheck(
-                    collection = FirestoreCollections.USERS,
-                    documentId = uid,
-                    data = mapOf(
-                        "uid" to updated.uid,
-                        "fullName" to updated.fullName,
-                        "email" to updated.email,
-                        "phoneNumber" to updated.phoneNumber,
-                        "photoUrl" to updated.photoUrl,
-                        "activeMessId" to updated.activeMessId,
-                        "linkedProviders" to updated.linkedProviders,
-                        "profileCompleted" to updated.profileCompleted,
-                        "createdAt" to updated.createdAt,
-                        "updatedAt" to updated.updatedAt,
-                        "version" to 1L
-                    ),
-                    expectedVersion = 0L
-                )
-            }
-            updated
-        }
-    }
-
-    suspend fun updateActiveMess(uid: String, messId: String?) = withContext(Dispatchers.IO) {
-        val current = userDao.getUser(uid)?.toDomain() ?: return@withContext
-        val updated = current.copy(activeMessId = messId, updatedAt = System.currentTimeMillis())
-        userDao.upsertUser(updated.toEntity())
-        runCatching {
-            firestoreDataSource.upsertWithVersionCheck(
-                collection = FirestoreCollections.USERS,
-                documentId = uid,
-                data = mapOf("activeMessId" to messId, "updatedAt" to updated.updatedAt),
-                expectedVersion = 0L
-            )
-        }
-    }
-
-    suspend fun signOut() = withContext(Dispatchers.IO) {
-        firebaseAuth.signOut()
-        runCatching {
-            CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
-        }
-    }
-
-    private suspend fun syncOrCreateProfile(user: FirebaseUser): UserProfile {
-        val local = userDao.getUser(user.uid)?.toDomain()
-        val remoteMap = runCatching {
-            firestoreDataSource.getDocument(FirestoreCollections.USERS, user.uid)
-        }.getOrNull()
-
-        val providers = user.providerData
-            .map { it.providerId }
-            .filter { it != "firebase" }
-            .distinct()
-
-        val profile = if (remoteMap != null) {
-            UserProfile(
-                uid = user.uid,
-                fullName = (remoteMap["fullName"] as? String).orEmpty().ifBlank { user.displayName.orEmpty() },
-                email = (remoteMap["email"] as? String).orEmpty().ifBlank { user.email.orEmpty() },
-                phoneNumber = (remoteMap["phoneNumber"] as? String).orEmpty(),
-                photoUrl = (remoteMap["photoUrl"] as? String) ?: user.photoUrl?.toString(),
-                activeMessId = remoteMap["activeMessId"] as? String,
-                linkedProviders = providers,
-                profileCompleted = remoteMap["profileCompleted"] as? Boolean ?: false,
-                createdAt = (remoteMap["createdAt"] as? Number)?.toLong() ?: System.currentTimeMillis(),
-                updatedAt = (remoteMap["updatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
-            )
-        } else {
-            UserProfile(
-                uid = user.uid,
-                fullName = local?.fullName ?: user.displayName.orEmpty(),
-                email = local?.email ?: user.email.orEmpty(),
-                phoneNumber = local?.phoneNumber ?: user.phoneNumber.orEmpty(),
-                photoUrl = local?.photoUrl ?: user.photoUrl?.toString(),
-                activeMessId = local?.activeMessId,
-                linkedProviders = providers,
-                profileCompleted = local?.profileCompleted ?: false,
-                createdAt = local?.createdAt ?: System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis()
-            )
-        }
-        userDao.upsertUser(profile.toEntity())
-        return profile
-    }
-
-    private fun resolveWebClientId(): String {
-        val defaultResId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-        if (defaultResId != 0) {
-            val valStr = context.getString(defaultResId)
-            if (valStr.isNotBlank()) return valStr
-        }
-        return context.getString(R.string.google_web_client_id)
-    }
+    private fun resolveWebClientId(): String = context.getString(R.string.google_web_client_id)
 }

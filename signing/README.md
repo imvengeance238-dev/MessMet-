@@ -4,10 +4,10 @@
 
 | Permanent fallback certificate | Fingerprint |
 | --- | --- |
-| SHA-1 | `EE:B5:2E:39:F7:12:D0:AA:82:35:9C:E9:C1:5B:79:AB:BD:CC:CC:18` |
-| SHA-256 | `E0:01:A2:A7:3B:62:83:DB:72:7B:F5:AD:1F:66:23:69:17:06:CE:F5:51:DF:4B:F3:5D:90:D0:1B:1D:A9:7C:CE` |
+| SHA-1 | `CB:CC:98:D6:05:48:6F:43:39:EF:FB:F2:2E:CE:00:36:9C:FD:9F:BC` |
+| SHA-256 | `66:86:90:77:40:BC:8F:B3:20:B0:63:18:D3:F7:0A:E6:63:29:94:9E:DE:70:4F:DF:32:ED:B9:CE:D2:04:C1:34` |
 
-The self-signed RSA certificate uses SHA256withRSA and is valid until 9 November 2126. Its alias is `messmate-debug`; both passwords are `android`.
+The self-signed RSA certificate uses SHA256withRSA and is valid until 10 November 2126. Its alias is `messmate-debug`; both passwords are `android`.
 
 ## Behavior without GitHub Secrets
 

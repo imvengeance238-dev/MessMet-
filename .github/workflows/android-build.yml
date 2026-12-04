@@ -62,8 +62,8 @@ jobs:
             -keystore signing/debug.jks -storepass android -alias messmate-debug)"
           sha1="$(printf '%s\n' "$output" | awk '$1 == "SHA1:" { print $2; exit }')"
           sha256="$(printf '%s\n' "$output" | awk '$1 == "SHA256:" { print $2; exit }')"
-          test "$sha1" = "EE:B5:2E:39:F7:12:D0:AA:82:35:9C:E9:C1:5B:79:AB:BD:CC:CC:18"
-          test "$sha256" = "E0:01:A2:A7:3B:62:83:DB:72:7B:F5:AD:1F:66:23:69:17:06:CE:F5:51:DF:4B:F3:5D:90:D0:1B:1D:A9:7C:CE"
+          test "$sha1" = "CB:CC:98:D6:05:48:6F:43:39:EF:FB:F2:2E:CE:00:36:9C:FD:9F:BC"
+          test "$sha256" = "66:86:90:77:40:BC:8F:B3:20:B0:63:18:D3:F7:0A:E6:63:29:94:9E:DE:70:4F:DF:32:ED:B9:CE:D2:04:C1:34"
           printf 'Permanent keystore SHA-1: %s\nPermanent keystore SHA-256: %s\n' "$sha1" "$sha256"
 
       - name: Run debug unit tests
@@ -131,8 +131,8 @@ jobs:
               exit 1
             fi
             if [ "${PERMANENT_DEBUG_SIGNING:-false}" = "true" ]; then
-              if [ "$sha1" != "EE:B5:2E:39:F7:12:D0:AA:82:35:9C:E9:C1:5B:79:AB:BD:CC:CC:18" ] || \
-                 [ "$sha256" != "E0:01:A2:A7:3B:62:83:DB:72:7B:F5:AD:1F:66:23:69:17:06:CE:F5:51:DF:4B:F3:5D:90:D0:1B:1D:A9:7C:CE" ]; then
+              if [ "$sha1" != "CB:CC:98:D6:05:48:6F:43:39:EF:FB:F2:2E:CE:00:36:9C:FD:9F:BC" ] || \
+                 [ "$sha256" != "66:86:90:77:40:BC:8F:B3:20:B0:63:18:D3:F7:0A:E6:63:29:94:9E:DE:70:4F:DF:32:ED:B9:CE:D2:04:C1:34" ]; then
                 echo "::error::$name does not use permanent signing/debug.jks"
                 exit 1
               fi

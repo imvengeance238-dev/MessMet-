@@ -59,6 +59,8 @@ fun SplashScreen() {
     }
 }
 
+private enum class AuthScreenMode { LOGIN, REGISTER, FORGOT }
+
 @Composable
 fun AuthScreen(
     uiState: AuthUiState,
@@ -71,7 +73,7 @@ fun AuthScreen(
     onDismissMessage: () -> Unit
 ) {
     val s = LocalStrings.current
-    var isRegisterMode by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf(AuthScreenMode.LOGIN) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
@@ -85,6 +87,55 @@ fun AuthScreen(
                 .padding(20.dp),
             verticalArrangement = Arrangement.Center
         ) {
+            if (mode == AuthScreenMode.FORGOT) {
+                TextButton(onClick = { mode = AuthScreenMode.LOGIN }) {
+                    Icon(Icons.Outlined.ArrowBack, null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Back to ${s.signIn}")
+                }
+                Text(
+                    s.forgotPassword.removeSuffix("?"),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    "Enter your registered email and we will send a password reset link.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                if (uiState.error != null) {
+                    ErrorBannerGlass(uiState.error, onDismiss = onDismissMessage)
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+                if (uiState.infoMessage != null) {
+                    LiquidGlassCard { Text(uiState.infoMessage, color = MaterialTheme.colorScheme.primary) }
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+                LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text(s.emailLabel) },
+                        leadingIcon = { Icon(Icons.Outlined.Email, null) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Button(
+                        onClick = { onForgotPassword(email) },
+                        enabled = !uiState.isLoading && email.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (uiState.isLoading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Text("Send Reset Link")
+                    }
+                }
+                return@Column
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -98,7 +149,7 @@ fun AuthScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        if (isRegisterMode) s.authSubtitleRegister else s.authSubtitleSignIn,
+                        if (mode == AuthScreenMode.REGISTER) s.authSubtitleRegister else s.authSubtitleSignIn,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -120,9 +171,7 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
             if (uiState.infoMessage != null) {
-                LiquidGlassCard {
-                    Text(uiState.infoMessage, color = MaterialTheme.colorScheme.primary)
-                }
+                LiquidGlassCard { Text(uiState.infoMessage, color = MaterialTheme.colorScheme.primary) }
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
@@ -149,42 +198,51 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Button(
-                    onClick = { if (isRegisterMode) onRegister(email, password) else onLogin(email, password) },
+                    onClick = { if (mode == AuthScreenMode.REGISTER) onRegister(email, password) else onLogin(email, password) },
                     enabled = !uiState.isLoading,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (uiState.isLoading) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
-                        Text(if (isRegisterMode) s.createAccount else s.signIn)
+                        Text(if (mode == AuthScreenMode.REGISTER) s.createAccount else s.signIn)
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = onGoogleSignIn,
-                    enabled = !uiState.isLoading,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Outlined.AccountCircle, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(s.continueWithGoogle)
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    TextButton(onClick = { isRegisterMode = !isRegisterMode }) {
-                        Text(if (isRegisterMode) s.alreadyHaveAccount else s.newUserRegister)
+                    TextButton(onClick = {
+                        mode = if (mode == AuthScreenMode.REGISTER) AuthScreenMode.LOGIN else AuthScreenMode.REGISTER
+                    }) {
+                        Text(if (mode == AuthScreenMode.REGISTER) s.alreadyHaveAccount else s.newUserRegister)
                     }
-                    if (!isRegisterMode) {
-                        TextButton(onClick = { onForgotPassword(email) }) {
+                    if (mode == AuthScreenMode.LOGIN) {
+                        TextButton(onClick = { mode = AuthScreenMode.FORGOT }) {
                             Text(s.forgotPassword)
                         }
                     }
                 }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(modifier = Modifier.weight(1f))
+                Text("  or  ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HorizontalDivider(modifier = Modifier.weight(1f))
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+
+            OutlinedButton(
+                onClick = onGoogleSignIn,
+                enabled = !uiState.isLoading,
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Icon(Icons.Outlined.AccountCircle, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(s.continueWithGoogle)
             }
         }
     }

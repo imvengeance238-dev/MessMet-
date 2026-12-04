@@ -100,12 +100,12 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun linkEmailPassword(email: String, password: String) {
+    fun setOrLinkPassword(password: String) {
         viewModelScope.launch {
             _uiState.value = AuthUiState(isLoading = true)
-            authRepository.linkEmailPassword(email, password)
-                .onSuccess { _uiState.value = AuthUiState(infoMessage = "Email/Password linked to your account.") }
-                .onFailure { _uiState.value = AuthUiState(error = it.localizedMessage ?: "Linking failed.") }
+            authRepository.setOrLinkPassword(password)
+                .onSuccess { _uiState.value = AuthUiState(infoMessage = "Password saved! You can now sign in with Email or Google.") }
+                .onFailure { _uiState.value = AuthUiState(error = it.localizedMessage ?: "Failed to set password.") }
         }
     }
 
