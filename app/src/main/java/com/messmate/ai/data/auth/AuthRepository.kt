@@ -209,6 +209,7 @@ class AuthRepository @Inject constructor(
                 }
             ) { filter { eq("uid", uid) } }
         }
+        Unit
     }
 
     suspend fun signOut() = withContext(Dispatchers.IO) {

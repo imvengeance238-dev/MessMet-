@@ -667,10 +667,4 @@ class OperationsRepository @Inject constructor(
         )
         auditDao.upsertAuditLog(log.toEntity())
     }
-
-    private val SupabaseTables.MARKET_PURCHASES: String
-        get() = FirestoreCollections.MARKET_PURASES_INTERNAL
-
-    private val FirestoreCollections.MARKET_PURASES_INTERNAL: String
-        get() = SupabaseTables.MARKET_PURCHASES
 }

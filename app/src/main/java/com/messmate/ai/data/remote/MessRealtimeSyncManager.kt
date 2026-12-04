@@ -228,8 +228,13 @@ class MessRealtimeSyncManager @Inject constructor(
             listenerJob = changeFlow.onEach { action ->
                 when (action) {
                     is PostgresAction.Insert -> {
-                        val table = action.table
                         val record = action.record
+                        // Supabase 3.0.2 no longer exposes the table on PostgresAction.
+                        val table = when {
+                            "conversation_id" in record && "text" in record -> SupabaseTables.MESSAGES
+                            "meal_period" in record && "member_name" in record -> SupabaseTables.MEAL_REQUESTS
+                            else -> null
+                        }
                         if (notificationsEnabled && table == SupabaseTables.MESSAGES) {
                             val senderUid = record.str("sender_uid")
                             val senderName = record.str("sender_name")
