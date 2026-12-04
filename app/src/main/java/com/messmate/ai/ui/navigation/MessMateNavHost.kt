@@ -203,7 +203,7 @@ private fun AuthenticatedMainScaffold(
             NavHost(
                 navController = navController,
                 startDestination = "dashboard",
-                modifier = Modifier.padding(innerPadding)
+                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding()
             ) {
                 composable("dashboard") {
                     val vm: DashboardViewModel = hiltViewModel()
