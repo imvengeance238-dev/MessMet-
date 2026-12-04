@@ -47,6 +47,9 @@ class MessRealtimeSyncManager @Inject constructor(
     private var activeChannel: RealtimeChannel? = null
     private var listenerJob: Job? = null
     private var pollJob: Job? = null
+    private var seededInitialIds = false
+    private val seenMessageIds = mutableSetOf<String>()
+    private val seenPendingRequestIds = mutableSetOf<String>()
 
     @Volatile private var currentUserUid: String? = null
     @Volatile private var currentAdminUid: String? = null
@@ -63,6 +66,9 @@ class MessRealtimeSyncManager @Inject constructor(
         if (activeMessId == messId && activeChannel != null) return
         stopSync()
         activeMessId = messId
+        seededInitialIds = false
+        seenMessageIds.clear()
+        seenPendingRequestIds.clear()
 
         scope.launch {
             pullAllMessData(messId)
@@ -70,7 +76,7 @@ class MessRealtimeSyncManager @Inject constructor(
         }
         pollJob = scope.launch {
             while (isActive && activeMessId == messId) {
-                delay(10_000)
+                delay(5_000)
                 if (activeMessId == messId) {
                     pullAllMessData(messId)
                 }
@@ -137,7 +143,24 @@ class MessRealtimeSyncManager @Inject constructor(
                     syncState = SyncState.SYNCED
                 ).toEntity()
             }
-            if (reqs.isNotEmpty()) mealRequestDao.upsertRequests(reqs)
+            if (reqs.isNotEmpty()) {
+                mealRequestDao.upsertRequests(reqs)
+                val myUid = currentUserUid
+                val isAdmin = myUid != null && myUid == currentAdminUid
+                reqs.forEach { r ->
+                    if (!seededInitialIds) {
+                        seenPendingRequestIds.add(r.id)
+                    } else if (r.status == CancellationRequestStatus.PENDING.name && seenPendingRequestIds.add(r.id)) {
+                        if (notificationsEnabled && isAdmin && r.memberUid != myUid) {
+                            notificationHelper.showNotification(
+                                r.id.hashCode(),
+                                "New Meal Off Request",
+                                "${r.memberName}: ${r.mealPeriod} on ${r.dateIso}"
+                            )
+                        }
+                    }
+                }
+            }
 
             val purchases = supabaseDataSource.getByColumn(SupabaseTables.MARKET_PURCHASES, "mess_id", messId).map { d ->
                 MarketPurchase(
@@ -226,7 +249,26 @@ class MessRealtimeSyncManager @Inject constructor(
                     syncState = SyncState.SYNCED
                 ).toEntity()
             }
-            if (msgs.isNotEmpty()) messagingDao.upsertMessages(msgs)
+            if (msgs.isNotEmpty()) {
+                messagingDao.upsertMessages(msgs)
+                val myUid = currentUserUid
+                val isAdmin = myUid != null && myUid == currentAdminUid
+                msgs.forEach { m ->
+                    if (!seededInitialIds) {
+                        seenMessageIds.add(m.id)
+                    } else if (seenMessageIds.add(m.id)) {
+                        val threadMemberUid = m.conversationId.removePrefix("${messId}_")
+                        if (notificationsEnabled && myUid != null && m.senderUid != myUid && (isAdmin || threadMemberUid == myUid)) {
+                            notificationHelper.showNotification(
+                                m.id.hashCode(),
+                                "Message from ${m.senderName}",
+                                m.text
+                            )
+                        }
+                    }
+                }
+            }
+            seededInitialIds = true
         }
     }
 

@@ -113,7 +113,7 @@ class SyncManager @Inject constructor(
                 pendingSyncDao.deleteOperation(op.operationId)
             } catch (e: Exception) {
                 val msg = e.localizedMessage.orEmpty()
-                val isPermanentRejection = op.retryCount >= 3 && (
+                val isPermanentRejection = (
                     msg.contains("42501") ||
                         msg.contains("23502") ||
                         msg.contains("23503") ||
