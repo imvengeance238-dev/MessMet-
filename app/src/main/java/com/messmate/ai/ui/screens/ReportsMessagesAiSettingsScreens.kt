@@ -20,6 +20,7 @@ import com.messmate.ai.domain.model.*
 import com.messmate.ai.ui.components.EmptyStateGlass
 import com.messmate.ai.ui.components.ErrorBannerGlass
 import com.messmate.ai.ui.components.LiquidGlassCard
+import com.messmate.ai.ui.components.LocalGlassPalette
 import com.messmate.ai.ui.components.MonthSelectorBar
 import com.messmate.ai.ui.components.ProfileAvatar
 import com.messmate.ai.ui.components.SettingsRowItem
