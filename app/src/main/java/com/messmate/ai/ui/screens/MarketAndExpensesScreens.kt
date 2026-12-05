@@ -143,8 +143,12 @@ fun MarketScreen(
     if (showAddDialog) {
         val todayIso = remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
         val yesterdayIso = remember { LocalDate.now().minusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE) }
+        var isQuickTotalMode by remember(editingPurchase) {
+            mutableStateOf(editingPurchase == null || (editingPurchase?.quantity == 1.0 && editingPurchase?.unit == "lot"))
+        }
         var dateIso by remember(editingPurchase) { mutableStateOf(editingPurchase?.purchaseDateIso ?: todayIso) }
         var itemName by remember(editingPurchase) { mutableStateOf(editingPurchase?.itemName.orEmpty()) }
+        var totalAmountInput by remember(editingPurchase) { mutableStateOf(editingPurchase?.totalPrice?.toString() ?: "") }
         var qty by remember(editingPurchase) { mutableStateOf(editingPurchase?.quantity?.toString() ?: "1") }
         var unit by remember(editingPurchase) { mutableStateOf(editingPurchase?.unit ?: "kg") }
         var unitPrice by remember(editingPurchase) { mutableStateOf(editingPurchase?.unitPrice?.toString() ?: "") }
@@ -153,10 +157,12 @@ fun MarketScreen(
         }
         var notes by remember(editingPurchase) { mutableStateOf(editingPurchase?.notes.orEmpty()) }
 
-        val qtyVal = qty.toDoubleOrNull() ?: 0.0
-        val priceVal = unitPrice.toDoubleOrNull() ?: -1.0
-        val previewTotal = if (qtyVal > 0 && priceVal >= 0) qtyVal * priceVal else 0.0
-        val canSave = itemName.isNotBlank() && qtyVal > 0.0 && priceVal >= 0.0 && paidByUid.isNotBlank()
+        val quickTotalVal = totalAmountInput.toDoubleOrNull() ?: -1.0
+        val qtyVal = if (isQuickTotalMode) 1.0 else (qty.toDoubleOrNull() ?: 0.0)
+        val priceVal = if (isQuickTotalMode) quickTotalVal else (unitPrice.toDoubleOrNull() ?: -1.0)
+        val previewTotal = if (isQuickTotalMode) (if (quickTotalVal > 0) quickTotalVal else 0.0) else (if (qtyVal > 0 && priceVal >= 0) qtyVal * priceVal else 0.0)
+        val finalUnit = if (isQuickTotalMode) "lot" else unit.ifBlank { "pcs" }
+        val canSave = itemName.isNotBlank() && qtyVal > 0.0 && priceVal > 0.0 && paidByUid.isNotBlank()
 
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
@@ -166,31 +172,54 @@ fun MarketScreen(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        FilterChip(
+                            selected = isQuickTotalMode,
+                            onClick = { isQuickTotalMode = true },
+                            label = { Text("Quick Total") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = !isQuickTotalMode,
+                            onClick = { isQuickTotalMode = false },
+                            label = { Text("Qty × Price") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     OutlinedTextField(
                         value = itemName, onValueChange = { itemName = it },
-                        label = { Text("Item Name *") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+                        label = { Text("What did you buy? * (e.g. সবজি, মাছ)") }, singleLine = true, modifier = Modifier.fillMaxWidth()
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (isQuickTotalMode) {
                         OutlinedTextField(
-                            value = qty, onValueChange = { qty = it }, label = { Text("Qty *") },
+                            value = totalAmountInput, onValueChange = { totalAmountInput = it },
+                            label = { Text("Total Spent (৳) *") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true, modifier = Modifier.weight(1f)
+                            singleLine = true, modifier = Modifier.fillMaxWidth()
                         )
-                        OutlinedTextField(
-                            value = unit, onValueChange = { unit = it }, label = { Text("Unit") },
-                            singleLine = true, modifier = Modifier.weight(1f)
-                        )
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(listOf("kg", "pcs", "L", "gm", "pkt")) { u ->
-                            FilterChip(selected = unit == u, onClick = { unit = u }, label = { Text(u) })
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = qty, onValueChange = { qty = it }, label = { Text("Qty *") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true, modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = unit, onValueChange = { unit = it }, label = { Text("Unit") },
+                                singleLine = true, modifier = Modifier.weight(1f)
+                            )
                         }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(listOf("kg", "pcs", "L", "gm", "pkt")) { u ->
+                                FilterChip(selected = unit == u, onClick = { unit = u }, label = { Text(u) })
+                            }
+                        }
+                        OutlinedTextField(
+                            value = unitPrice, onValueChange = { unitPrice = it }, label = { Text("Unit Price (৳) *") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true, modifier = Modifier.fillMaxWidth()
+                        )
                     }
-                    OutlinedTextField(
-                        value = unitPrice, onValueChange = { unitPrice = it }, label = { Text("Unit Price (৳) *") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true, modifier = Modifier.fillMaxWidth()
-                    )
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
@@ -201,20 +230,12 @@ fun MarketScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Calculated Total", style = MaterialTheme.typography.labelMedium)
+                            Text("Total Market Cost", style = MaterialTheme.typography.labelMedium)
                             Text(formatTaka(previewTotal), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FilterChip(selected = dateIso == todayIso, onClick = { dateIso = todayIso }, label = { Text("Today") })
-                        FilterChip(selected = dateIso == yesterdayIso, onClick = { dateIso = yesterdayIso }, label = { Text("Yesterday") })
-                    }
-                    OutlinedTextField(
-                        value = dateIso, onValueChange = { dateIso = it }, label = { Text("Date (yyyy-MM-dd)") },
-                        singleLine = true, modifier = Modifier.fillMaxWidth()
-                    )
                     if (members.isNotEmpty()) {
-                        Text("Paid By:", style = MaterialTheme.typography.labelMedium)
+                        Text("Paid By (Auto credited in Payments):", style = MaterialTheme.typography.labelMedium)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(members, key = { it.uid }) { m ->
                                 FilterChip(
@@ -225,6 +246,14 @@ fun MarketScreen(
                             }
                         }
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FilterChip(selected = dateIso == todayIso, onClick = { dateIso = todayIso }, label = { Text("Today") })
+                        FilterChip(selected = dateIso == yesterdayIso, onClick = { dateIso = yesterdayIso }, label = { Text("Yesterday") })
+                    }
+                    OutlinedTextField(
+                        value = dateIso, onValueChange = { dateIso = it }, label = { Text("Date (yyyy-MM-dd)") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth()
+                    )
                     OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes (optional)") }, modifier = Modifier.fillMaxWidth())
                 }
             },
@@ -232,7 +261,7 @@ fun MarketScreen(
                 Button(
                     enabled = canSave,
                     onClick = {
-                        onSavePurchase(editingPurchase?.id, dateIso, itemName, qtyVal, unit.ifBlank { "pcs" }, priceVal, paidByUid, notes)
+                        onSavePurchase(editingPurchase?.id, dateIso, itemName, qtyVal, finalUnit, priceVal, paidByUid, notes)
                         showAddDialog = false
                     }
                 ) { Text("Save") }
