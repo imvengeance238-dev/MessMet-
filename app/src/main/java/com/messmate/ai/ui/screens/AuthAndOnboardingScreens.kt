@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import com.messmate.ai.domain.model.AppLanguage
 import com.messmate.ai.domain.model.UserProfile
 import com.messmate.ai.ui.components.ErrorBannerGlass
+import com.messmate.ai.ui.components.GlassModalDialog
+import com.messmate.ai.ui.components.GlassPillButton
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
 import com.messmate.ai.ui.components.LiquidGlassCard
 import com.messmate.ai.ui.components.ProfileAvatar
@@ -117,6 +119,10 @@ fun AuthScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val manualPrefs = remember { context.getSharedPreferences("messmate_manual", android.content.Context.MODE_PRIVATE) }
+    var showManualOffer by remember { mutableStateOf(!manualPrefs.getBoolean("manual_offered", false)) }
+    var showManualFull by remember { mutableStateOf(false) }
 
     LiquidGlassBackdrop {
         Column(
@@ -129,12 +135,27 @@ fun AuthScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top Language Pill Bar
+            // Top Guide + Language Pill Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Surface(
+                    onClick = { showManualFull = true },
+                    shape = RoundedCornerShape(50),
+                    color = glass.glassSurface,
+                    border = BorderStroke(1.dp, glass.glassBorderTop)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Outlined.MenuBook, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                        Text("ব্যবহারবিধি", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = glass.glassSurface,
@@ -451,6 +472,66 @@ fun AuthScreen(
             }
         }
     }
+
+    if (showManualOffer) {
+        GlassModalDialog(onDismissRequest = {
+            manualPrefs.edit().putBoolean("manual_offered", true).apply()
+            showManualOffer = false
+        }) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Outlined.MenuBook, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                Text("MessMate AI ব্যবহারবিধি", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "শুরু করার আগে ১ মিনিটে জেনে নিতে চান অ্যাপটি কীভাবে কাজ করে?",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(
+                    text = "Skip",
+                    primary = false,
+                    onClick = {
+                        manualPrefs.edit().putBoolean("manual_offered", true).apply()
+                        showManualOffer = false
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                GlassPillButton(
+                    text = "হ্যাঁ, পড়ুন",
+                    primary = true,
+                    onClick = {
+                        manualPrefs.edit().putBoolean("manual_offered", true).apply()
+                        showManualOffer = false
+                        showManualFull = true
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+
+    if (showManualFull) {
+        GlassModalDialog(onDismissRequest = { showManualFull = false }) {
+            Text("MessMate AI — বাংলা গাইড", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(
+                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("১. মেস সেটআপ: Admin নতুন মেস তৈরি করে ৬ অক্ষরের কোড দেবেন; মেম্বাররা কোড দিয়ে জয়েন করবেন।", style = MaterialTheme.typography.bodyMedium)
+                Text("২. মিল হিসাব: সকাল ০.৫, দুপুর ১.০, রাত ০.৫। মেম্বার অফ রিকোয়েস্ট পাঠালে Admin Approve করবেন।", style = MaterialTheme.typography.bodyMedium)
+                Text("৩. বাজার ও পেমেন্ট: বাজার খরচ লিখলে সেটি মিল খরচে যোগ হবে এবং যে টাকা দিয়েছে তার নামে Payments-এও অটো ক্রেডিট দেখাবে।", style = MaterialTheme.typography.bodyMedium)
+                Text("৪. মাসিক বিল ও ক্লোজ: চলতি মাসে শুধু খরচ ও জমা লেখা হবে। মাসের শেষে Admin হিসাব তৈরি ও Close Month করবেন।", style = MaterialTheme.typography.bodyMedium)
+                Text("৫. চ্যাট ও হ্যান্ডওভার: মেম্বার সরাসরি Admin-কে মেসেজ করতে পারবেন। নতুন ম্যানেজার হলে Settings থেকে Make Admin দেবেন।", style = MaterialTheme.typography.bodyMedium)
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            GlassPillButton(text = "বুঝেছি", primary = true, onClick = { showManualFull = false }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+
 }
 
 @Composable

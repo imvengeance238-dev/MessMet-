@@ -41,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.messmate.ai.data.sync.SyncStatusSummary
 import com.messmate.ai.domain.model.AppLanguage
@@ -672,6 +674,74 @@ fun SpotlightAppTourOverlay(
                     }
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+fun GlassModalDialog(
+    onDismissRequest: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+        ) {
+            LiquidGlassCard(
+                elevated = true,
+                modifier = Modifier.fillMaxWidth(),
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
+fun GlassPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = true,
+    enabled: Boolean = true
+) {
+    val glass = LocalGlassPalette.current
+    val bg = if (primary) {
+        MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 0.22f else 0.08f)
+    } else {
+        glass.glassSurfaceElevated.copy(alpha = if (enabled) 0.85f else 0.45f)
+    }
+    val borderColor = if (primary) {
+        MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 0.55f else 0.2f)
+    } else {
+        glass.glassBorderTop
+    }
+    val textColor = if (primary) {
+        MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.45f)
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f)
+    }
+
+    Surface(
+        onClick = { if (enabled) onClick() },
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier.height(42.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = textColor,
+                maxLines = 1
+            )
         }
     }
 }

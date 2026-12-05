@@ -20,6 +20,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.messmate.ai.domain.model.*
 import com.messmate.ai.ui.components.EmptyStateGlass
+import com.messmate.ai.ui.components.GlassModalDialog
+import com.messmate.ai.ui.components.GlassPillButton
 import com.messmate.ai.ui.components.LiquidGlassCard
 import com.messmate.ai.ui.components.MonthSelectorBar
 import com.messmate.ai.ui.components.ReadOnlyArchiveBanner
@@ -164,10 +166,10 @@ fun MarketScreen(
         val finalUnit = if (isQuickTotalMode) "lot" else unit.ifBlank { "pcs" }
         val canSave = itemName.isNotBlank() && qtyVal > 0.0 && priceVal > 0.0 && paidByUid.isNotBlank()
 
-        AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            title = { Text(if (editingPurchase == null) "Add Market Purchase" else "Edit Market Purchase") },
-            text = {
+        GlassModalDialog(onDismissRequest = { showAddDialog = false }) {
+            Text(if (editingPurchase == null) "Add Market" else "Edit Market", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            Box(modifier = Modifier.heightIn(max = 420.dp)) {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -188,12 +190,12 @@ fun MarketScreen(
                     }
                     OutlinedTextField(
                         value = itemName, onValueChange = { itemName = it },
-                        label = { Text("What did you buy? * (e.g. সবজি, মাছ)") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+                        label = { Text("Item *") }, singleLine = true, modifier = Modifier.fillMaxWidth()
                     )
                     if (isQuickTotalMode) {
                         OutlinedTextField(
                             value = totalAmountInput, onValueChange = { totalAmountInput = it },
-                            label = { Text("Total Spent (৳) *") },
+                            label = { Text("Amount (৳) *") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true, modifier = Modifier.fillMaxWidth()
                         )
@@ -235,7 +237,7 @@ fun MarketScreen(
                         }
                     }
                     if (members.isNotEmpty()) {
-                        Text("Paid By (Auto credited in Payments):", style = MaterialTheme.typography.labelMedium)
+                        Text("Paid By", style = MaterialTheme.typography.labelMedium)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(members, key = { it.uid }) { m ->
                                 FilterChip(
@@ -251,23 +253,27 @@ fun MarketScreen(
                         FilterChip(selected = dateIso == yesterdayIso, onClick = { dateIso = yesterdayIso }, label = { Text("Yesterday") })
                     }
                     OutlinedTextField(
-                        value = dateIso, onValueChange = { dateIso = it }, label = { Text("Date (yyyy-MM-dd)") },
+                        value = dateIso, onValueChange = { dateIso = it }, label = { Text("Date") },
                         singleLine = true, modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes (optional)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
                 }
-            },
-            confirmButton = {
-                Button(
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showAddDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(
+                    text = "Save",
+                    primary = true,
                     enabled = canSave,
                     onClick = {
                         onSavePurchase(editingPurchase?.id, dateIso, itemName, qtyVal, finalUnit, priceVal, paidByUid, notes)
                         showAddDialog = false
-                    }
-                ) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("Cancel") } }
-        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 }
 
@@ -420,10 +426,10 @@ fun ExpensesScreen(
         val customBalanced = method != ExpenseSharingMethod.CUSTOM || Math.abs(customSum - amtVal) < 0.01
         val canSave = name.isNotBlank() && amtVal > 0.0 && assignedList.isNotEmpty() && customBalanced
 
-        AlertDialog(
-            onDismissRequest = { showExpenseDialog = false },
-            title = { Text("Add Expense") },
-            text = {
+        GlassModalDialog(onDismissRequest = { showExpenseDialog = false }) {
+            Text("Add Expense", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            Box(modifier = Modifier.heightIn(max = 420.dp)) {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -437,10 +443,14 @@ fun ExpensesScreen(
                         FilterChip(selected = dateIso == todayIso, onClick = { dateIso = todayIso }, label = { Text("Today") })
                         FilterChip(selected = dateIso == yesterdayIso, onClick = { dateIso = yesterdayIso }, label = { Text("Yesterday") })
                     }
-                    OutlinedTextField(value = dateIso, onValueChange = { dateIso = it }, label = { Text("Date (yyyy-MM-dd)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ExpenseSharingMethod.entries.forEach { m ->
-                            FilterChip(selected = method == m, onClick = { method = m }, label = { Text(m.name) })
+                    OutlinedTextField(value = dateIso, onValueChange = { dateIso = it }, label = { Text("Date") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(ExpenseSharingMethod.entries) { m ->
+                            FilterChip(
+                                selected = method == m,
+                                onClick = { method = m },
+                                label = { Text(m.name.lowercase().replaceFirstChar { it.uppercase() }, maxLines = 1, softWrap = false) }
+                            )
                         }
                     }
                     if (members.isNotEmpty()) {
@@ -495,9 +505,13 @@ fun ExpensesScreen(
                         )
                     }
                 }
-            },
-            confirmButton = {
-                Button(
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showExpenseDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(
+                    text = "Save",
+                    primary = true,
                     enabled = canSave,
                     onClick = {
                         val customMap = if (method == ExpenseSharingMethod.CUSTOM) {
@@ -505,10 +519,10 @@ fun ExpensesScreen(
                         } else emptyMap()
                         onSaveOtherExpense(name, amtVal, dateIso, method, assignedList, customMap, "")
                         showExpenseDialog = false
-                    }
-                ) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { showExpenseDialog = false }) { Text("Cancel") } }
-        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 }

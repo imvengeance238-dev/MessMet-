@@ -205,49 +205,64 @@ fun MonthlyBillsScreen(
         MonthSelectorBar(monthKey = monthKey, isClosed = isClosed, onPreviousMonth = onPreviousMonth, onNextMonth = onNextMonth)
         Spacer(modifier = Modifier.height(10.dp))
 
+        val showRateHeader = isClosed || (isAdmin && previewMealRate)
         LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Monthly Summary", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val showRate = isClosed || (isAdmin && previewMealRate)
+                Text("Meal Rate", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Surface(
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                ) {
                     Text(
-                        if (showRate) "Meal Rate: ${formatTaka(summary.mealRate)}" else "Meal Rate: At Month-End",
-                        style = MaterialTheme.typography.titleLarge,
+                        if (showRateHeader) formatTaka(summary.mealRate) else "Month-End",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    if (!isClosed && isAdmin) {
-                        TextButton(
-                            onClick = { previewMealRate = !previewMealRate },
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Text(if (previewMealRate) "Hide Rate Preview" else "Admin: Calculate / Preview Rate")
-                        }
-                    }
-                }
-                if (isAdmin && canEditMonth) {
-                    if (isClosed) {
-                        OutlinedButton(onClick = { showReopenDialog = true }) { Text("Reopen") }
-                    } else {
-                        Button(onClick = onCheckCloseValidation) { Text("Close Month") }
-                    }
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             HorizontalDivider()
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Text("Total Meals", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("${summary.totalWeightedMeals}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Meals", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${summary.totalWeightedMeals}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
                 Column {
-                    Text("Market Expense", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(formatTaka(summary.totalMarketExpense), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Market", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(formatTaka(summary.totalMarketExpense), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("Total Paid", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(formatTaka(summary.totalPayments), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Paid", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(formatTaka(summary.totalPayments), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (isAdmin && canEditMonth) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!isClosed) {
+                        GlassPillButton(
+                            text = if (previewMealRate) "Hide Rate" else "Preview Rate",
+                            primary = false,
+                            onClick = { previewMealRate = !previewMealRate },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GlassPillButton(
+                            text = "Close Month",
+                            primary = true,
+                            onClick = onCheckCloseValidation,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        GlassPillButton(
+                            text = "Reopen Month",
+                            primary = false,
+                            onClick = { showReopenDialog = true },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
         }
@@ -263,7 +278,7 @@ fun MonthlyBillsScreen(
                 ) {
                     Icon(Icons.Outlined.EventNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
                     Text(
-                        "Month-End Bills Pending",
+                        "Month-End Billing",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
