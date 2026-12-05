@@ -507,7 +507,7 @@ fun AppTourDialog(
     language: AppLanguage,
     onFinish: () -> Unit
 ) {
-    val isBn = language == AppLanguage.BENGALI
+    val isBn = language == AppLanguage.BANGLA
     val steps = androidx.compose.runtime.remember {
         listOf(
             TourStep(
