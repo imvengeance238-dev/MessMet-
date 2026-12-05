@@ -93,6 +93,7 @@ class NotificationHelper @Inject constructor(
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .setSilent(true)
+            .setGroup("messmate_service_group")
             .setContentIntent(launchAppPendingIntent())
             .build()
     }
@@ -120,7 +121,8 @@ class NotificationHelper @Inject constructor(
             .setVibrate(longArrayOf(0, 250, 120, 250))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setDefaults(NotificationCompat.DEFAULT_LIGHTS)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setGroup("messmate_alerts_group")
             .setContentIntent(launchAppPendingIntent())
             .setAutoCancel(true)
             .build()
