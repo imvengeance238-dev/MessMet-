@@ -186,6 +186,7 @@ fun MonthlyBillsScreen(
     onDismissFeedback: () -> Unit
 ) {
     var showReopenDialog by remember { mutableStateOf(false) }
+    var previewMealRate by remember { mutableStateOf(false) }
     val isClosed = snapshot?.isClosed == true
     val canEditMonth = isCurrentMonth(monthKey)
     val glass = LocalGlassPalette.current
@@ -208,7 +209,21 @@ fun MonthlyBillsScreen(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Monthly Summary", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Meal Rate: ${formatTaka(summary.mealRate)}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    val showRate = isClosed || (isAdmin && previewMealRate)
+                    Text(
+                        if (showRate) "Meal Rate: ${formatTaka(summary.mealRate)}" else "Meal Rate: At Month-End",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (!isClosed && isAdmin) {
+                        TextButton(
+                            onClick = { previewMealRate = !previewMealRate },
+                            contentPadding = PaddingValues(0.dp)
+                        ) {
+                            Text(if (previewMealRate) "Hide Rate Preview" else "Admin: Calculate / Preview Rate")
+                        }
+                    }
                 }
                 if (isAdmin && canEditMonth) {
                     if (isClosed) {
@@ -242,8 +257,11 @@ fun MonthlyBillsScreen(
             EmptyStateGlass(Icons.Outlined.Receipt, "No bills generated", "Add members and activity to view itemized monthly bills.")
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val showRate = isClosed || (isAdmin && previewMealRate)
                 items(summary.bills, key = { it.id }) { bill ->
-                    val isDue = bill.remainingBalance > 0.005
+                    val fixedCharges = bill.gasCharge + bill.rentCharge + bill.otherExpenseShare
+                    val shownBalance = if (showRate) bill.remainingBalance else (fixedCharges - bill.marketPayerCredit - bill.paymentsTotal)
+                    val isDue = shownBalance > 0.005
                     val statusColor = if (isDue) glass.warning else glass.positive
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -257,7 +275,7 @@ fun MonthlyBillsScreen(
                                 color = statusColor.copy(alpha = 0.14f)
                             ) {
                                 Text(
-                                    text = if (isDue) "Due ${formatTaka(bill.remainingBalance)}" else if (bill.remainingBalance < -0.005) "Refund ${formatTaka(-bill.remainingBalance)}" else "Settled",
+                                    text = if (!showRate) "Open Month" else if (isDue) "Due ${formatTaka(shownBalance)}" else if (shownBalance < -0.005) "Refund ${formatTaka(-shownBalance)}" else "Settled",
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
@@ -269,7 +287,7 @@ fun MonthlyBillsScreen(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Meals (${bill.weightedMeals})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(formatTaka(bill.mealCost), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text(if (showRate) formatTaka(bill.mealCost) else "Month-End", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Gas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -288,8 +306,8 @@ fun MonthlyBillsScreen(
                         HorizontalDivider()
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Total Charges", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(formatTaka(bill.totalCharges), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(if (showRate) "Total Charges" else "Fixed Charges (Gas+Rent+Other)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatTaka(if (showRate) bill.totalCharges else fixedCharges), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Market Credit", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

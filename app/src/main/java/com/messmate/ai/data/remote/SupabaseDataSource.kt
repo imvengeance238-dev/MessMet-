@@ -65,16 +65,25 @@ class SupabaseDataSource @Inject constructor(
             .decodeList<JsonObject>()
     }
 
-    suspend fun markThreadMessagesReadRemote(conversationId: String, readerUid: String) {
+    suspend fun markThreadMessagesReadRemote(messId: String, conversationId: String, readerUid: String) {
         runCatching {
             awaitAuthSession()
-            supabase.postgrest[SupabaseTables.MESSAGES].update({
-                set("is_read", true)
-            }) {
-                filter {
-                    eq("conversation_id", conversationId)
-                    neq("sender_uid", readerUid)
-                    eq("is_read", false)
+            val rpcParams = buildJsonObject {
+                put("p_mess_id", messId)
+                put("p_conversation_id", conversationId)
+            }
+            val rpcOk = runCatching {
+                supabase.postgrest.rpc("mark_thread_messages_read", rpcParams)
+            }.isSuccess
+            if (!rpcOk) {
+                supabase.postgrest[SupabaseTables.MESSAGES].update({
+                    set("is_read", true)
+                }) {
+                    filter {
+                        eq("conversation_id", conversationId)
+                        neq("sender_uid", readerUid)
+                        eq("is_read", false)
+                    }
                 }
             }
         }

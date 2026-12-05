@@ -161,7 +161,7 @@ class MessagingAndLogsRepository @Inject constructor(
         val conversationId = "${messId}_$memberUid"
         val now = System.currentTimeMillis()
         messagingDao.markConversationMessagesRead(conversationId, readerUid, now)
-        supabaseDataSource.markThreadMessagesReadRemote(conversationId, readerUid)
+        supabaseDataSource.markThreadMessagesReadRemote(messId, conversationId, readerUid)
         val existing = messagingDao.observeMemberConversation(messId, memberUid).first()?.toDomain() ?: return@withContext
         val updated = if (readerRole == MemberRole.ADMIN) {
             existing.copy(unreadByAdminCount = 0, updatedAt = now)

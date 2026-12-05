@@ -163,7 +163,7 @@ fun DashboardScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MetricTile(
                         title = s.mealRate,
-                        value = formatTaka(dashboard.currentMealRate),
+                        value = if (dashboard.isClosed) formatTaka(dashboard.currentMealRate) else "Month-End",
                         subtitle = formatTaka(dashboard.marketExpense),
                         icon = Icons.Outlined.Calculate,
                         modifier = Modifier.weight(1f)
