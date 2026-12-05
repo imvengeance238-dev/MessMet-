@@ -14,13 +14,26 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -495,6 +508,7 @@ fun shiftMonthKey(monthKey: String, deltaMonths: Long): String {
 
 
 private data class TourStep(
+    val targetKey: String,
     val icon: ImageVector,
     val titleEn: String,
     val titleBn: String,
@@ -503,101 +517,161 @@ private data class TourStep(
 )
 
 @Composable
-fun AppTourDialog(
+fun SpotlightAppTourOverlay(
     language: AppLanguage,
+    targets: Map<String, Rect>,
     onFinish: () -> Unit
 ) {
     val isBn = language == AppLanguage.BANGLA
-    val steps = androidx.compose.runtime.remember {
+    val steps = remember {
         listOf(
             TourStep(
-                Icons.Outlined.Dashboard,
-                "1. Home & Current Month Rule",
-                "১. হোম ও চলতি মাসের নিয়ম",
-                "Your live Meal Rate, total meals, and remaining balance update here automatically. Only the real-time current month can be edited; past months are read-only archives.",
-                "এখানে আপনার লাইভ মিল রেট, মোট মিল ও বাকি হিসাব সাথে সাথেই দেখাবে। শুধু চলতি মাস এডিট করা যাবে—বিগত মাসগুলো শুধু রেকর্ড দেখার জন্য।"
+                "tour_month", Icons.Outlined.CalendarMonth,
+                "1. Current Month Rule", "১. চলতি মাসের নিয়ম",
+                "Only the real-time current month can be edited. Past months are read-only archives and future months stay locked.",
+                "শুধুমাত্র চলতি মাস এডিট করা যাবে। বিগত মাসগুলো শুধু রেকর্ড দেখার জন্য এবং ভবিষ্যতের মাস লক থাকবে।"
             ),
             TourStep(
-                Icons.Outlined.Restaurant,
-                "2. Daily Meals & Off Requests",
-                "২. প্রতিদিনের মিল ও অফ রিকোয়েস্ট",
-                "Breakfast = 0.5, Lunch = 1.0, Dinner = 0.5. Admins can mark all Present in one tap. Members can send Meal Off requests, and Admin approval marks them Absent automatically.",
-                "সকাল = ০.৫, দুপুর = ১.০, রাত = ০.৫ মিল। অ্যাডমিন এক ক্লিকেই সবার মিল অন করতে পারবেন। মেম্বাররা মিল অফ রিকোয়েস্ট পাঠালে অ্যাডমিন Approve করলেই অটো অফ হবে।"
+                "nav_attendance", Icons.Outlined.Restaurant,
+                "2. Meals & Off Requests", "২. প্রতিদিনের মিল ও রিকোয়েস্ট",
+                "Breakfast = 0.5, Lunch = 1.0, Dinner = 0.5. Admin marks Present in one tap; members send Meal Off requests for approval.",
+                "সকাল ০.৫, দুপুর ১.০, রাত ০.৫ মিল। অ্যাডমিন এক ট্যাপে সবাইকে অন করবেন, মেম্বাররা মিল অফ রিকোয়েস্ট পাঠাতে পারবেন।"
             ),
             TourStep(
-                Icons.Outlined.ShoppingBasket,
-                "3. Market & Auto Payment Credit",
-                "৩. বাজার খরচ ও অটো পেমেন্ট ক্রেডিট",
-                "Every market purchase entered by Admin adds to the meal expense AND automatically credits the payer inside Payments (shown as Market Credit) with zero double counting.",
-                "কেউ বাজার করলে সেটি মোট বাজার খরচে যোগ হবে এবং যে টাকা দিয়েছে তার নামে Payments-এও অটো 'Market Credit' হিসেবে দেখাবে—হিসাবে কোনো ডাবল কাউন্টিং হবে না।"
+                "nav_market", Icons.Outlined.ShoppingBasket,
+                "3. Market & Auto Credit", "৩. বাজার ও অটো পেমেন্ট ক্রেডিট",
+                "Add Quick Total or Qty × Price. Every purchase automatically credits the payer inside Payments without double counting.",
+                "Quick Total বা Qty × Price দিয়ে বাজার যোগ করুন। যে টাকা দেবে তার নামে Payments-এও অটো ক্রেডিট যোগ হবে।"
             ),
             TourStep(
-                Icons.Outlined.ReceiptLong,
-                "4. Gas, Rent & Other Expenses",
-                "৪. গ্যাস, ভাড়া ও অন্যান্য খরচ",
-                "Set monthly Gas (default ৳500), per-member Rent, and shared Wi-Fi, Maid, or Utility bills split Equally, Individually, or Custom.",
-                "প্রতি মাসের গ্যাস বিল (ডিফল্ট ৳৫০০), মেম্বারদের ভাড়া এবং বুয়া/ওয়াইফাই/কারেন্ট বিল সমান, একক বা কাস্টম ভাগে যোগ করতে পারবেন।"
+                "qa_expenses", Icons.Outlined.ReceiptLong,
+                "4. Gas, Rent & Other Bills", "৪. গ্যাস, ভাড়া ও অন্যান্য খরচ",
+                "Set monthly Gas (default ৳500), member Rent, and shared Wi-Fi or Utility bills from here.",
+                "এখান থেকে প্রতি মাসের গ্যাস বিল (ডিফল্ট ৳৫০০), রুম ভাড়া এবং বুয়া/ওয়াইফাই বিল সেট করতে পারবেন।"
             ),
             TourStep(
-                Icons.Outlined.Payments,
-                "5. Payments, Bills & Month Close",
-                "৫. পেমেন্ট, বিল ও মাস ক্লোজ",
-                "Record cash/bKash deposits in Payments alongside automatic Market Credits. At month-end, Admin clears pending requests and taps Close Month to freeze the snapshot.",
-                "জমা দেওয়া টাকা ও বাজার ক্রেডিট একসাথে Payments-এ দেখা যাবে। মাস শেষে পেন্ডিং রিকোয়েস্ট ক্লিয়ার করে Admin 'Close Month' চাপলে হিসাব লক হবে।"
+                "nav_bills", Icons.Outlined.Receipt,
+                "5. Monthly Bills & Close", "৫. মাসিক বিল ও মাস ক্লোজ",
+                "See itemized Bills (Meals + Gas + Rent + Other − Credits) and close the month when settled.",
+                "প্রতি মেম্বারের পরিষ্কার হিসাব দেখুন এবং মাস শেষে এখান থেকেই Close Month করে হিসাব লক করুন।"
             ),
             TourStep(
-                Icons.Outlined.Forum,
-                "6. Private Chat & Admin Handover",
-                "৬. প্রাইভেট চ্যাট ও অ্যাডমিন হ্যান্ডওভার",
-                "Chat privately with the current Admin (long-press any message to Copy/Edit/Delete). When a new manager takes over, use Settings → Admin Handover → Make Admin.",
-                "বর্তমান অ্যাডমিনের সাথে প্রাইভেট চ্যাট করুন (মেসেজ চাপ দিয়ে ধরে রাখলে Copy/Edit/Delete পাবেন)। নতুন ম্যানেজার দায়িত্ব নিলে Settings → Admin Handover ব্যবহার করুন।"
+                "nav_messages", Icons.Outlined.Chat,
+                "6. Private Chat", "৬. প্রাইভেট চ্যাট",
+                "Message the current Mess Admin privately with live read receipts (✓✓). Long-press any message for Copy/Edit/Delete.",
+                "বর্তমান মেস অ্যাডমিনের সাথে প্রাইভেট চ্যাট করুন—মেসেজ পড়া হলে সাথে সাথে ✓✓ দেখাবে। লং-প্রেস করলে Copy/Edit/Delete পাবেন।"
+            ),
+            TourStep(
+                "tour_settings", Icons.Outlined.Settings,
+                "7. Settings & Admin Handover", "৭. সেটিংস ও অ্যাডমিন হ্যান্ডওভার",
+                "Switch language/theme, manage notifications, or transfer Admin role safely to another member.",
+                "ভাষা/থিম বদলানো, নোটিফিকেশন ও অন্য মেম্বারকে Admin দায়িত্ব দেওয়ার অপশন এখানে পাবেন।"
             )
         )
     }
-    var idx by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    val step = steps[idx]
 
-    AlertDialog(
-        onDismissRequest = onFinish,
-        icon = {
-            Icon(step.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
-        },
-        title = {
-            Text(if (isBn) step.titleBn else step.titleEn, fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(if (isBn) step.bodyBn else step.bodyEn, style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    if (isBn) "ধাপ ${idx + 1} / ${steps.size}" else "Step ${idx + 1} of ${steps.size}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
+    var idx by remember { mutableIntStateOf(0) }
+    val step = steps[idx]
+    val targetRect = targets[step.targetKey]
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val density = LocalDensity.current
+    val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val padPx = with(density) { 8.dp.toPx() }
+    val cornerPx = with(density) { 16.dp.toPx() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        ) {
+            drawRect(Color.Black.copy(alpha = 0.74f))
+            if (targetRect != null && !targetRect.isEmpty) {
+                val left = (targetRect.left - padPx).coerceAtLeast(0f)
+                val top = (targetRect.top - padPx).coerceAtLeast(0f)
+                val w = targetRect.width + padPx * 2
+                val h = targetRect.height + padPx * 2
+                drawRoundRect(
+                    color = Color.Transparent,
+                    topLeft = Offset(left, top),
+                    size = Size(w, h),
+                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                    blendMode = BlendMode.Clear
+                )
+                drawRoundRect(
+                    color = primaryColor,
+                    topLeft = Offset(left, top),
+                    size = Size(w, h),
+                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                    style = Stroke(width = 3.dp.toPx())
                 )
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (idx < steps.lastIndex) idx++ else onFinish()
-                }
-            ) {
-                Text(
-                    if (idx < steps.lastIndex) (if (isBn) "পরবর্তী" else "Next")
-                    else (if (isBn) "বুঝেছি" else "Get Started")
-                )
+        }
+
+        val placeAbove = targetRect != null && targetRect.top > screenHeightPx * 0.52f
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+        ) {
+            val cardModifier = if (targetRect == null) {
+                Modifier.align(Alignment.Center).fillMaxWidth()
+            } else if (placeAbove) {
+                val bottomPadDp = with(density) { (screenHeightPx - targetRect.top + 22.dp.toPx()).coerceAtLeast(16f).toDp() }
+                Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPadDp).fillMaxWidth()
+            } else {
+                val topPadDp = with(density) { (targetRect.bottom + 18.dp.toPx()).coerceAtLeast(16f).toDp() }
+                Modifier.align(Alignment.TopCenter).padding(top = topPadDp).fillMaxWidth()
             }
-        },
-        dismissButton = {
-            Row {
-                if (idx > 0) {
-                    TextButton(onClick = { idx-- }) {
-                        Text(if (isBn) "পিছনে" else "Back")
+
+            LiquidGlassCard(elevated = true, modifier = cardModifier) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(step.icon, contentDescription = null, tint = primaryColor, modifier = Modifier.size(22.dp))
+                        Text(if (isBn) step.titleBn else step.titleEn, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
+                    Text("${idx + 1}/${steps.size}", style = MaterialTheme.typography.labelMedium, color = primaryColor, fontWeight = FontWeight.Bold)
                 }
-                TextButton(onClick = onFinish) {
-                    Text(if (isBn) "বাদ দিন" else "Skip")
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(if (isBn) step.bodyBn else step.bodyEn, style = MaterialTheme.typography.bodyMedium)
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row {
+                        TextButton(onClick = onFinish) {
+                            Text(if (isBn) "বাদ দিন" else "Skip")
+                        }
+                        if (idx > 0) {
+                            TextButton(onClick = { idx-- }) {
+                                Text(if (isBn) "পিছনে" else "Back")
+                            }
+                        }
+                    }
+                    Button(onClick = { if (idx < steps.lastIndex) idx++ else onFinish() }) {
+                        Text(
+                            if (idx < steps.lastIndex) (if (isBn) "পরবর্তী" else "Next")
+                            else (if (isBn) "বুঝেছি" else "Get Started")
+                        )
+                    }
                 }
             }
         }
-    )
+    }
 }

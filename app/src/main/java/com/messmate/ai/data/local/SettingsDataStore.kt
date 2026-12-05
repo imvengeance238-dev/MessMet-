@@ -36,8 +36,8 @@ class SettingsDataStore @Inject constructor(
                 ThemeMode.valueOf(prefs[themeKey] ?: ThemeMode.SYSTEM.name)
             }.getOrDefault(ThemeMode.SYSTEM),
             language = runCatching {
-                AppLanguage.valueOf(prefs[languageKey] ?: AppLanguage.ENGLISH.name)
-            }.getOrDefault(AppLanguage.ENGLISH),
+                AppLanguage.valueOf(prefs[languageKey] ?: AppLanguage.BANGLA.name)
+            }.getOrDefault(AppLanguage.BANGLA),
             reducedMotion = prefs[reducedMotionKey] ?: false,
             notificationsEnabled = prefs[notificationsKey] ?: true,
             currencySymbol = "৳",

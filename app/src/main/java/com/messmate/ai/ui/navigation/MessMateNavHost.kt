@@ -11,6 +11,9 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -22,8 +25,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.model.MemberRole
-import com.messmate.ai.ui.components.AppTourDialog
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
+import com.messmate.ai.ui.components.SpotlightAppTourOverlay
 import com.messmate.ai.ui.components.ProfileAvatar
 import com.messmate.ai.ui.components.SyncStatusBadge
 import com.messmate.ai.ui.components.shiftMonthKey
@@ -101,6 +104,7 @@ private fun AuthenticatedMainScaffold(
 ) {
     val navController = rememberNavController()
     var showManualAppTour by remember { mutableStateOf(false) }
+    val tourTargets = remember { mutableStateMapOf<String, Rect>() }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: "dashboard"
     val monthKey = session.settings.activeMonthKey
@@ -136,6 +140,13 @@ private fun AuthenticatedMainScaffold(
         Triple("messages", s.navMessages, Icons.Outlined.Forum)
     )
 
+    LaunchedEffect(session.settings.hasSeenAppTour) {
+        if (!session.settings.hasSeenAppTour) {
+            showManualAppTour = true
+            mainViewModel.markAppTourSeen(true)
+        }
+    }
+
     LiquidGlassBackdrop {
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -163,7 +174,7 @@ private fun AuthenticatedMainScaffold(
                             }
                         }
                         if (currentRoute != "settings") {
-                            IconButton(onClick = { navController.navigate("settings") { launchSingleTop = true } }) {
+                            IconButton(onClick = { navController.navigate("settings") { launchSingleTop = true } }, modifier = Modifier.onGloballyPositioned { tourTargets["tour_settings"] = it.boundsInRoot() }) {
                                 Icon(Icons.Outlined.Settings, contentDescription = s.settingsTitle)
                             }
                         }
@@ -185,6 +196,7 @@ private fun AuthenticatedMainScaffold(
                     bottomItems.forEach { (route, label, icon) ->
                         val selected = currentRoute == route
                         NavigationBarItem(
+                            modifier = Modifier.onGloballyPositioned { tourTargets["nav_$route"] = it.boundsInRoot() },
                             selected = selected,
                             onClick = {
                                 if (route == "dashboard") {
@@ -217,15 +229,7 @@ private fun AuthenticatedMainScaffold(
                 }
             }
         ) { innerPadding ->
-            if (!session.settings.hasSeenAppTour || showManualAppTour) {
-                AppTourDialog(
-                    language = session.settings.language,
-                    onFinish = {
-                        showManualAppTour = false
-                        if (!session.settings.hasSeenAppTour) mainViewModel.markAppTourSeen(true)
-                    }
-                )
-            }
+
 
             NavHost(
                 navController = navController,
@@ -245,6 +249,7 @@ private fun AuthenticatedMainScaffold(
                         showHandoverReminder = session.showMonthEndHandoverReminder,
                         onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
                         onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
+                        onRegisterTourTarget = { k, r -> tourTargets[k] = r },
                         onNavigateRoute = { route -> navController.navigate(route) { launchSingleTop = true } }
                     )
                 }
@@ -546,7 +551,7 @@ private fun AuthenticatedMainScaffold(
                         isAdmin = isAdmin,
                         settings = session.settings,
                         onOpenProfile = { navController.navigate("profile") { launchSingleTop = true } },
-                        onReplayAppTour = { showManualAppTour = true },
+                        onReplayAppTour = { navController.popBackStack("dashboard", false); showManualAppTour = true },
                         onSwitchMess = mainViewModel::switchMess,
                         onRenameMess = mainViewModel::renameMess,
                         onLeaveMess = mainViewModel::leaveCurrentMess,
@@ -563,6 +568,16 @@ private fun AuthenticatedMainScaffold(
                     )
                 }
             }
+        }
+        if (showManualAppTour) {
+            SpotlightAppTourOverlay(
+                language = session.settings.language,
+                targets = tourTargets,
+                onFinish = {
+                    showManualAppTour = false
+                    mainViewModel.markAppTourSeen(true)
+                }
+            )
         }
     }
 }

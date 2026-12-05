@@ -9,6 +9,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -29,7 +32,8 @@ fun DashboardScreen(
     showHandoverReminder: Boolean,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onNavigateRoute: (String) -> Unit
+    onNavigateRoute: (String) -> Unit,
+    onRegisterTourTarget: (String, Rect) -> Unit = { _, _ -> }
 ) {
     val glass = LocalGlassPalette.current
     val s = LocalStrings.current
@@ -105,12 +109,14 @@ fun DashboardScreen(
         }
 
         item(key = "month_selector") {
-            MonthSelectorBar(
+            Box(modifier = Modifier.onGloballyPositioned { onRegisterTourTarget("tour_month", it.boundsInRoot()) }) {
+                MonthSelectorBar(
                 monthKey = dashboard.monthKey,
                 isClosed = dashboard.isClosed,
                 onPreviousMonth = onPreviousMonth,
                 onNextMonth = onNextMonth
-            )
+                )
+            }
         }
 
         item(key = "quick_actions") {
@@ -125,7 +131,7 @@ fun DashboardScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickActionTile(s.members, Icons.Outlined.Groups, Modifier.weight(1f)) { onNavigateRoute("members") }
-                    QuickActionTile(s.expenses, Icons.Outlined.ReceiptLong, Modifier.weight(1f)) { onNavigateRoute("expenses") }
+                    QuickActionTile(s.expenses, Icons.Outlined.ReceiptLong, Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("qa_expenses", it.boundsInRoot()) }) { onNavigateRoute("expenses") }
                     if (isAdmin) {
                         QuickActionTile(s.offlineAi, Icons.Outlined.AutoAwesome, Modifier.weight(1f)) { onNavigateRoute("ai_parser") }
                     } else {
