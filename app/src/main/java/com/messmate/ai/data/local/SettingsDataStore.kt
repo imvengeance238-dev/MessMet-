@@ -27,6 +27,7 @@ class SettingsDataStore @Inject constructor(
     private val reducedMotionKey = booleanPreferencesKey("reduced_motion")
     private val notificationsKey = booleanPreferencesKey("notifications_enabled")
     private val activeMonthKey = stringPreferencesKey("active_month_key")
+    private val hasSeenTourKey = booleanPreferencesKey("has_seen_app_tour")
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
         val currentMonth = YearMonth.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))
@@ -40,7 +41,8 @@ class SettingsDataStore @Inject constructor(
             reducedMotion = prefs[reducedMotionKey] ?: false,
             notificationsEnabled = prefs[notificationsKey] ?: true,
             currencySymbol = "৳",
-            activeMonthKey = prefs[activeMonthKey]?.takeIf { it.isNotBlank() } ?: currentMonth
+            activeMonthKey = prefs[activeMonthKey]?.takeIf { it.isNotBlank() } ?: currentMonth,
+            hasSeenAppTour = prefs[hasSeenTourKey] ?: false
         )
     }
 
@@ -62,5 +64,9 @@ class SettingsDataStore @Inject constructor(
 
     suspend fun setActiveMonthKey(monthKey: String) {
         context.dataStore.edit { it[activeMonthKey] = monthKey }
+    }
+
+    suspend fun setHasSeenAppTour(seen: Boolean) {
+        context.dataStore.edit { it[hasSeenTourKey] = seen }
     }
 }

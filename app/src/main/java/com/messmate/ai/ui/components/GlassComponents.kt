@@ -14,6 +14,8 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.messmate.ai.data.sync.SyncStatusSummary
+import com.messmate.ai.domain.model.AppLanguage
 import com.messmate.ai.domain.model.SyncState
 import com.messmate.ai.ui.theme.LocalGlassPalette
 import com.messmate.ai.ui.theme.LocalReducedMotion
@@ -488,4 +491,113 @@ fun shiftMonthKey(monthKey: String, deltaMonths: Long): String {
         val now = YearMonth.now()
         if (shifted.isAfter(now)) now.format(MONTH_FMT) else shifted.format(MONTH_FMT)
     }.getOrDefault(realCurrentMonthKey())
+}
+
+
+private data class TourStep(
+    val icon: ImageVector,
+    val titleEn: String,
+    val titleBn: String,
+    val bodyEn: String,
+    val bodyBn: String
+)
+
+@Composable
+fun AppTourDialog(
+    language: AppLanguage,
+    onFinish: () -> Unit
+) {
+    val isBn = language == AppLanguage.BENGALI
+    val steps = androidx.compose.runtime.remember {
+        listOf(
+            TourStep(
+                Icons.Outlined.Dashboard,
+                "1. Home & Current Month Rule",
+                "১. হোম ও চলতি মাসের নিয়ম",
+                "Your live Meal Rate, total meals, and remaining balance update here automatically. Only the real-time current month can be edited; past months are read-only archives.",
+                "এখানে আপনার লাইভ মিল রেট, মোট মিল ও বাকি হিসাব সাথে সাথেই দেখাবে। শুধু চলতি মাস এডিট করা যাবে—বিগত মাসগুলো শুধু রেকর্ড দেখার জন্য।"
+            ),
+            TourStep(
+                Icons.Outlined.Restaurant,
+                "2. Daily Meals & Off Requests",
+                "২. প্রতিদিনের মিল ও অফ রিকোয়েস্ট",
+                "Breakfast = 0.5, Lunch = 1.0, Dinner = 0.5. Admins can mark all Present in one tap. Members can send Meal Off requests, and Admin approval marks them Absent automatically.",
+                "সকাল = ০.৫, দুপুর = ১.০, রাত = ০.৫ মিল। অ্যাডমিন এক ক্লিকেই সবার মিল অন করতে পারবেন। মেম্বাররা মিল অফ রিকোয়েস্ট পাঠালে অ্যাডমিন Approve করলেই অটো অফ হবে।"
+            ),
+            TourStep(
+                Icons.Outlined.ShoppingBasket,
+                "3. Market & Auto Payment Credit",
+                "৩. বাজার খরচ ও অটো পেমেন্ট ক্রেডিট",
+                "Every market purchase entered by Admin adds to the meal expense AND automatically credits the payer inside Payments (shown as Market Credit) with zero double counting.",
+                "কেউ বাজার করলে সেটি মোট বাজার খরচে যোগ হবে এবং যে টাকা দিয়েছে তার নামে Payments-এও অটো 'Market Credit' হিসেবে দেখাবে—হিসাবে কোনো ডাবল কাউন্টিং হবে না।"
+            ),
+            TourStep(
+                Icons.Outlined.ReceiptLong,
+                "4. Gas, Rent & Other Expenses",
+                "৪. গ্যাস, ভাড়া ও অন্যান্য খরচ",
+                "Set monthly Gas (default ৳500), per-member Rent, and shared Wi-Fi, Maid, or Utility bills split Equally, Individually, or Custom.",
+                "প্রতি মাসের গ্যাস বিল (ডিফল্ট ৳৫০০), মেম্বারদের ভাড়া এবং বুয়া/ওয়াইফাই/কারেন্ট বিল সমান, একক বা কাস্টম ভাগে যোগ করতে পারবেন।"
+            ),
+            TourStep(
+                Icons.Outlined.Payments,
+                "5. Payments, Bills & Month Close",
+                "৫. পেমেন্ট, বিল ও মাস ক্লোজ",
+                "Record cash/bKash deposits in Payments alongside automatic Market Credits. At month-end, Admin clears pending requests and taps Close Month to freeze the snapshot.",
+                "জমা দেওয়া টাকা ও বাজার ক্রেডিট একসাথে Payments-এ দেখা যাবে। মাস শেষে পেন্ডিং রিকোয়েস্ট ক্লিয়ার করে Admin 'Close Month' চাপলে হিসাব লক হবে।"
+            ),
+            TourStep(
+                Icons.Outlined.Forum,
+                "6. Private Chat & Admin Handover",
+                "৬. প্রাইভেট চ্যাট ও অ্যাডমিন হ্যান্ডওভার",
+                "Chat privately with the current Admin (long-press any message to Copy/Edit/Delete). When a new manager takes over, use Settings → Admin Handover → Make Admin.",
+                "বর্তমান অ্যাডমিনের সাথে প্রাইভেট চ্যাট করুন (মেসেজ চাপ দিয়ে ধরে রাখলে Copy/Edit/Delete পাবেন)। নতুন ম্যানেজার দায়িত্ব নিলে Settings → Admin Handover ব্যবহার করুন।"
+            )
+        )
+    }
+    var idx by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val step = steps[idx]
+
+    AlertDialog(
+        onDismissRequest = onFinish,
+        icon = {
+            Icon(step.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
+        },
+        title = {
+            Text(if (isBn) step.titleBn else step.titleEn, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(if (isBn) step.bodyBn else step.bodyEn, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (isBn) "ধাপ ${idx + 1} / ${steps.size}" else "Step ${idx + 1} of ${steps.size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (idx < steps.lastIndex) idx++ else onFinish()
+                }
+            ) {
+                Text(
+                    if (idx < steps.lastIndex) (if (isBn) "পরবর্তী" else "Next")
+                    else (if (isBn) "বুঝেছি" else "Get Started")
+                )
+            }
+        },
+        dismissButton = {
+            Row {
+                if (idx > 0) {
+                    TextButton(onClick = { idx-- }) {
+                        Text(if (isBn) "পিছনে" else "Back")
+                    }
+                }
+                TextButton(onClick = onFinish) {
+                    Text(if (isBn) "বাদ দিন" else "Skip")
+                }
+            }
+        }
+    )
 }

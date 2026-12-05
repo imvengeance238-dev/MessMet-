@@ -199,6 +199,10 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun markAppTourSeen(seen: Boolean = true) {
+        viewModelScope.launch { settingsDataStore.setHasSeenAppTour(seen) }
+    }
+
     fun setActiveMonthKey(monthKey: String) {
         val safeMonth = clampToCurrentMonth(monthKey)
         viewModelScope.launch { settingsDataStore.setActiveMonthKey(safeMonth) }

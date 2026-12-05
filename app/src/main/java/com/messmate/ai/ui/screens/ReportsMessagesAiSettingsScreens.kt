@@ -555,6 +555,7 @@ fun SettingsAndAdminScreen(
     isAdmin: Boolean,
     settings: AppSettings,
     onOpenProfile: () -> Unit,
+    onReplayAppTour: () -> Unit,
     onSwitchMess: (String) -> Unit,
     onRenameMess: (String) -> Unit,
     onLeaveMess: () -> Unit,
@@ -672,6 +673,14 @@ fun SettingsAndAdminScreen(
                     trailing = {
                         Switch(checked = settings.reducedMotion, onCheckedChange = onReducedMotionChange)
                     }
+                )
+                HorizontalDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Explore,
+                    title = "App Tour & Guide",
+                    subtitle = "Step-by-step walkthrough of MessMate AI",
+                    onClick = onReplayAppTour
                 )
                 HorizontalDivider()
 

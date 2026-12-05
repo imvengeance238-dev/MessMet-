@@ -250,5 +250,6 @@ data class AppSettings(
     val reducedMotion: Boolean = false,
     val notificationsEnabled: Boolean = true,
     val currencySymbol: String = "৳",
-    val activeMonthKey: String = ""
+    val activeMonthKey: String = "",
+    val hasSeenAppTour: Boolean = false
 )

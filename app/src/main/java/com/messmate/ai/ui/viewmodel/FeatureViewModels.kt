@@ -434,6 +434,7 @@ class PaymentsAndBillingViewModel @Inject constructor(
 
     fun observeMembers(messId: String) = messRepository.observeAllMembers(messId)
     fun observePayments(messId: String, monthKey: String) = operationsRepository.observeMonthPayments(messId, monthKey)
+    fun observePurchases(messId: String, monthKey: String) = operationsRepository.observeMonthPurchases(messId, monthKey)
     fun observeCalculation(messId: String, monthKey: String) = operationsRepository.observeLiveMonthlyCalculation(messId, monthKey)
     fun observeSnapshot(messId: String, monthKey: String) = operationsRepository.observeMonthSnapshot(messId, monthKey)
     fun observeAllSnapshots(messId: String) = operationsRepository.observeAllSnapshots(messId)

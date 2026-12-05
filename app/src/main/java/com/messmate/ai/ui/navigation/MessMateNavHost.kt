@@ -22,6 +22,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.model.MemberRole
+import com.messmate.ai.ui.components.AppTourDialog
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
 import com.messmate.ai.ui.components.ProfileAvatar
 import com.messmate.ai.ui.components.SyncStatusBadge
@@ -99,6 +100,7 @@ private fun AuthenticatedMainScaffold(
     authViewModel: AuthViewModel
 ) {
     val navController = rememberNavController()
+    var showManualAppTour by remember { mutableStateOf(false) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: "dashboard"
     val monthKey = session.settings.activeMonthKey
@@ -215,6 +217,16 @@ private fun AuthenticatedMainScaffold(
                 }
             }
         ) { innerPadding ->
+            if (!session.settings.hasSeenAppTour || showManualAppTour) {
+                AppTourDialog(
+                    language = session.settings.language,
+                    onFinish = {
+                        showManualAppTour = false
+                        if (!session.settings.hasSeenAppTour) mainViewModel.markAppTourSeen(true)
+                    }
+                )
+            }
+
             NavHost(
                 navController = navController,
                 startDestination = "dashboard",
@@ -382,12 +394,14 @@ private fun AuthenticatedMainScaffold(
                     val vm: PaymentsAndBillingViewModel = hiltViewModel()
                     val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
                     val payments by remember(messId, monthKey) { vm.observePayments(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
+                    val purchases by remember(messId, monthKey) { vm.observePurchases(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
 
                     PaymentsScreen(
                         monthKey = monthKey,
                         members = members,
                         payments = payments,
+                        marketPurchases = purchases,
                         isAdmin = isAdmin,
                         feedback = feedback,
                         onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
@@ -532,6 +546,7 @@ private fun AuthenticatedMainScaffold(
                         isAdmin = isAdmin,
                         settings = session.settings,
                         onOpenProfile = { navController.navigate("profile") { launchSingleTop = true } },
+                        onReplayAppTour = { showManualAppTour = true },
                         onSwitchMess = mainViewModel::switchMess,
                         onRenameMess = mainViewModel::renameMess,
                         onLeaveMess = mainViewModel::leaveCurrentMess,

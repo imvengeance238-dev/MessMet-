@@ -27,6 +27,7 @@ fun PaymentsScreen(
     monthKey: String,
     members: List<Member>,
     payments: List<Payment>,
+    marketPurchases: List<MarketPurchase> = emptyList(),
     isAdmin: Boolean,
     feedback: String?,
     onPreviousMonth: () -> Unit,
@@ -37,7 +38,9 @@ fun PaymentsScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     val canEditMonth = isCurrentMonth(monthKey)
     val memberNames = remember(members) { members.associate { it.uid to it.fullName } }
-    val totalPaid = remember(payments) { payments.sumOf { it.amount } }
+    val totalDirectPaid = remember(payments) { payments.sumOf { it.amount } }
+    val totalMarketCredit = remember(marketPurchases) { marketPurchases.sumOf { it.totalPrice } }
+    val combinedTotal = totalDirectPaid + totalMarketCredit
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         if (feedback != null) {
@@ -51,34 +54,68 @@ fun PaymentsScreen(
         }
 
         MonthSelectorBar(monthKey = monthKey, onPreviousMonth = onPreviousMonth, onNextMonth = onNextMonth)
+        if (!canEditMonth) {
+            Spacer(modifier = Modifier.height(8.dp))
+            ReadOnlyArchiveBanner(monthKey)
+        }
         Spacer(modifier = Modifier.height(10.dp))
 
         LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("Payments Collected", style = MaterialTheme.typography.labelMedium)
-                    Text(formatTaka(totalPaid), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Payments & Market Credits", style = MaterialTheme.typography.labelMedium)
+                    Text(formatTaka(combinedTotal), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Cash/Transfer: ${formatTaka(totalDirectPaid)} • Market: ${formatTaka(totalMarketCredit)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                if (isAdmin && members.isNotEmpty()) {
-                    Button(onClick = { showAddDialog = true }) { Text("Record Payment") }
+                if (isAdmin && canEditMonth && members.isNotEmpty()) {
+                    Button(onClick = { showAddDialog = true }) { Text("Record") }
                 }
             }
         }
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (payments.isEmpty()) {
-            EmptyStateGlass(Icons.Outlined.Payments, "No payments recorded", "Member bill payments for $monthKey will appear here.")
+        if (payments.isEmpty() && marketPurchases.isEmpty()) {
+            EmptyStateGlass(Icons.Outlined.Payments, "No payments recorded", "Cash payments and market credits for $monthKey will appear here.")
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(payments, key = { it.id }) { p ->
+                items(payments, key = { "pay_${it.id}" }) { p ->
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(memberNames[p.memberUid] ?: p.memberUid, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                Text("${p.paymentDateIso} • ${p.paymentMethod.displayName}", style = MaterialTheme.typography.bodyMedium)
+                                Text("${p.paymentDateIso} • ${p.paymentMethod.displayName}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (p.reference.isNotBlank()) Text("Ref: ${p.reference}", style = MaterialTheme.typography.labelMedium)
                             }
-                            Text(formatTaka(p.amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = LocalGlassPalette.current.positive)
+                            Text("+${formatTaka(p.amount)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = LocalGlassPalette.current.positive)
+                        }
+                    }
+                }
+                items(marketPurchases, key = { "mkt_${it.id}" }) { m ->
+                    LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(memberNames[m.paidByUid] ?: m.paidByUid, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Surface(
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                    ) {
+                                        Text(
+                                            "MARKET CREDIT",
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Text("${m.purchaseDateIso} • Market: ${m.itemName}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text("+${formatTaka(m.totalPrice)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
