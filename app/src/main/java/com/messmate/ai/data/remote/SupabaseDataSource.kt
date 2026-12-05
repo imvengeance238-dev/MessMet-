@@ -80,6 +80,39 @@ class SupabaseDataSource @Inject constructor(
         }
     }
 
+    suspend fun registerFcmToken(uid: String, messId: String, token: String) {
+        if (uid.isBlank() || messId.isBlank() || token.isBlank()) return
+        runCatching {
+            awaitAuthSession()
+            val fcmEndpoint = "fcm:$token"
+            val existing = supabase.postgrest["push_subscriptions"]
+                .select {
+                    filter {
+                        eq("user_uid", uid)
+                        eq("endpoint", fcmEndpoint)
+                    }
+                }
+                .decodeList<JsonObject>()
+                .firstOrNull()
+
+            val payload = buildJsonObject {
+                put("user_uid", uid)
+                put("mess_id", messId)
+                put("endpoint", fcmEndpoint)
+                put("p256dh", "fcm")
+                put("auth", "android")
+            }
+            val existingId = existing?.get("id")?.toString()?.trim('"')
+            if (!existingId.isNullOrBlank()) {
+                supabase.postgrest["push_subscriptions"].update(payload) {
+                    filter { eq("id", existingId) }
+                }
+            } else {
+                supabase.postgrest["push_subscriptions"].insert(payload)
+            }
+        }
+    }
+
     suspend fun sendWebPush(recipientUid: String, messId: String, title: String, body: String) {
         if (recipientUid.isBlank() || messId.isBlank()) return
         runCatching {

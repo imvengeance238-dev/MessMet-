@@ -10,6 +10,8 @@ import com.messmate.ai.data.local.entity.ChatMessageEntity
 import com.messmate.ai.data.remote.MessRealtimeSyncManager
 import com.messmate.ai.data.repository.MessRepository
 import android.content.Context
+import com.google.firebase.messaging.FirebaseMessaging
+import com.messmate.ai.data.remote.SupabaseDataSource
 import com.messmate.ai.data.sync.MessLiveNotificationService
 import com.messmate.ai.data.sync.SyncManager
 import com.messmate.ai.ui.components.clampToCurrentMonth
@@ -57,6 +59,7 @@ class MainViewModel @Inject constructor(
     private val syncManager: SyncManager,
     private val realtimeSyncManager: MessRealtimeSyncManager,
     private val roleManager: RoleManager,
+    private val supabaseDataSource: SupabaseDataSource,
     private val mealRequestDao: MealRequestDao,
     private val messagingDao: MessagingDao
 ) : ViewModel() {
@@ -129,6 +132,13 @@ class MainViewModel @Inject constructor(
             lastLiveServiceKey = serviceKey
             if (serviceKey != null && mess != null) {
                 MessLiveNotificationService.start(appContext, mess.id, uid, mess.currentAdminUid)
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    if (!token.isNullOrBlank()) {
+                        viewModelScope.launch {
+                            supabaseDataSource.registerFcmToken(uid, mess.id, token)
+                        }
+                    }
+                }
             } else {
                 MessLiveNotificationService.stop(appContext)
             }
