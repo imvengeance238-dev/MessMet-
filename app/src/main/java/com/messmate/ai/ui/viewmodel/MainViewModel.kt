@@ -130,7 +130,7 @@ class MainViewModel @Inject constructor(
         } else null
         if (serviceKey != lastLiveServiceKey) {
             lastLiveServiceKey = serviceKey
-            if (serviceKey != null && mess != null) {
+            if (serviceKey != null && mess != null && uid != null) {
                 MessLiveNotificationService.start(appContext, mess.id, uid, mess.currentAdminUid)
                 FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
                     if (!token.isNullOrBlank()) {
