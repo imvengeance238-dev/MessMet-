@@ -253,7 +253,31 @@ fun MonthlyBillsScreen(
         }
         Spacer(modifier = Modifier.height(12.dp))
 
-        if (summary.bills.isEmpty()) {
+        val showRateAndBills = isClosed || (isAdmin && previewMealRate)
+        if (!showRateAndBills) {
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp, horizontal = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Outlined.EventNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
+                    Text(
+                        "Month-End Bills Pending",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (isAdmin)
+                            "Expenses & payments are being tracked all month. Tap \"Calculate / Preview Rate\" above or \"Close Month\" at month-end to generate final bills."
+                        else
+                            "Your daily meals, market credits, and payments are being recorded. Final Meal Rate and itemized Bills will appear here once Admin calculates at month-end.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else if (summary.bills.isEmpty()) {
             EmptyStateGlass(Icons.Outlined.Receipt, "No bills generated", "Add members and activity to view itemized monthly bills.")
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {

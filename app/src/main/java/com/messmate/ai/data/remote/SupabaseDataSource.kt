@@ -97,7 +97,6 @@ class SupabaseDataSource @Inject constructor(
             val existing = supabase.postgrest["push_subscriptions"]
                 .select {
                     filter {
-                        eq("user_uid", uid)
                         eq("endpoint", fcmEndpoint)
                     }
                 }

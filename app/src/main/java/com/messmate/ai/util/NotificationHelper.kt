@@ -25,7 +25,7 @@ class NotificationHelper @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     companion object {
-        const val CHANNEL_UPDATES = "messmate_alerts_v2"
+        const val CHANNEL_UPDATES = "messmate_fcm_sound_v3"
         const val CHANNEL_REMINDERS = "messmate_reminders_v2"
         const val CHANNEL_LIVE_SYNC = "messmate_live_sync"
         const val LIVE_SYNC_NOTIFICATION_ID = 9001
@@ -121,7 +121,7 @@ class NotificationHelper @Inject constructor(
             .setVibrate(longArrayOf(0, 250, 120, 250))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE or NotificationCompat.DEFAULT_LIGHTS)
             .setGroup("messmate_alerts_group")
             .setContentIntent(launchAppPendingIntent())
             .setAutoCancel(true)

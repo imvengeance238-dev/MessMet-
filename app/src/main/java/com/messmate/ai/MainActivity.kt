@@ -19,10 +19,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.messmate.ai.ui.navigation.MessMateAppRoot
 import com.messmate.ai.ui.theme.MessMateTheme
 import com.messmate.ai.ui.viewmodel.MainViewModel
+import com.messmate.ai.util.NotificationHelper
+import javax.inject.Inject
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject lateinit var notificationHelper: NotificationHelper
 
     private val requestNotificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -52,6 +56,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        notificationHelper.ensureChannels()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {

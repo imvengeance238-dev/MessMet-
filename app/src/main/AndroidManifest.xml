@@ -32,7 +32,7 @@
 
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="messmate_alerts_v2" />
+            android:value="messmate_fcm_sound_v3" />
 
         <service
             android:name=".data.sync.MessLiveNotificationService"

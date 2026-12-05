@@ -1,5 +1,11 @@
 package com.messmate.ai.ui.navigation
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
@@ -43,7 +49,15 @@ fun MessMateAppRoot(
     val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    when (session.entryDestination) {
+    AnimatedContent(
+        targetState = session.entryDestination,
+        transitionSpec = {
+            (fadeIn(tween(300)) + scaleIn(initialScale = 0.97f, animationSpec = tween(300)))
+                .togetherWith(fadeOut(tween(200)))
+        },
+        label = "root_transition"
+    ) { dest ->
+    when (dest) {
         AppEntryDestination.Splash -> SplashScreen()
 
         AppEntryDestination.Auth -> AuthScreen(
@@ -78,8 +92,8 @@ fun MessMateAppRoot(
         }
 
         AppEntryDestination.Home -> {
-            val mess = session.activeMess ?: return
-            val profile = session.userProfile ?: return
+            val mess = session.activeMess ?: return@AnimatedContent
+            val profile = session.userProfile ?: return@AnimatedContent
             AuthenticatedMainScaffold(
                 session = session,
                 messId = mess.id,
@@ -91,6 +105,8 @@ fun MessMateAppRoot(
         }
     }
 }
+
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
