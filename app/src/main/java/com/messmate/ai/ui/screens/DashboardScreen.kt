@@ -2,7 +2,18 @@ package com.messmate.ai.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -33,16 +44,35 @@ fun DashboardScreen(
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onNavigateRoute: (String) -> Unit,
+    tourActiveTargetKey: String? = null,
     onRegisterTourTarget: (String, Rect) -> Unit = { _, _ -> }
 ) {
     val glass = LocalGlassPalette.current
     val s = LocalStrings.current
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(tourActiveTargetKey, showHandoverReminder) {
+        val offset = if (showHandoverReminder) 1 else 0
+        val idx = when (tourActiveTargetKey) {
+            "tour_month" -> 1 + offset
+            "qa_expenses" -> 2 + offset
+            "metric_members", "metric_today_meals", "metric_my_meals", "metric_my_bill" -> 3 + offset
+            "metric_meal_rate", "metric_other_expenses", "metric_my_payments", "metric_my_due" -> 4 + offset
+            "metric_payments", "metric_outstanding" -> 5 + offset
+            "tour_settings" -> 0
+            else -> null
+        }
+        if (idx != null) {
+            listState.animateScrollToItem(idx)
+        }
+    }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "header") {
@@ -143,19 +173,19 @@ fun DashboardScreen(
 
         if (isAdmin) {
             item(key = "admin_row_1") {
-                Row(modifier = Modifier.fillMaxWidth().onGloballyPositioned { onRegisterTourTarget("home_metrics", it.boundsInRoot()) }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MetricTile(
                         title = s.totalMembers,
                         value = "${dashboard.totalMembers}",
                         icon = Icons.Outlined.Groups,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_members", it.boundsInRoot()) }
                     )
                     MetricTile(
                         title = s.todaysMeals,
                         value = "${dashboard.todayPresentMeals}",
                         subtitle = "∑ ${dashboard.totalWeightedMeals}",
                         icon = Icons.Outlined.Restaurant,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_today_meals", it.boundsInRoot()) }
                     )
                 }
             }
@@ -166,13 +196,13 @@ fun DashboardScreen(
                         value = if (dashboard.isClosed) formatTaka(dashboard.currentMealRate) else "Month-End",
                         subtitle = formatTaka(dashboard.marketExpense),
                         icon = Icons.Outlined.Calculate,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_meal_rate", it.boundsInRoot()) }
                     )
                     MetricTile(
                         title = s.otherExpenses,
                         value = formatTaka(dashboard.totalOtherExpenses),
                         icon = Icons.Outlined.ReceiptLong,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_other_expenses", it.boundsInRoot()) }
                     )
                 }
             }
@@ -183,7 +213,7 @@ fun DashboardScreen(
                         value = formatTaka(dashboard.totalPayments),
                         icon = Icons.Outlined.Payments,
                         accentColor = glass.positive,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_payments", it.boundsInRoot()) }
                     )
                     MetricTile(
                         title = s.outstanding,
@@ -191,26 +221,26 @@ fun DashboardScreen(
                         subtitle = if (dashboard.pendingRequestsCount > 0) "${dashboard.pendingRequestsCount} req" else null,
                         icon = Icons.Outlined.AccountBalanceWallet,
                         accentColor = if (dashboard.totalOutstanding > 0) glass.warning else glass.positive,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_outstanding", it.boundsInRoot()) }
                     )
                 }
             }
         } else {
             val myBill = dashboard.myBill
             item(key = "member_row_1") {
-                Row(modifier = Modifier.fillMaxWidth().onGloballyPositioned { onRegisterTourTarget("home_metrics", it.boundsInRoot()) }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MetricTile(
                         title = s.myMeals,
                         value = "${dashboard.myWeightedMeals}",
                         subtitle = formatTaka(dashboard.currentMealRate),
                         icon = Icons.Outlined.Restaurant,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_my_meals", it.boundsInRoot()) }
                     )
                     MetricTile(
                         title = s.monthlyBill,
                         value = formatTaka(myBill?.netPayable ?: 0.0),
                         icon = Icons.Outlined.Receipt,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_my_bill", it.boundsInRoot()) }
                     )
                 }
             }
@@ -221,14 +251,14 @@ fun DashboardScreen(
                         value = formatTaka(myBill?.paymentsTotal ?: 0.0),
                         icon = Icons.Outlined.Payments,
                         accentColor = glass.positive,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_my_payments", it.boundsInRoot()) }
                     )
                     MetricTile(
                         title = s.remainingDue,
                         value = formatTaka(myBill?.remainingBalance ?: 0.0),
                         icon = Icons.Outlined.AccountBalanceWallet,
                         accentColor = if ((myBill?.remainingBalance ?: 0.0) > 0) glass.warning else glass.positive,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_my_due", it.boundsInRoot()) }
                     )
                 }
             }
@@ -267,13 +297,36 @@ private fun QuickActionTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    FilledTonalButton(
+    val glass = LocalGlassPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = 540f),
+        label = "qaGlassPress"
+    )
+    Surface(
         onClick = onClick,
-        modifier = modifier.height(68.dp),
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(16.dp),
+        color = glass.glassSurfaceElevated.copy(alpha = if (isPressed) 0.96f else 0.72f),
+        border = BorderStroke(
+            1.dp,
+            if (isPressed) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f) else glass.glassBorderTop
+        ),
+        modifier = modifier
+            .height(68.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             Spacer(modifier = Modifier.height(4.dp))
             Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
