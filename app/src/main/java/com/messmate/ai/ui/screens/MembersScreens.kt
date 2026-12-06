@@ -153,29 +153,20 @@ fun MemberDirectoryScreen(
         var name by remember { mutableStateOf("") }
         var email by remember { mutableStateOf("") }
         var phone by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            title = { Text("Add Member") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name *") })
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone Number *") })
-                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email (Optional)") })
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onAddMember(name, email, phone)
-                        showAddDialog = false
-                    },
-                    enabled = name.isNotBlank() && phone.isNotBlank()
-                ) { Text("Add") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) { Text("Cancel") }
+        GlassModalDialog(onDismissRequest = { showAddDialog = false }) {
+            Text("Add Member", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showAddDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Add", primary = true, enabled = name.isNotBlank() && phone.isNotBlank(), onClick = { onAddMember(name, email, phone); showAddDialog = false }, modifier = Modifier.weight(1f))
             }
-        )
+        }
     }
 }
 
@@ -295,38 +286,32 @@ fun MemberDetailsScreen(
         var name by remember(member) { mutableStateOf(member.fullName) }
         var email by remember(member) { mutableStateOf(member.email) }
         var phone by remember(member) { mutableStateOf(member.phoneNumber) }
-        AlertDialog(
-            onDismissRequest = { showEditDialog = false },
-            title = { Text("Edit Member") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name *") })
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone *") })
-                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") })
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { onEditMember(name, email, phone); showEditDialog = false },
-                    enabled = name.isNotBlank() && phone.isNotBlank()
-                ) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { showEditDialog = false }) { Text("Cancel") } }
-        )
+        GlassModalDialog(onDismissRequest = { showEditDialog = false }) {
+            Text("Edit Member", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showEditDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Save", primary = true, enabled = name.isNotBlank() && phone.isNotBlank(), onClick = { onEditMember(name, email, phone); showEditDialog = false }, modifier = Modifier.weight(1f))
+            }
+        }
     }
 
     if (showRemoveConfirm && member != null) {
-        AlertDialog(
-            onDismissRequest = { showRemoveConfirm = false },
-            title = { Text("Remove ${member.fullName}?") },
-            text = { Text("This removes the member from the directory across all devices.") },
-            confirmButton = {
-                Button(
-                    onClick = { showRemoveConfirm = false; onRemoveMember() },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Remove") }
-            },
-            dismissButton = { TextButton(onClick = { showRemoveConfirm = false }) { Text("Cancel") } }
-        )
+        GlassModalDialog(onDismissRequest = { showRemoveConfirm = false }) {
+            Text("Remove ${member.fullName}?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("Permanently removes this member.", style = MaterialTheme.typography.bodyMedium)
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showRemoveConfirm = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Remove", primary = true, onClick = { showRemoveConfirm = false; onRemoveMember() }, modifier = Modifier.weight(1f))
+            }
+        }
     }
 }

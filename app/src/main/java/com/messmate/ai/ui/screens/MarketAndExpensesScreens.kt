@@ -120,7 +120,7 @@ fun MarketScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(item.itemName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("${item.purchaseDateIso} • ${item.quantity} ${item.unit} × ${formatTaka(item.unitPrice)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("Paid by: ${memberNames[item.paidByUid] ?: item.paidByUid}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                Text("Paid by: ${if (item.paidByUid == "MESS_FUND") "Mess Fund (জমা ফান্ড)" else (memberNames[item.paidByUid] ?: item.paidByUid)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(formatTaka(item.totalPrice), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -155,7 +155,7 @@ fun MarketScreen(
         var unit by remember(editingPurchase) { mutableStateOf(editingPurchase?.unit ?: "kg") }
         var unitPrice by remember(editingPurchase) { mutableStateOf(editingPurchase?.unitPrice?.toString() ?: "") }
         var paidByUid by remember(editingPurchase, members) {
-            mutableStateOf(editingPurchase?.paidByUid ?: members.firstOrNull()?.uid.orEmpty())
+            mutableStateOf(editingPurchase?.paidByUid ?: "MESS_FUND")
         }
         var notes by remember(editingPurchase) { mutableStateOf(editingPurchase?.notes.orEmpty()) }
 
@@ -236,16 +236,21 @@ fun MarketScreen(
                             Text(formatTaka(previewTotal), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
-                    if (members.isNotEmpty()) {
-                        Text("Paid By", style = MaterialTheme.typography.labelMedium)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(members, key = { it.uid }) { m ->
-                                FilterChip(
-                                    selected = paidByUid == m.uid,
-                                    onClick = { paidByUid = m.uid },
-                                    label = { Text(m.fullName.split(" ").first()) }
-                                )
-                            }
+                    Text("Paid By", style = MaterialTheme.typography.labelMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item(key = "MESS_FUND") {
+                            FilterChip(
+                                selected = paidByUid == "MESS_FUND",
+                                onClick = { paidByUid = "MESS_FUND" },
+                                label = { Text("Mess Fund", maxLines = 1) }
+                            )
+                        }
+                        items(members, key = { it.uid }) { m ->
+                            FilterChip(
+                                selected = paidByUid == m.uid,
+                                onClick = { paidByUid = m.uid },
+                                label = { Text(m.fullName.split(" ").first(), maxLines = 1) }
+                            )
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

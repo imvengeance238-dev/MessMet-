@@ -521,15 +521,29 @@ private data class TourStep(
 @Composable
 fun SpotlightAppTourOverlay(
     language: AppLanguage,
+    isAdmin: Boolean,
     targets: Map<String, Rect>,
     onFinish: () -> Unit
 ) {
     val isBn = language == AppLanguage.BANGLA
-    val steps = remember {
+    val steps = remember(isAdmin) {
         listOf(
             TourStep(
+                "home_metrics", Icons.Outlined.Analytics,
+                if (isAdmin) "1. Admin Home Overview (6 Boxes)" else "1. Your Home Overview (4 Boxes)",
+                if (isAdmin) "১. হোমপেজের ৬টি বক্স (Admin)" else "১. আপনার হোমপেজের ৪টি বক্স (Member)",
+                if (isAdmin)
+                    "1) Members: active count. 2) Today's Meals: today + ∑ month total. 3) Meal Rate: Month-End + total market. 4) Other Expenses. 5) Paid: cash collected. 6) Due: remaining balance."
+                else
+                    "1) My Meals: your meals this month. 2) Monthly Bill: your total charges. 3) Paid: your cash + personal market credits. 4) Balance: amount due or refundable.",
+                if (isAdmin)
+                    "• মেম্বার: মোট সদস্য।\n• আজকের মিল: আজকের মিল ও নিচে ∑ পুরো মাসের মোট মিল।\n• মিল রেট: মাসের শেষে নির্ধারিত হবে ও নিচে মোট বাজার খরচ।\n• অন্যান্য খরচ: গ্যাস/ভাড়া বাদে অতিরিক্ত খরচ।\n• জমা: মেম্বারদের মোট নগদ জমা।\n• বকেয়া: মেসের মোট বাকি পাওনা।"
+                else
+                    "• আমার মিল: চলতি মাসে আপনার খাওয়া মোট মিল।\n• মাসিক বিল: আপনার মোট চার্জ।\n• জমা: আপনার নগদ জমা + নিজের পকেট থেকে করা বাজার ক্রেডিট।\n• বকেয়া: আপনার বাকি বা ফেরত পাওনা।"
+            ),
+            TourStep(
                 "tour_month", Icons.Outlined.CalendarMonth,
-                "1. Current Month Rule", "১. চলতি মাসের নিয়ম",
+                "2. Current Month Rule", "২. চলতি মাসের নিয়ম",
                 "Only the real-time current month can be edited. Past months are read-only archives and future months stay locked.",
                 "শুধুমাত্র চলতি মাস এডিট করা যাবে। বিগত মাসগুলো শুধু রেকর্ড দেখার জন্য এবং ভবিষ্যতের মাস লক থাকবে।"
             ),
@@ -542,8 +556,8 @@ fun SpotlightAppTourOverlay(
             TourStep(
                 "nav_market", Icons.Outlined.ShoppingBasket,
                 "3. Market & Auto Credit", "৩. বাজার ও অটো পেমেন্ট ক্রেডিট",
-                "Add Quick Total or Qty × Price. Every purchase automatically credits the payer inside Payments without double counting.",
-                "Quick Total বা Qty × Price দিয়ে বাজার যোগ করুন। যে টাকা দেবে তার নামে Payments-এও অটো ক্রেডিট যোগ হবে।"
+                "Choose Mess Fund if bought from collected cash, or pick a Member name if paid from their own pocket (auto-credited in Payments).",
+                "জমা ফান্ড থেকে বাজার করলে Mess Fund দিন, আর কেউ নিজের পকেট থেকে কিনলে তার নাম সিলেক্ট করুন (Payments-এ অটো ক্রেডিট হবে)।"
             ),
             TourStep(
                 "qa_expenses", Icons.Outlined.ReceiptLong,

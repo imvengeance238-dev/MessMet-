@@ -39,7 +39,8 @@ fun PaymentsScreen(
     val canEditMonth = isCurrentMonth(monthKey)
     val memberNames = remember(members) { members.associate { it.uid to it.fullName } }
     val totalDirectPaid = remember(payments) { payments.sumOf { it.amount } }
-    val totalMarketCredit = remember(marketPurchases) { marketPurchases.sumOf { it.totalPrice } }
+    val personalMarketPurchases = remember(marketPurchases) { marketPurchases.filter { it.paidByUid != "MESS_FUND" } }
+    val totalMarketCredit = remember(personalMarketPurchases) { personalMarketPurchases.sumOf { it.totalPrice } }
     val combinedTotal = totalDirectPaid + totalMarketCredit
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
@@ -78,7 +79,7 @@ fun PaymentsScreen(
         }
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (payments.isEmpty() && marketPurchases.isEmpty()) {
+        if (payments.isEmpty() && personalMarketPurchases.isEmpty()) {
             EmptyStateGlass(Icons.Outlined.Payments, "No payments recorded", "Cash payments and market credits for $monthKey will appear here.")
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -94,7 +95,7 @@ fun PaymentsScreen(
                         }
                     }
                 }
-                items(marketPurchases, key = { "mkt_${it.id}" }) { m ->
+                items(personalMarketPurchases, key = { "mkt_${it.id}" }) { m ->
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
@@ -130,42 +131,51 @@ fun PaymentsScreen(
         var method by remember { mutableStateOf(PaymentMethod.CASH) }
         var reference by remember { mutableStateOf("") }
 
-        AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            title = { Text("Record Payment") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(members, key = { it.uid }) { m ->
-                            FilterChip(
-                                selected = selectedMemberUid == m.uid,
-                                onClick = { selectedMemberUid = m.uid },
-                                label = { Text(m.fullName.split(" ").first()) }
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = amount, onValueChange = { amount = it }, label = { Text("Amount (৳) *") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+        val payAmtVal = amount.toDoubleOrNull() ?: 0.0
+        GlassModalDialog(onDismissRequest = { showAddDialog = false }) {
+            Text("Record Payment", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(members, key = { it.uid }) { m ->
+                    FilterChip(
+                        selected = selectedMemberUid == m.uid,
+                        onClick = { selectedMemberUid = m.uid },
+                        label = { Text(m.fullName.split(" ").first(), maxLines = 1) }
                     )
-                    OutlinedTextField(value = dateIso, onValueChange = { dateIso = it }, label = { Text("Date (yyyy-MM-dd)") })
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(PaymentMethod.CASH, PaymentMethod.BKASH, PaymentMethod.NAGAD).forEach { pm ->
-                            FilterChip(selected = method == pm, onClick = { method = pm }, label = { Text(pm.displayName) })
-                        }
-                    }
-                    OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("Reference / TxID") })
                 }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val mName = memberNames[selectedMemberUid] ?: selectedMemberUid
-                    onSavePayment(selectedMemberUid, mName, amount.toDoubleOrNull() ?: 0.0, dateIso, method, reference, "")
-                    showAddDialog = false
-                }) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("Cancel") } }
-        )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = amount, onValueChange = { amount = it }, label = { Text("Amount (৳) *") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(value = dateIso, onValueChange = { dateIso = it }, label = { Text("Date") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(PaymentMethod.CASH, PaymentMethod.BKASH, PaymentMethod.NAGAD).forEach { pm ->
+                    FilterChip(selected = method == pm, onClick = { method = pm }, label = { Text(pm.displayName, maxLines = 1) })
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("Reference / TxID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showAddDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(
+                    text = "Save",
+                    primary = true,
+                    enabled = payAmtVal > 0.0,
+                    onClick = {
+                        val mName = memberNames[selectedMemberUid] ?: selectedMemberUid
+                        onSavePayment(selectedMemberUid, mName, payAmtVal, dateIso, method, reference, "")
+                        showAddDialog = false
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 }
 
@@ -363,48 +373,41 @@ fun MonthlyBillsScreen(
     }
 
     if (validationResult != null) {
-        AlertDialog(
-            onDismissRequest = onDismissValidation,
-            title = { Text(if (validationResult.canClose) "Confirm Monthly Closing" else "Cannot Close Month") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (validationResult.blockers.isNotEmpty()) {
-                        validationResult.blockers.forEach { Text("• $it", color = glass.negative) }
-                    } else {
-                        Text("All validations passed. Closing $monthKey will freeze meal rate (${formatTaka(summary.mealRate)}), rent, gas, and individual bill snapshots.")
-                        validationResult.warnings.forEach { Text("Note: $it", color = glass.warning) }
-                    }
-                }
-            },
-            confirmButton = {
+        GlassModalDialog(onDismissRequest = onDismissValidation) {
+            Text(if (validationResult.canClose) "Close $monthKey?" else "Cannot Close", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            if (validationResult.blockers.isNotEmpty()) {
+                validationResult.blockers.forEach { Text("• $it", color = glass.negative, style = MaterialTheme.typography.bodyMedium) }
+            } else {
+                Text("Final Meal Rate: ${formatTaka(summary.mealRate)}. Month will freeze.", style = MaterialTheme.typography.bodyMedium)
+                validationResult.warnings.forEach { Text("Note: $it", color = glass.warning, style = MaterialTheme.typography.bodySmall) }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = onDismissValidation, modifier = Modifier.weight(1f))
                 if (validationResult.canClose) {
-                    Button(onClick = onConfirmCloseMonth) { Text("Freeze & Close") }
+                    GlassPillButton(text = "Freeze & Close", primary = true, onClick = { onDismissValidation(); onConfirmCloseMonth() }, modifier = Modifier.weight(1f))
                 }
-            },
-            dismissButton = { TextButton(onClick = onDismissValidation) { Text("Close") } }
-        )
+            }
+        }
     }
 
     if (showReopenDialog) {
         var reason by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showReopenDialog = false },
-            title = { Text("Reopen Closed Month") },
-            text = {
-                OutlinedTextField(
-                    value = reason,
-                    onValueChange = { reason = it },
-                    label = { Text("Adjustment Reason *") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { onReopenMonth(reason); showReopenDialog = false },
-                    enabled = reason.isNotBlank()
-                ) { Text("Reopen") }
-            },
-            dismissButton = { TextButton(onClick = { showReopenDialog = false }) { Text("Cancel") } }
-        )
+        GlassModalDialog(onDismissRequest = { showReopenDialog = false }) {
+            Text("Reopen $monthKey", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = reason,
+                onValueChange = { reason = it },
+                label = { Text("Reason *") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showReopenDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Reopen", primary = true, enabled = reason.isNotBlank(), onClick = { onReopenMonth(reason); showReopenDialog = false }, modifier = Modifier.weight(1f))
+            }
+        }
     }
 }

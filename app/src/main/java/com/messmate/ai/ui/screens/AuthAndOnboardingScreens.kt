@@ -518,14 +518,21 @@ fun AuthScreen(
             Text("MessMate AI — বাংলা গাইড", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(10.dp))
             Column(
-                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.heightIn(max = 390.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("১. মেস সেটআপ: Admin নতুন মেস তৈরি করে ৬ অক্ষরের কোড দেবেন; মেম্বাররা কোড দিয়ে জয়েন করবেন।", style = MaterialTheme.typography.bodyMedium)
-                Text("২. মিল হিসাব: সকাল ০.৫, দুপুর ১.০, রাত ০.৫। মেম্বার অফ রিকোয়েস্ট পাঠালে Admin Approve করবেন।", style = MaterialTheme.typography.bodyMedium)
-                Text("৩. বাজার ও পেমেন্ট: বাজার খরচ লিখলে সেটি মিল খরচে যোগ হবে এবং যে টাকা দিয়েছে তার নামে Payments-এও অটো ক্রেডিট দেখাবে।", style = MaterialTheme.typography.bodyMedium)
-                Text("৪. মাসিক বিল ও ক্লোজ: চলতি মাসে শুধু খরচ ও জমা লেখা হবে। মাসের শেষে Admin হিসাব তৈরি ও Close Month করবেন।", style = MaterialTheme.typography.bodyMedium)
-                Text("৫. চ্যাট ও হ্যান্ডওভার: মেম্বার সরাসরি Admin-কে মেসেজ করতে পারবেন। নতুন ম্যানেজার হলে Settings থেকে Make Admin দেবেন।", style = MaterialTheme.typography.bodyMedium)
+                Text("১. শুরু করা (লগইন ও মেস সেটআপ)", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("• লগইন পেজ থেকে ইমেইল-পাসওয়ার্ড অথবা Continue with Google দিয়ে ঢুকুন।\n• এরপর নাম, ফোন ও ছবি সেভ করুন।\n• ম্যানেজার হলে 'Create Mess' চাপুন এবং পাওয়া ৬ অক্ষরের Invite Code মেম্বারদের দিন। মেম্বার হলে 'Join Mess'-এ কোড দিয়ে জয়েন করুন।", style = MaterialTheme.typography.bodyMedium)
+                Text("২. প্রতিদিনের মিল (নিচের 'মিল' ট্যাব)", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("• সকাল = ০.৫, দুপুর = ১.০, রাত = ০.৫ মিল।\n• Admin প্রতিদিন 'Mark All Present' চাপলে সবার মিল অন হবে; না খেলে পাশে 'Off' দিন।\n• মেম্বার মিল বন্ধ করতে চাইলে 'Request Meal Off' পাঠাবেন; Admin 'Requests' ট্যাব থেকে 'Approve' করলেই অটো অফ হবে।", style = MaterialTheme.typography.bodyMedium)
+                Text("৩. প্রতিদিনের বাজার (নিচের 'বাজার' ট্যাব)", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("• 'Add Item' বাটনে চাপুন → 'Quick Total'-এ শুধু আইটেম ও মোট টাকা লিখুন (অথবা 'Qty × Price'-এ কেজি/দর দিন) → 'Paid By'-তে কে টাকা দিয়েছে সিলেক্ট করে 'Save' দিন।\n• যে বাজারের টাকা দেবে, তার নামে 'জমা (Payments)' ট্যাবেও অটো MARKET CREDIT যোগ হয়ে যাবে।", style = MaterialTheme.typography.bodyMedium)
+                Text("৪. গ্যাস, ভাড়া ও অন্যান্য খরচ (হোম → 'খরচ ও ভাড়া')", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("• 'Gas & Rent' ট্যাবে মাসের গ্যাস বিল (ডিফল্ট ৳৫০০) ও সবার বাসা ভাড়া বসিয়ে Save/Update দিন।\n• 'Other' ট্যাবে ওয়াইফাই/বুয়া/কারেন্ট বিল Equal, Custom বা Individual হিসেবে যোগ করুন।", style = MaterialTheme.typography.bodyMedium)
+                Text("৫. টাকা জমা ও মাসিক বিল ('জমা' ও নিচের 'বিল' ট্যাব)", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("• কেউ ক্যাশ/বিকাশ/নগদে টাকা দিলে হোম → 'জমা' → 'Record' চাপুন।\n• পুরো মাস খরচ জমা থাকবে; মাসের শেষে Admin 'বিল' ট্যাবে গিয়ে 'Preview Rate' ও 'Close Month' চাপলেই চূড়ান্ত মিল রেট ও সবার বিল তৈরি হয়ে যাবে।", style = MaterialTheme.typography.bodyMedium)
+                Text("৬. চ্যাট, রিপোর্ট ও অ্যাডমিন পরিবর্তন", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("• নিচের 'মেসেজ' ট্যাবে Admin-এর সাথে চ্যাট করুন (মেসেজ চাপ দিয়ে ধরে রাখলে Copy/Edit/Delete পাবেন)।\n• ওপরের 'রিপোর্ট' আইকন থেকে CSV নামানো যাবে এবং 'সেটিংস' → 'Admin Handover' → 'Make Admin' দিয়ে নতুন ম্যানেজার বানানো যাবে।", style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(modifier = Modifier.height(14.dp))
             GlassPillButton(text = "বুঝেছি", primary = true, onClick = { showManualFull = false }, modifier = Modifier.fillMaxWidth())

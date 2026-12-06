@@ -13,6 +13,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.messmate.ai.domain.model.*
 import com.messmate.ai.ui.components.EmptyStateGlass
+import com.messmate.ai.ui.components.GlassModalDialog
+import com.messmate.ai.ui.components.GlassPillButton
 import com.messmate.ai.ui.components.LiquidGlassCard
 import com.messmate.ai.ui.components.ReadOnlyArchiveBanner
 import com.messmate.ai.ui.components.isCurrentMonth
@@ -225,32 +227,21 @@ fun AttendanceScreen(
     if (showCancelDialog) {
         var period by remember { mutableStateOf(MealPeriod.LUNCH) }
         var reason by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showCancelDialog = false },
-            title = { Text("Request Meal Off") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Date: $selectedDateIso")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MealPeriod.entries.forEach { p ->
-                            FilterChip(selected = period == p, onClick = { period = p }, label = { Text(p.displayName) })
-                        }
-                    }
-                    OutlinedTextField(
-                        value = reason,
-                        onValueChange = { reason = it },
-                        label = { Text("Reason") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+        GlassModalDialog(onDismissRequest = { showCancelDialog = false }) {
+            Text("Meal Off ($selectedDateIso)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MealPeriod.entries.forEach { p ->
+                    FilterChip(selected = period == p, onClick = { period = p }, label = { Text(p.displayName, maxLines = 1) })
                 }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    onSubmitCancellationRequest(selectedDateIso, period, reason)
-                    showCancelDialog = false
-                }) { Text("Submit") }
-            },
-            dismissButton = { TextButton(onClick = { showCancelDialog = false }) { Text("Cancel") } }
-        )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(value = reason, onValueChange = { reason = it }, label = { Text("Reason") }, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showCancelDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Submit", primary = true, onClick = { onSubmitCancellationRequest(selectedDateIso, period, reason); showCancelDialog = false }, modifier = Modifier.weight(1f))
+            }
+        }
     }
 }

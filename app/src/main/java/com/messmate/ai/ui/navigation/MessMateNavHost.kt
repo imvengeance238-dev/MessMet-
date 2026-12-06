@@ -588,6 +588,7 @@ private fun AuthenticatedMainScaffold(
         if (showManualAppTour) {
             SpotlightAppTourOverlay(
                 language = session.settings.language,
+                isAdmin = isAdmin,
                 targets = tourTargets,
                 onFinish = {
                     showManualAppTour = false

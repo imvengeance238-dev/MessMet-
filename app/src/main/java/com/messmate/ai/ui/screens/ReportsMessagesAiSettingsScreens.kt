@@ -25,6 +25,8 @@ import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.engine.ParsedCommandResult
 import com.messmate.ai.domain.model.*
 import com.messmate.ai.ui.components.EmptyStateGlass
+import com.messmate.ai.ui.components.GlassModalDialog
+import com.messmate.ai.ui.components.GlassPillButton
 import com.messmate.ai.ui.components.ErrorBannerGlass
 import com.messmate.ai.ui.components.LiquidGlassCard
 import com.messmate.ai.ui.components.MonthSelectorBar
@@ -375,74 +377,31 @@ fun PrivateMessagesScreen(
     if (actionSheetMsg != null) {
         val targetMsg = actionSheetMsg!!
         val canModify = targetMsg.senderUid == currentUserUid || isAdmin
-        AlertDialog(
-            onDismissRequest = { actionSheetMsg = null },
-            title = { Text("Message Options") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(targetMsg.text))
-                            actionSheetMsg = null
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Copy Text", modifier = Modifier.weight(1f))
-                    }
-                    if (canModify) {
-                        TextButton(
-                            onClick = {
-                                editingMsg = targetMsg
-                                actionSheetMsg = null
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Outlined.Edit, null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Edit Message", modifier = Modifier.weight(1f))
-                        }
-                        TextButton(
-                            onClick = {
-                                onDeleteMessage(targetMsg.id)
-                                actionSheetMsg = null
-                            },
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Outlined.DeleteOutline, null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Delete Message", modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { actionSheetMsg = null }) { Text("Close") }
+        GlassModalDialog(onDismissRequest = { actionSheetMsg = null }) {
+            Text("Message Options", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            GlassPillButton(text = "Copy", primary = false, onClick = { clipboard.setText(AnnotatedString(targetMsg.text)); actionSheetMsg = null }, modifier = Modifier.fillMaxWidth())
+            if (canModify) {
+                Spacer(modifier = Modifier.height(8.dp))
+                GlassPillButton(text = "Edit", primary = true, onClick = { editingMsg = targetMsg; actionSheetMsg = null }, modifier = Modifier.fillMaxWidth())
+                Spacer(modifier = Modifier.height(8.dp))
+                GlassPillButton(text = "Delete", primary = false, onClick = { onDeleteMessage(targetMsg.id); actionSheetMsg = null }, modifier = Modifier.fillMaxWidth())
             }
-        )
+        }
     }
 
     if (editingMsg != null) {
         var editedText by remember(editingMsg) { mutableStateOf(editingMsg?.text.orEmpty()) }
-        AlertDialog(
-            onDismissRequest = { editingMsg = null },
-            title = { Text("Edit Message") },
-            text = {
-                OutlinedTextField(value = editedText, onValueChange = { editedText = it }, modifier = Modifier.fillMaxWidth())
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        editingMsg?.let { onEditMessage(it, editedText) }
-                        editingMsg = null
-                    },
-                    enabled = editedText.isNotBlank()
-                ) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { editingMsg = null }) { Text("Cancel") } }
-        )
+        GlassModalDialog(onDismissRequest = { editingMsg = null }) {
+            Text("Edit Message", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(value = editedText, onValueChange = { editedText = it }, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { editingMsg = null }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Save", primary = true, enabled = editedText.isNotBlank(), onClick = { editingMsg?.let { onEditMessage(it, editedText) }; editingMsg = null }, modifier = Modifier.weight(1f))
+            }
+        }
     }
 }
 
@@ -850,66 +809,60 @@ fun SettingsAndAdminScreen(
 
     if (showLinkEmailDialog) {
         var password by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showLinkEmailDialog = false },
-            title = { Text("Set / Link Password") },
-            text = {
-                OutlinedTextField(
-                    value = password, onValueChange = { password = it },
-                    label = { Text("New Password (6+ chars)") }, visualTransformation = PasswordVisualTransformation()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { onSetLinkedPassword(password); showLinkEmailDialog = false },
-                    enabled = password.length >= 6
-                ) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { showLinkEmailDialog = false }) { Text("Cancel") } }
-        )
+        GlassModalDialog(onDismissRequest = { showLinkEmailDialog = false }) {
+            Text("Set Password", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = password, onValueChange = { password = it },
+                label = { Text("Password (6+ chars)") }, visualTransformation = PasswordVisualTransformation(),
+                singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showLinkEmailDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Save", primary = true, enabled = password.length >= 6, onClick = { onSetLinkedPassword(password); showLinkEmailDialog = false }, modifier = Modifier.weight(1f))
+            }
+        }
     }
 
     if (transferTargetUid != null) {
         val targetName = members.firstOrNull { it.uid == transferTargetUid }?.fullName ?: "selected member"
-        AlertDialog(
-            onDismissRequest = { transferTargetUid = null },
-            title = { Text("Confirm Admin Transfer") },
-            text = { Text("Transfer Admin responsibility to $targetName? Your role will become Member immediately.") },
-            confirmButton = {
-                Button(onClick = {
-                    transferTargetUid?.let(onTransferAdmin)
-                    transferTargetUid = null
-                }) { Text("Confirm") }
-            },
-            dismissButton = { TextButton(onClick = { transferTargetUid = null }) { Text("Cancel") } }
-        )
+        GlassModalDialog(onDismissRequest = { transferTargetUid = null }) {
+            Text("Admin Handover", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("Make $targetName the new Admin?", style = MaterialTheme.typography.bodyMedium)
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { transferTargetUid = null }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Confirm", primary = true, onClick = { transferTargetUid?.let(onTransferAdmin); transferTargetUid = null }, modifier = Modifier.weight(1f))
+            }
+        }
     }
 
     if (showRenameMessDialog && mess != null) {
         var newMessName by remember(mess) { mutableStateOf(mess.name) }
-        AlertDialog(
-            onDismissRequest = { showRenameMessDialog = false },
-            title = { Text("Rename Mess") },
-            text = { OutlinedTextField(value = newMessName, onValueChange = { newMessName = it }, label = { Text("Mess Name") }) },
-            confirmButton = {
-                Button(onClick = { onRenameMess(newMessName); showRenameMessDialog = false }, enabled = newMessName.isNotBlank()) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { showRenameMessDialog = false }) { Text("Cancel") } }
-        )
+        GlassModalDialog(onDismissRequest = { showRenameMessDialog = false }) {
+            Text("Rename Mess", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(value = newMessName, onValueChange = { newMessName = it }, label = { Text("Mess Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showRenameMessDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Save", primary = true, enabled = newMessName.isNotBlank(), onClick = { onRenameMess(newMessName); showRenameMessDialog = false }, modifier = Modifier.weight(1f))
+            }
+        }
     }
 
     if (showDeleteMessConfirm && mess != null) {
-        AlertDialog(
-            onDismissRequest = { showDeleteMessConfirm = false },
-            title = { Text("Delete '${mess.name}'?") },
-            text = { Text("This deletes the mess workspace and returns you to workspace setup.") },
-            confirmButton = {
-                Button(
-                    onClick = { showDeleteMessConfirm = false; onDeleteMess() },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { showDeleteMessConfirm = false }) { Text("Cancel") } }
-        )
+        GlassModalDialog(onDismissRequest = { showDeleteMessConfirm = false }) {
+            Text("Delete '${mess.name}'?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("Permanently deletes this workspace.", style = MaterialTheme.typography.bodyMedium)
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showDeleteMessConfirm = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Delete", primary = true, onClick = { showDeleteMessConfirm = false; onDeleteMess() }, modifier = Modifier.weight(1f))
+            }
+        }
     }
 }

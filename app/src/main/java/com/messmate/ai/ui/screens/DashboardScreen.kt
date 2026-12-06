@@ -143,7 +143,7 @@ fun DashboardScreen(
 
         if (isAdmin) {
             item(key = "admin_row_1") {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(modifier = Modifier.fillMaxWidth().onGloballyPositioned { onRegisterTourTarget("home_metrics", it.boundsInRoot()) }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MetricTile(
                         title = s.totalMembers,
                         value = "${dashboard.totalMembers}",
@@ -198,7 +198,7 @@ fun DashboardScreen(
         } else {
             val myBill = dashboard.myBill
             item(key = "member_row_1") {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(modifier = Modifier.fillMaxWidth().onGloballyPositioned { onRegisterTourTarget("home_metrics", it.boundsInRoot()) }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MetricTile(
                         title = s.myMeals,
                         value = "${dashboard.myWeightedMeals}",
