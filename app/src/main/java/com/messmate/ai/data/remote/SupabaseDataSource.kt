@@ -94,29 +94,24 @@ class SupabaseDataSource @Inject constructor(
         runCatching {
             awaitAuthSession()
             val fcmEndpoint = "fcm:$token"
-            val existing = supabase.postgrest["push_subscriptions"]
-                .select {
-                    filter {
-                        eq("endpoint", fcmEndpoint)
-                    }
-                }
-                .decodeList<JsonObject>()
-                .firstOrNull()
-
-            val payload = buildJsonObject {
-                put("user_uid", uid)
-                put("mess_id", messId)
-                put("endpoint", fcmEndpoint)
-                put("p256dh", "fcm")
-                put("auth", "android")
+            val rpcParams = buildJsonObject {
+                put("p_mess_id", messId)
+                put("p_endpoint", fcmEndpoint)
+                put("p_p256dh", "fcm")
+                put("p_auth", "android")
             }
-            val existingId = existing?.get("id")?.toString()?.trim('"')
-            if (!existingId.isNullOrBlank()) {
-                supabase.postgrest["push_subscriptions"].update(payload) {
-                    filter { eq("id", existingId) }
+            val rpcOk = runCatching {
+                supabase.postgrest.rpc("register_push_subscription", rpcParams)
+            }.isSuccess
+            if (!rpcOk) {
+                val payload = buildJsonObject {
+                    put("user_uid", uid)
+                    put("mess_id", messId)
+                    put("endpoint", fcmEndpoint)
+                    put("p256dh", "fcm")
+                    put("auth", "android")
                 }
-            } else {
-                supabase.postgrest["push_subscriptions"].insert(payload)
+                supabase.postgrest["push_subscriptions"].upsert(payload)
             }
         }
     }
