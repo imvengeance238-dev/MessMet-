@@ -15,6 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -254,7 +256,23 @@ private fun AuthenticatedMainScaffold(
             NavHost(
                 navController = navController,
                 startDestination = "dashboard",
-                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding()
+                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
+                enterTransition = {
+                    fadeIn(animationSpec = tween(220)) +
+                        slideInHorizontally(animationSpec = tween(240)) { fullWidth -> fullWidth / 12 }
+                },
+                exitTransition = {
+                    fadeOut(animationSpec = tween(180)) +
+                        slideOutHorizontally(animationSpec = tween(220)) { fullWidth -> -fullWidth / 16 }
+                },
+                popEnterTransition = {
+                    fadeIn(animationSpec = tween(220)) +
+                        slideInHorizontally(animationSpec = tween(240)) { fullWidth -> -fullWidth / 12 }
+                },
+                popExitTransition = {
+                    fadeOut(animationSpec = tween(180)) +
+                        slideOutHorizontally(animationSpec = tween(220)) { fullWidth -> fullWidth / 16 }
+                }
             ) {
                 composable("dashboard") {
                     val vm: DashboardViewModel = hiltViewModel()

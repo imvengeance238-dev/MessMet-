@@ -166,6 +166,7 @@ fun LiquidGlassCard(
     modifier: Modifier = Modifier,
     elevated: Boolean = false,
     animateSize: Boolean = false,
+    animateEntrance: Boolean = true,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -177,6 +178,16 @@ fun LiquidGlassCard(
         colors = listOf(glass.glassBorderTop, glass.glassBorderBottom)
     )
 
+    var appeared by remember { mutableStateOf(!animateEntrance || reducedMotion) }
+    LaunchedEffect(animateEntrance, reducedMotion) {
+        if (animateEntrance && !reducedMotion) appeared = true
+    }
+    val enterProgress by animateFloatAsState(
+        targetValue = if (appeared || !animateEntrance || reducedMotion) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
+        label = "cardGlassEnter"
+    )
+
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -184,6 +195,7 @@ fun LiquidGlassCard(
         animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
         label = "cardGlassPress"
     )
+    val combinedScale = pressScale * (0.965f + 0.035f * enterProgress)
     val animatedModifier = if (reducedMotion || !animateSize) {
         modifier
     } else {
@@ -195,8 +207,10 @@ fun LiquidGlassCard(
             .graphicsLayer {
                 clip = true
                 this.shape = shape
-                scaleX = pressScale
-                scaleY = pressScale
+                scaleX = combinedScale
+                scaleY = combinedScale
+                translationY = (1f - enterProgress) * 18f
+                alpha = 0.72f + 0.28f * enterProgress
             }
             .then(
                 if (onClick != null) {
@@ -831,7 +845,7 @@ fun SpotlightAppTourOverlay(
                 Modifier.align(Alignment.TopCenter).padding(top = topPadDp).fillMaxWidth()
             }
 
-            LiquidGlassCard(elevated = true, animateSize = true, modifier = cardModifier) {
+            LiquidGlassCard(elevated = true, animateSize = true, animateEntrance = false, modifier = cardModifier) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -896,6 +910,7 @@ fun GlassModalDialog(
         ) {
             LiquidGlassCard(
                 elevated = true,
+                animateEntrance = false,
                 modifier = Modifier.fillMaxWidth(),
                 content = content
             )
