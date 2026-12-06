@@ -52,6 +52,8 @@ class SyncWorker @AssistedInject constructor(
                     msg.contains("42501") ||
                         msg.contains("23502") ||
                         msg.contains("23503") ||
+                        msg.contains("22P02") ||
+                        msg.contains("invalid input syntax", ignoreCase = true) ||
                         msg.contains("row-level security", ignoreCase = true) ||
                         msg.contains("violates", ignoreCase = true)
                     )

@@ -7,7 +7,10 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
@@ -47,7 +50,13 @@ class SupabaseDataSource @Inject constructor(
 
     suspend fun upsertJson(table: String, jsonPayload: String) {
         awaitAuthSession()
-        val obj = json.parseToJsonElement(jsonPayload).jsonObject
+        val rawObj = json.parseToJsonElement(jsonPayload).jsonObject
+        val obj = if (table == SupabaseTables.MARKET_PURCHASES) {
+            val paid = rawObj["paid_by_uid"]?.jsonPrimitive?.contentOrNull
+            if (paid.isNullOrBlank() || paid == "MESS_FUND") {
+                JsonObject(rawObj.toMutableMap().apply { put("paid_by_uid", JsonNull) })
+            } else rawObj
+        } else rawObj
         supabase.postgrest[table].upsert(obj)
     }
 

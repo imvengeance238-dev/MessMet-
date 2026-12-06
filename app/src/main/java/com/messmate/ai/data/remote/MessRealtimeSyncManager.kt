@@ -173,7 +173,7 @@ class MessRealtimeSyncManager @Inject constructor(
                     unit = d.str("unit").ifBlank { "pcs" },
                     unitPrice = d.dbl("unit_price"),
                     totalPrice = d.dbl("total_price"),
-                    paidByUid = d.str("paid_by_uid"),
+                    paidByUid = d.str("paid_by_uid").ifBlank { "MESS_FUND" },
                     notes = d.str("notes"),
                     createdByUid = d.str("created_by_uid"),
                     syncState = SyncState.SYNCED
