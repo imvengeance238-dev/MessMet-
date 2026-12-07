@@ -3,14 +3,17 @@ package com.messmate.ai.data.sync
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.messmate.ai.data.local.dao.PendingSyncDao
 import com.messmate.ai.data.local.entity.PendingSyncOperationEntity
 import com.messmate.ai.data.remote.SupabaseDataSource
+import com.messmate.ai.data.update.AppUpdateWorker
 import com.messmate.ai.domain.model.SyncState
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -136,6 +139,20 @@ class SyncManager @Inject constructor(
         }
         if (hasTransientFailure) enqueueBackgroundWorker()
         !hasTransientFailure
+    }
+
+    fun scheduleUpdateChecks() {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val req = PeriodicWorkRequestBuilder<AppUpdateWorker>(6, TimeUnit.HOURS)
+            .setConstraints(constraints)
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            "messmate_app_update_check",
+            ExistingPeriodicWorkPolicy.KEEP,
+            req
+        )
     }
 
     fun scheduleSync() {

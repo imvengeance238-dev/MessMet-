@@ -58,7 +58,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.messmate.ai.BuildConfig
 import com.messmate.ai.data.sync.SyncStatusSummary
+import com.messmate.ai.data.update.AppUpdateInfo
+import com.messmate.ai.data.update.UpdateDownloadState
 import com.messmate.ai.domain.model.AppLanguage
 import com.messmate.ai.domain.model.SyncState
 import com.messmate.ai.ui.theme.LocalGlassPalette
@@ -971,6 +974,118 @@ fun GlassPillButton(
                 color = textColor,
                 maxLines = 1
             )
+        }
+    }
+}
+
+@Composable
+fun MandatoryUpdateOverlay(
+    update: AppUpdateInfo,
+    downloadState: UpdateDownloadState,
+    language: AppLanguage,
+    onUpdateClick: () -> Unit
+) {
+    val isBn = language == AppLanguage.BANGLA
+    val primaryColor = MaterialTheme.colorScheme.primary
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.78f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        LiquidGlassCard(elevated = true, animateEntrance = false, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Outlined.SystemUpdate, contentDescription = null, tint = primaryColor, modifier = Modifier.size(28.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        if (isBn) "নতুন আপডেট বাধ্যতামূলক" else "Mandatory Update Required",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "v${BuildConfig.VERSION_NAME} → v${update.latestVersion}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = primaryColor,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                if (isBn)
+                    "অ্যাপটির নতুন ভার্সন প্রকাশিত হয়েছে। চালু রাখতে অনুগ্রহ করে এখনই আপডেট করুন।"
+                else
+                    "A new version of MessMate AI is available. Please update now to continue using the app.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            if (update.releaseNotes.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    update.releaseNotes.take(260),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            when (downloadState) {
+                is UpdateDownloadState.Downloading -> {
+                    LinearProgressIndicator(
+                        progress = { downloadState.progressPercent / 100f },
+                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp))
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        if (isBn) "ডাউনলোড হচ্ছে: ${downloadState.progressPercent}%" else "Downloading: ${downloadState.progressPercent}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = primaryColor
+                    )
+                }
+                is UpdateDownloadState.PermissionRequired -> {
+                    Text(downloadState.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    GlassPillButton(
+                        text = if (isBn) "আবার চেষ্টা করুন" else "Retry Update",
+                        onClick = onUpdateClick,
+                        modifier = Modifier.fillMaxWidth(),
+                        primary = true
+                    )
+                }
+                is UpdateDownloadState.Error -> {
+                    Text(downloadState.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    GlassPillButton(
+                        text = if (isBn) "আবার চেষ্টা করুন" else "Retry Update",
+                        onClick = onUpdateClick,
+                        modifier = Modifier.fillMaxWidth(),
+                        primary = true
+                    )
+                }
+                is UpdateDownloadState.ReadyToInstall -> {
+                    GlassPillButton(
+                        text = if (isBn) "ইনস্টল করুন" else "Install Update",
+                        onClick = onUpdateClick,
+                        modifier = Modifier.fillMaxWidth(),
+                        primary = true
+                    )
+                }
+                UpdateDownloadState.Idle -> {
+                    GlassPillButton(
+                        text = if (isBn) "এখনই আপডেট করুন" else "Update Now",
+                        onClick = onUpdateClick,
+                        modifier = Modifier.fillMaxWidth(),
+                        primary = true
+                    )
+                }
+            }
         }
     }
 }

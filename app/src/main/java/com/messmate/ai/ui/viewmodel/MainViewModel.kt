@@ -14,6 +14,9 @@ import com.google.firebase.messaging.FirebaseMessaging
 import com.messmate.ai.data.remote.SupabaseDataSource
 import com.messmate.ai.data.sync.MessLiveNotificationService
 import com.messmate.ai.data.sync.SyncManager
+import com.messmate.ai.data.update.AppUpdateInfo
+import com.messmate.ai.data.update.AppUpdateManager
+import com.messmate.ai.data.update.UpdateDownloadState
 import com.messmate.ai.ui.components.clampToCurrentMonth
 import com.messmate.ai.ui.components.realCurrentMonthKey
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -57,6 +60,7 @@ class MainViewModel @Inject constructor(
     private val messRepository: MessRepository,
     private val settingsDataStore: SettingsDataStore,
     private val syncManager: SyncManager,
+    private val appUpdateManager: AppUpdateManager,
     private val realtimeSyncManager: MessRealtimeSyncManager,
     private val roleManager: RoleManager,
     private val supabaseDataSource: SupabaseDataSource,
@@ -65,6 +69,10 @@ class MainViewModel @Inject constructor(
 ) : ViewModel() {
 
     private var lastLiveServiceKey: String? = null
+
+    private val _pendingUpdate = MutableStateFlow<AppUpdateInfo?>(null)
+    val pendingUpdate: StateFlow<AppUpdateInfo?> = _pendingUpdate.asStateFlow()
+    val updateDownloadState: StateFlow<UpdateDownloadState> = appUpdateManager.downloadState
 
     private val profileFlow: Flow<UserProfile?> = authRepository.observeAuthUid().flatMapLatest { uid ->
         if (uid == null) flowOf(null) else authRepository.observeUserProfile(uid)
@@ -189,6 +197,8 @@ class MainViewModel @Inject constructor(
     }
 
     init {
+        syncManager.scheduleUpdateChecks()
+        checkAppUpdate()
         viewModelScope.launch {
             settingsDataStore.settingsFlow.first().let { s ->
                 val clamped = clampToCurrentMonth(s.activeMonthKey)
@@ -196,6 +206,19 @@ class MainViewModel @Inject constructor(
                     settingsDataStore.setActiveMonthKey(clamped)
                 }
             }
+        }
+    }
+
+    fun checkAppUpdate() {
+        viewModelScope.launch {
+            _pendingUpdate.value = appUpdateManager.checkForUpdate()
+        }
+    }
+
+    fun startMandatoryUpdate() {
+        val update = _pendingUpdate.value ?: return
+        viewModelScope.launch {
+            appUpdateManager.downloadAndInstall(update)
         }
     }
 
