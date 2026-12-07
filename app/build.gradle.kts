@@ -8,9 +8,19 @@ plugins {
     alias(libs.plugins.google.services)
 }
 
-// CI sets this only when KEYSTORE_BASE64 is available. Without it, release
-// signing deliberately uses the same permanent, repository-owned key as debug.
-val externalReleaseKeystorePath = System.getenv("KEYSTORE_PATH")
+// CI sets KEYSTORE_PATH, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD when
+// release signing secrets are configured. When absent, release signing falls back
+// cleanly to the repository-owned development keystore.
+val releaseKeystorePath = System.getenv("KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }
+val releaseKeystorePassword = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() }
+val releaseKeyAlias = System.getenv("KEY_ALIAS")?.trim()?.takeIf { it.isNotEmpty() }
+val releaseKeyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotEmpty() }
+val hasExternalReleaseSigning = listOf(
+    releaseKeystorePath,
+    releaseKeystorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword
+).all { it != null }
 
 android {
     namespace = "com.messmate.ai"
@@ -42,18 +52,22 @@ android {
         }
 
         create("release") {
-            if (externalReleaseKeystorePath.isNullOrBlank()) {
+            if (hasExternalReleaseSigning) {
+                val resolvedStoreFile = java.io.File(releaseKeystorePath!!).let {
+                    if (it.isAbsolute) it else rootProject.file(releaseKeystorePath)
+                }
+                storeFile = resolvedStoreFile
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                storeType = System.getenv("KEYSTORE_TYPE")?.trim()?.takeIf { it.isNotEmpty() } ?: "JKS"
+            } else {
                 storeFile = rootProject.file("signing/debug.jks")
                 storePassword = "android"
                 keyAlias = "messmate-debug"
                 keyPassword = "android"
-            } else {
-                storeFile = rootProject.file(externalReleaseKeystorePath)
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
+                storeType = "JKS"
             }
-            storeType = "JKS"
         }
     }
 
