@@ -2,8 +2,11 @@ package com.messmate.ai.ui.components
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -175,6 +178,7 @@ fun LiquidGlassCard(
 ) {
     val glass = LocalGlassPalette.current
     val reducedMotion = LocalReducedMotion.current
+    val haptic = LocalHapticFeedback.current
     val shape = RoundedCornerShape(20.dp)
     val bgColor = if (elevated) glass.glassSurfaceElevated else glass.glassSurface
     val borderBrush = Brush.verticalGradient(
@@ -187,7 +191,7 @@ fun LiquidGlassCard(
     }
     val enterProgress by animateFloatAsState(
         targetValue = if (appeared || !animateEntrance || reducedMotion) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
+        animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing),
         label = "cardGlassEnter"
     )
 
@@ -198,7 +202,7 @@ fun LiquidGlassCard(
         animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
         label = "cardGlassPress"
     )
-    val combinedScale = pressScale * (0.965f + 0.035f * enterProgress)
+    val combinedScale = pressScale * (0.94f + 0.06f * enterProgress)
     val animatedModifier = if (reducedMotion || !animateSize) {
         modifier
     } else {
@@ -212,15 +216,18 @@ fun LiquidGlassCard(
                 this.shape = shape
                 scaleX = combinedScale
                 scaleY = combinedScale
-                translationY = (1f - enterProgress) * 18f
-                alpha = 0.72f + 0.28f * enterProgress
+                translationY = (1f - enterProgress) * 44f
+                alpha = 0.52f + 0.48f * enterProgress
             }
             .then(
                 if (onClick != null) {
                     Modifier.clickable(
                         interactionSource = interactionSource,
                         indication = LiquidGlassIndication,
-                        onClick = onClick
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onClick()
+                        }
                     )
                 } else Modifier
             ),
@@ -930,6 +937,7 @@ fun GlassPillButton(
     enabled: Boolean = true
 ) {
     val glass = LocalGlassPalette.current
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -954,7 +962,12 @@ fun GlassPillButton(
     }
 
     Surface(
-        onClick = { if (enabled) onClick() },
+        onClick = {
+            if (enabled) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+        },
         interactionSource = interactionSource,
         shape = RoundedCornerShape(14.dp),
         color = bg,
@@ -972,7 +985,8 @@ fun GlassPillButton(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = textColor,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

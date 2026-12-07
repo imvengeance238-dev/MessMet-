@@ -10,6 +10,7 @@ import com.messmate.ai.data.local.entity.ChatMessageEntity
 import com.messmate.ai.data.remote.MessRealtimeSyncManager
 import com.messmate.ai.data.repository.MessRepository
 import android.content.Context
+import com.messmate.ai.BuildConfig
 import com.google.firebase.messaging.FirebaseMessaging
 import com.messmate.ai.data.remote.SupabaseDataSource
 import com.messmate.ai.data.sync.MessLiveNotificationService
@@ -73,6 +74,12 @@ class MainViewModel @Inject constructor(
     private val _pendingUpdate = MutableStateFlow<AppUpdateInfo?>(null)
     val pendingUpdate: StateFlow<AppUpdateInfo?> = _pendingUpdate.asStateFlow()
     val updateDownloadState: StateFlow<UpdateDownloadState> = appUpdateManager.downloadState
+
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    private val _updateCheckMessage = MutableStateFlow<String?>(null)
+    val updateCheckMessage: StateFlow<String?> = _updateCheckMessage.asStateFlow()
 
     private val profileFlow: Flow<UserProfile?> = authRepository.observeAuthUid().flatMapLatest { uid ->
         if (uid == null) flowOf(null) else authRepository.observeUserProfile(uid)
@@ -209,10 +216,23 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun checkAppUpdate() {
+    fun checkAppUpdate(manual: Boolean = false) {
         viewModelScope.launch {
-            _pendingUpdate.value = appUpdateManager.checkForUpdate()
+            val update = appUpdateManager.checkForUpdate()
+            _pendingUpdate.value = update
+            if (manual && update == null) {
+                val isBangla = sessionState.value.settings.language == AppLanguage.BANGLA
+                _updateCheckMessage.value = if (isBangla) {
+                    "আপনি সর্বশেষ ভার্সন (v${BuildConfig.VERSION_NAME}) ব্যবহার করছেন"
+                } else {
+                    "You're on the latest version (v${BuildConfig.VERSION_NAME})"
+                }
+            }
         }
+    }
+
+    fun clearUpdateCheckMessage() {
+        _updateCheckMessage.value = null
     }
 
     fun startMandatoryUpdate() {
@@ -233,6 +253,18 @@ class MainViewModel @Inject constructor(
 
     fun triggerManualSync() {
         syncManager.scheduleSync()
+    }
+
+    fun triggerManualRefresh() {
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            try {
+                syncManager.flushPendingNow()
+                realtimeSyncManager.refreshNow()
+            } finally {
+                _isRefreshing.value = false
+            }
+        }
     }
 
 

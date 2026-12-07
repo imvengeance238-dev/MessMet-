@@ -1,5 +1,6 @@
 package com.messmate.ai.ui.navigation
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.LocalIndication
@@ -150,6 +152,15 @@ private fun AuthenticatedMainScaffold(
     val isAdmin = session.isCurrentUserAdmin
     val context = LocalContext.current
     val s = LocalStrings.current
+    val isRefreshing by mainViewModel.isRefreshing.collectAsStateWithLifecycle()
+    val updateCheckMessage by mainViewModel.updateCheckMessage.collectAsStateWithLifecycle()
+
+    LaunchedEffect(updateCheckMessage) {
+        updateCheckMessage?.let { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            mainViewModel.clearUpdateCheckMessage()
+        }
+    }
 
     val topLevelRoutes = setOf("dashboard", "attendance", "market", "bills", "messages")
     val isTopLevel = currentRoute in topLevelRoutes
@@ -271,10 +282,15 @@ private fun AuthenticatedMainScaffold(
         ) { innerPadding ->
 
 
-            NavHost(
-                navController = navController,
-                startDestination = "dashboard",
-                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = mainViewModel::triggerManualRefresh,
+                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding()
+            ) {
+                NavHost(
+                    navController = navController,
+                    startDestination = "dashboard",
+                    modifier = Modifier.fillMaxSize(),
                 enterTransition = {
                     fadeIn(animationSpec = tween(220)) +
                         slideInHorizontally(animationSpec = tween(240)) { fullWidth -> fullWidth / 12 }
@@ -393,6 +409,7 @@ private fun AuthenticatedMainScaffold(
                         onSetAttendance = { mUid, mName, period, st ->
                             vm.setAttendance(messId, userUid, userName, mUid, mName, dateIso, period, st)
                         },
+                        onCopyYesterday = { vm.copyYesterdayAttendance(messId, userUid, userName, dateIso) },
                         onSubmitCancellationRequest = { d, period, reason ->
                             vm.submitCancellationRequest(messId, userUid, userName, d, period, reason)
                         },
@@ -609,6 +626,7 @@ private fun AuthenticatedMainScaffold(
                         settings = session.settings,
                         onOpenProfile = { navController.navigate("profile") { launchSingleTop = true } },
                         onReplayAppTour = { navController.popBackStack("dashboard", false); showManualAppTour = true },
+                        onCheckForUpdates = { mainViewModel.checkAppUpdate(manual = true) },
                         onSwitchMess = mainViewModel::switchMess,
                         onRenameMess = mainViewModel::renameMess,
                         onLeaveMess = mainViewModel::leaveCurrentMess,
@@ -624,6 +642,7 @@ private fun AuthenticatedMainScaffold(
                         onSignOut = mainViewModel::signOut
                     )
                 }
+            }
             }
         }
         if (showManualAppTour) {

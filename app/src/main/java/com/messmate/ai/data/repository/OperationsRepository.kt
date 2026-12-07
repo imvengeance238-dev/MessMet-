@@ -175,6 +175,39 @@ class OperationsRepository @Inject constructor(
         }
     }
 
+    suspend fun copyYesterdayAttendance(
+        messId: String,
+        actorUid: String,
+        actorName: String,
+        targetDateIso: String
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val monthKey = targetDateIso.take(7)
+            ensureMonthOpen(messId, monthKey)
+            val yesterdayIso = java.time.LocalDate.parse(targetDateIso).minusDays(1).toString()
+            val yesterdayRecords = attendanceDao.getDateAttendanceOnce(messId, yesterdayIso)
+                .filter { it.status == AttendanceStatus.PRESENT.name || it.status == AttendanceStatus.ABSENT.name }
+            var copiedCount = 0
+            yesterdayRecords.forEach { prev ->
+                val period = runCatching { MealPeriod.valueOf(prev.mealPeriod) }.getOrNull() ?: return@forEach
+                val st = runCatching { AttendanceStatus.valueOf(prev.status) }.getOrNull() ?: return@forEach
+                val memberName = memberDao.getMember(messId, prev.memberUid)?.fullName ?: prev.memberUid
+                setAttendance(
+                    messId = messId,
+                    actorUid = actorUid,
+                    actorName = actorName,
+                    memberUid = prev.memberUid,
+                    memberName = memberName,
+                    dateIso = targetDateIso,
+                    mealPeriod = period,
+                    status = st
+                ).getOrThrow()
+                copiedCount++
+            }
+            copiedCount
+        }
+    }
+
     suspend fun submitMealCancellationRequest(
         messId: String,
         memberUid: String,

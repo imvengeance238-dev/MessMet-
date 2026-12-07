@@ -84,6 +84,11 @@ class MessRealtimeSyncManager @Inject constructor(
         }
     }
 
+    suspend fun refreshNow() {
+        val id = activeMessId ?: return
+        pullAllMessData(id)
+    }
+
     private suspend fun pullAllMessData(messId: String) {
         runCatching {
             supabaseDataSource.getByColumn(SupabaseTables.MESSES, "id", messId).firstOrNull()?.let { d ->

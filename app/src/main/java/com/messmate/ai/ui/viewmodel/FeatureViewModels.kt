@@ -327,6 +327,20 @@ class AttendanceAndRequestsViewModel @Inject constructor(
         }
     }
 
+    fun copyYesterdayAttendance(messId: String, actorUid: String, actorName: String, targetDateIso: String) {
+        viewModelScope.launch {
+            operationsRepository.copyYesterdayAttendance(messId, actorUid, actorName, targetDateIso)
+                .onSuccess { count ->
+                    _feedback.value = if (count > 0) {
+                        "গতকালের $count টি মিল এন্ট্রি কপি হয়েছে"
+                    } else {
+                        "গতকালের কোনো উপস্থিতি তথ্য পাওয়া যায়নি"
+                    }
+                }
+                .onFailure { _feedback.value = it.localizedMessage }
+        }
+    }
+
     fun submitCancellationRequest(
         messId: String, memberUid: String, memberName: String,
         dateIso: String, mealPeriod: MealPeriod, reason: String

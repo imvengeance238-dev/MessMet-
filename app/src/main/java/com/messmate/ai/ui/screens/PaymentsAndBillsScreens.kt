@@ -1,5 +1,6 @@
 package com.messmate.ai.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -11,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -197,6 +199,7 @@ fun MonthlyBillsScreen(
 ) {
     var showReopenDialog by remember { mutableStateOf(false) }
     var previewMealRate by remember { mutableStateOf(false) }
+    val shareContext = LocalContext.current
     val isClosed = snapshot?.isClosed == true
     val canEditMonth = isCurrentMonth(monthKey)
     val glass = LocalGlassPalette.current
@@ -264,6 +267,24 @@ fun MonthlyBillsScreen(
                             primary = true,
                             onClick = onCheckCloseValidation,
                             modifier = Modifier.weight(1f)
+                        )
+                        GlassPillButton(
+                            text = "শেয়ার",
+                            primary = false,
+                            onClick = {
+                                val sb = StringBuilder()
+                                sb.append("মেস বিল সামারি ($monthKey)\n")
+                                sb.append("মিল রেট: ${formatTaka(summary.mealRate)}\n")
+                                sb.append("মোট বাজার: ${formatTaka(summary.totalMarketExpense)} | মোট মিল: ${summary.totalWeightedMeals}\n\n")
+                                summary.bills.forEach { b ->
+                                    sb.append("• ${b.memberName}: মিল ${b.weightedMeals}, বিল ${formatTaka(b.netPayable)}, জমা ${formatTaka(b.paymentsTotal)}, বাকি ${formatTaka(b.remainingBalance)}\n")
+                                }
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, sb.toString())
+                                }
+                                shareContext.startActivity(Intent.createChooser(sendIntent, "হিসাব শেয়ার করুন"))
+                            }
                         )
                     } else {
                         GlassPillButton(

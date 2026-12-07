@@ -35,6 +35,7 @@ fun AttendanceScreen(
     feedback: String?,
     onDateChange: (String) -> Unit,
     onSetAttendance: (String, String, MealPeriod, AttendanceStatus) -> Unit,
+    onCopyYesterday: () -> Unit = {},
     onSubmitCancellationRequest: (String, MealPeriod, String) -> Unit,
     onReviewRequest: (MealCancellationRequest, CancellationRequestStatus) -> Unit,
     onDismissFeedback: () -> Unit
@@ -104,19 +105,29 @@ fun AttendanceScreen(
                 }
                 if (isAdmin && canEditSelectedDate && members.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = {
-                            members.forEach { m ->
-                                MealPeriod.entries.forEach { p ->
-                                    onSetAttendance(m.uid, m.fullName, p, AttendanceStatus.PRESENT)
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Outlined.DoneAll, null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(s.markAllPresent)
+                        Button(
+                            onClick = {
+                                members.forEach { m ->
+                                    MealPeriod.entries.forEach { p ->
+                                        onSetAttendance(m.uid, m.fullName, p, AttendanceStatus.PRESENT)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Outlined.DoneAll, null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(s.markAllPresent, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                        GlassPillButton(
+                            text = "গতকাল কপি",
+                            onClick = onCopyYesterday,
+                            primary = false
+                        )
                     }
                 } else if (!isAdmin && canEditSelectedDate) {
                     Spacer(modifier = Modifier.height(8.dp))

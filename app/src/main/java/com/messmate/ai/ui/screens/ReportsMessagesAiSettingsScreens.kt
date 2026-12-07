@@ -5,8 +5,11 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
+import com.messmate.ai.BuildConfig
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
@@ -151,6 +154,7 @@ fun PrivateMessagesScreen(
     var editingMsg by remember { mutableStateOf<ChatMessage?>(null) }
     var actionSheetMsg by remember { mutableStateOf<ChatMessage?>(null) }
     val clipboard = LocalClipboardManager.current
+    val chatHaptic = LocalHapticFeedback.current
     val glass = LocalGlassPalette.current
     val activeThreadMemberUid = if (isAdmin) selectedMemberUid else currentUserUid
 
@@ -296,7 +300,10 @@ fun PrivateMessagesScreen(
                                 .widthIn(min = 84.dp, max = 285.dp)
                                 .combinedClickable(
                                     onClick = {},
-                                    onLongClick = { actionSheetMsg = msg }
+                                    onLongClick = {
+                                        chatHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        actionSheetMsg = msg
+                                    }
                                 )
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
@@ -515,6 +522,7 @@ fun SettingsAndAdminScreen(
     settings: AppSettings,
     onOpenProfile: () -> Unit,
     onReplayAppTour: () -> Unit,
+    onCheckForUpdates: () -> Unit = {},
     onSwitchMess: (String) -> Unit,
     onRenameMess: (String) -> Unit,
     onLeaveMess: () -> Unit,
@@ -640,6 +648,14 @@ fun SettingsAndAdminScreen(
                     title = "App Tour & Guide",
                     subtitle = "Step-by-step walkthrough of MessMate AI",
                     onClick = onReplayAppTour
+                )
+                HorizontalDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.SystemUpdate,
+                    title = "অ্যাপ আপডেট (v${BuildConfig.VERSION_NAME})",
+                    subtitle = "নতুন ভার্সন চেক করুন",
+                    onClick = onCheckForUpdates
                 )
                 HorizontalDivider()
 
