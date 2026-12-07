@@ -91,6 +91,9 @@ interface AttendanceDao {
     @Query("SELECT * FROM attendance WHERE messId = :messId AND dateIso = :dateIso")
     fun observeDateAttendance(messId: String, dateIso: String): Flow<List<AttendanceEntity>>
 
+    @Query("SELECT * FROM attendance WHERE messId = :messId AND dateIso = :dateIso")
+    suspend fun getDateAttendanceOnce(messId: String, dateIso: String): List<AttendanceEntity>
+
     @Query("SELECT * FROM attendance WHERE messId = :messId AND memberUid = :memberUid AND dateIso LIKE :monthKey || '%'")
     fun observeMemberMonthAttendance(messId: String, memberUid: String, monthKey: String): Flow<List<AttendanceEntity>>
 

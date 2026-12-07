@@ -188,6 +188,15 @@ fun MarketScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(listOf("চাল", "ডাল", "মাছ", "সবজি", "তেল", "ডিম", "পেঁয়াজ", "মুরগি")) { preset ->
+                            FilterChip(
+                                selected = itemName == preset,
+                                onClick = { itemName = preset },
+                                label = { Text(preset) }
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = itemName, onValueChange = { itemName = it },
                         label = { Text("Item *") }, singleLine = true, modifier = Modifier.fillMaxWidth()
