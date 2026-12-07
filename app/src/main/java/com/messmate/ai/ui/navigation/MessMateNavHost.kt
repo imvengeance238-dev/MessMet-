@@ -1,13 +1,16 @@
 package com.messmate.ai.ui.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -36,6 +39,7 @@ import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.model.MemberRole
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
 import com.messmate.ai.ui.components.LiquidGlassIndication
+import com.messmate.ai.ui.components.MandatoryUpdateOverlay
 import com.messmate.ai.ui.components.SpotlightAppTourOverlay
 import com.messmate.ai.ui.components.ProfileAvatar
 import com.messmate.ai.ui.components.SyncStatusBadge
@@ -51,66 +55,80 @@ fun MessMateAppRoot(
 ) {
     val session by mainViewModel.sessionState.collectAsStateWithLifecycle()
     val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
+    val pendingUpdate by mainViewModel.pendingUpdate.collectAsStateWithLifecycle()
+    val updateDownloadState by mainViewModel.updateDownloadState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    AnimatedContent(
-        targetState = session.entryDestination,
-        transitionSpec = {
-            (fadeIn(tween(300)) + scaleIn(initialScale = 0.97f, animationSpec = tween(300)))
-                .togetherWith(fadeOut(tween(200)))
-        },
-        label = "root_transition"
-    ) { dest ->
-    when (dest) {
-        AppEntryDestination.Splash -> SplashScreen()
-
-        AppEntryDestination.Auth -> AuthScreen(
-            uiState = authUiState,
-            currentLanguage = session.settings.language,
-            onLanguageChange = mainViewModel::setLanguage,
-            onLogin = authViewModel::loginWithEmail,
-            onRegister = authViewModel::registerWithEmail,
-            onGoogleSignIn = { authViewModel.signInWithGoogle(context) },
-            onForgotPassword = authViewModel::sendPasswordReset,
-            onDismissMessage = authViewModel::clearMessages
-        )
-
-        AppEntryDestination.ProfileCompletion -> ProfileCompletionScreen(
-            uid = session.uid.orEmpty(),
-            existingProfile = session.userProfile,
-            uiState = authUiState,
-            onSaveProfile = { name, email, phone, photo ->
-                authViewModel.completeProfile(session.uid.orEmpty(), name, email, phone, photo)
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = session.entryDestination,
+            transitionSpec = {
+                (fadeIn(tween(300)) + scaleIn(initialScale = 0.97f, animationSpec = tween(300)))
+                    .togetherWith(fadeOut(tween(200)))
             },
-            onSignOut = mainViewModel::signOut
-        )
+            label = "root_transition"
+        ) { dest ->
+            when (dest) {
+                AppEntryDestination.Splash -> SplashScreen()
 
-        AppEntryDestination.WorkspaceSetup -> session.userProfile?.let { profile ->
-            WorkspaceSetupScreen(
-                profile = profile,
-                uiState = authUiState,
-                onCreateMess = { messName -> authViewModel.createMessWorkspace(messName, profile) },
-                onJoinMess = { code -> authViewModel.joinMessByCode(code, profile) },
-                onSignOut = mainViewModel::signOut
-            )
+                AppEntryDestination.Auth -> AuthScreen(
+                    uiState = authUiState,
+                    currentLanguage = session.settings.language,
+                    onLanguageChange = mainViewModel::setLanguage,
+                    onLogin = authViewModel::loginWithEmail,
+                    onRegister = authViewModel::registerWithEmail,
+                    onGoogleSignIn = { authViewModel.signInWithGoogle(context) },
+                    onForgotPassword = authViewModel::sendPasswordReset,
+                    onDismissMessage = authViewModel::clearMessages
+                )
+
+                AppEntryDestination.ProfileCompletion -> ProfileCompletionScreen(
+                    uid = session.uid.orEmpty(),
+                    existingProfile = session.userProfile,
+                    uiState = authUiState,
+                    onSaveProfile = { name, email, phone, photo ->
+                        authViewModel.completeProfile(session.uid.orEmpty(), name, email, phone, photo)
+                    },
+                    onSignOut = mainViewModel::signOut
+                )
+
+                AppEntryDestination.WorkspaceSetup -> session.userProfile?.let { profile ->
+                    WorkspaceSetupScreen(
+                        profile = profile,
+                        uiState = authUiState,
+                        onCreateMess = { messName -> authViewModel.createMessWorkspace(messName, profile) },
+                        onJoinMess = { code -> authViewModel.joinMessByCode(code, profile) },
+                        onSignOut = mainViewModel::signOut
+                    )
+                }
+
+                AppEntryDestination.Home -> {
+                    val mess = session.activeMess
+                    val profile = session.userProfile
+                    if (mess != null && profile != null) {
+                        AuthenticatedMainScaffold(
+                            session = session,
+                            messId = mess.id,
+                            userUid = profile.uid,
+                            userName = profile.fullName,
+                            mainViewModel = mainViewModel,
+                            authViewModel = authViewModel
+                        )
+                    }
+                }
+            }
         }
-
-        AppEntryDestination.Home -> {
-            val mess = session.activeMess ?: return@AnimatedContent
-            val profile = session.userProfile ?: return@AnimatedContent
-            AuthenticatedMainScaffold(
-                session = session,
-                messId = mess.id,
-                userUid = profile.uid,
-                userName = profile.fullName,
-                mainViewModel = mainViewModel,
-                authViewModel = authViewModel
+        pendingUpdate?.let { update ->
+            BackHandler(enabled = true) {}
+            MandatoryUpdateOverlay(
+                update = update,
+                downloadState = updateDownloadState,
+                language = session.settings.language,
+                onUpdateClick = mainViewModel::startMandatoryUpdate
             )
         }
     }
 }
-
-    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
