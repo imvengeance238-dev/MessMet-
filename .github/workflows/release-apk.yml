@@ -62,16 +62,84 @@ jobs:
           fi
 
           KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
-          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_FILE"
+          export KEYSTORE_FILE
+          python3 - <<'PY'
+          import base64, binascii, os, re, sys
+
+          raw = os.environ["RELEASE_KEYSTORE_BASE64"]
+          cleaned = re.sub(r'-----BEGIN [^-]+-----|-----END [^-]+-----', '', raw)
+          cleaned = re.sub(r'\s+', '', cleaned).strip('"\'')
+          # Pad base64 if trailing '=' padding was omitted during copy-paste
+          if len(cleaned) % 4 != 0:
+              cleaned += '=' * (4 - (len(cleaned) % 4))
+
+          try:
+              data = base64.b64decode(cleaned, validate=True)
+          except binascii.Error as exc:
+              print(f"::error::RELEASE_KEYSTORE_BASE64 decode failed ({exc}); cleaned length={len(cleaned)}")
+              sys.exit(1)
+
+          if len(data) < 32:
+              print(f"::error::Decoded release keystore is unexpectedly small ({len(data)} bytes)")
+              sys.exit(1)
+
+          magic = data[:4].hex()
+          if not (data.startswith(b'\xfe\xed\xfe\xed') or data[:2] == b'\x30\x82'):
+              print(f"::error::Decoded RELEASE_KEYSTORE_BASE64 is not a JKS (feedfeed) or PKCS12 (3082) keystore (magic=0x{magic}, size={len(data)} bytes)")
+              sys.exit(1)
+
+          with open(os.environ["KEYSTORE_FILE"], "wb") as f:
+              f.write(data)
+          PY
           chmod 600 "$KEYSTORE_FILE"
 
+          CLEAN_ALIAS="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+          if [ -z "$CLEAN_ALIAS" ]; then
+            echo "::error::KEY_ALIAS is empty after trimming whitespace."
+            exit 1
+          fi
+          if [ "$CLEAN_ALIAS" != "$KEY_ALIAS" ]; then
+            echo "KEY_ALIAS=$CLEAN_ALIAS" >> "$GITHUB_ENV"
+          fi
+
+          set +e
           keytool_out="$("$JAVA_HOME/bin/keytool" -list -v \
             -keystore "$KEYSTORE_FILE" \
             -storepass "$KEYSTORE_PASSWORD" \
-            -alias "$KEY_ALIAS")"
+            -alias "$CLEAN_ALIAS" 2>&1)"
+          keytool_rc=$?
+          set -e
+
+          if [ "$keytool_rc" -ne 0 ]; then
+            export KEYTOOL_OUT="$keytool_out"
+            export KEYTOOL_RC="$keytool_rc"
+            export CLEAN_ALIAS
+            python3 - <<'PY'
+          import os
+          msg = os.environ.get("KEYTOOL_OUT", "")
+          for secret_name in ("KEYSTORE_PASSWORD", "KEY_PASSWORD", "KEY_ALIAS", "CLEAN_ALIAS"):
+              val = os.environ.get(secret_name, "")
+              if val:
+                  msg = msg.replace(val, "***")
+          first_line = next((ln.strip() for ln in msg.splitlines() if ln.strip()), "unknown keytool error")
+          print(f"::error::keytool verification failed (exit {os.environ.get('KEYTOOL_RC', '')}): {first_line}")
+          PY
+            set +e
+            list_only="$("$JAVA_HOME/bin/keytool" -list -keystore "$KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" 2>&1)"
+            list_rc=$?
+            set -e
+            if [ "$list_rc" -eq 0 ]; then
+              entry_count="$(printf '%s\n' "$list_only" | grep -c 'PrivateKeyEntry' || true)"
+              echo "::error::Keystore password worked (PrivateKeyEntry count=$entry_count), so KEY_ALIAS did not match the alias inside the keystore."
+            else
+              echo "::error::Keystore could not be opened with KEYSTORE_PASSWORD."
+            fi
+            exit "$keytool_rc"
+          fi
+
           key_sha256="$(printf '%s\n' "$keytool_out" | awk '$1 == "SHA256:" { print $2; exit }' | tr '[:lower:]' '[:upper:]')"
           if [ -z "$key_sha256" ]; then
-            echo "::error::Could not read SHA-256 certificate fingerprint for alias '$KEY_ALIAS' from decoded release keystore."
+            echo "::error::Could not read SHA-256 certificate fingerprint from decoded release keystore."
             exit 1
           fi
           if [ "$key_sha256" = "66:86:90:77:40:BC:8F:B3:20:B0:63:18:D3:F7:0A:E6:63:29:94:9E:DE:70:4F:DF:32:ED:B9:CE:D2:04:C1:34" ]; then
@@ -79,9 +147,15 @@ jobs:
             exit 1
           fi
 
+          detected_type="$(printf '%s\n' "$keytool_out" | sed -nE 's/^Keystore type:[[:space:]]*//p' | head -n 1 | tr '[:lower:]' '[:upper:]' | xargs)"
+          case "$detected_type" in
+            PKCS12|JKS) echo "KEYSTORE_TYPE=$detected_type" >> "$GITHUB_ENV" ;;
+            *) echo "KEYSTORE_TYPE=JKS" >> "$GITHUB_ENV" ;;
+          esac
+
           echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
           echo "RELEASE_CERT_SHA256=$key_sha256" >> "$GITHUB_ENV"
-          echo "Decoded release keystore ($KEY_ALIAS) SHA-256: $key_sha256"
+          echo "Decoded release keystore (${detected_type:-JKS}) SHA-256: $key_sha256"
 
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest
