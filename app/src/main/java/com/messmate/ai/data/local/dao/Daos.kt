@@ -19,6 +19,9 @@ interface UserDao {
 
 @Dao
 interface MessDao {
+    @Query("SELECT * FROM messes ORDER BY updatedAt DESC")
+    fun observeAllMesses(): Flow<List<MessEntity>>
+
     @Query("SELECT * FROM messes WHERE id = :messId LIMIT 1")
     fun observeMess(messId: String): Flow<MessEntity?>
 
@@ -27,18 +30,21 @@ interface MessDao {
 
     @Upsert
     suspend fun upsertMess(mess: MessEntity)
+
+    @Query("DELETE FROM messes WHERE id = :messId")
+    suspend fun deleteMessById(messId: String)
 }
 
 @Dao
 interface MemberDao {
     @Query(
         """
-        SELECT * FROM members 
-        WHERE messId = :messId 
+        SELECT * FROM members
+        WHERE messId = :messId
           AND (:statusFilter IS NULL OR status = :statusFilter)
           AND (:roleFilter IS NULL OR role = :roleFilter)
           AND (:query = '' OR fullName LIKE '%' || :query || '%' OR email LIKE '%' || :query || '%' OR phoneNumber LIKE '%' || :query || '%')
-        ORDER BY 
+        ORDER BY
           CASE WHEN :sortBy = 'NAME_DESC' THEN fullName END DESC,
           CASE WHEN :sortBy = 'JOIN_NEWEST' THEN joiningDate END DESC,
           CASE WHEN :sortBy = 'NAME_ASC' OR :sortBy = '' THEN fullName END ASC
@@ -69,6 +75,12 @@ interface MemberDao {
 
     @Upsert
     suspend fun upsertMembers(members: List<MemberEntity>)
+
+    @Query("DELETE FROM members WHERE messId = :messId AND uid = :uid")
+    suspend fun deleteMember(messId: String, uid: String)
+
+    @Query("DELETE FROM members WHERE messId = :messId")
+    suspend fun deleteMembersByMess(messId: String)
 }
 
 @Dao
@@ -91,6 +103,9 @@ interface AttendanceDao {
 
 @Dao
 interface MealRequestDao {
+    @Query("SELECT COUNT(*) FROM meal_requests WHERE messId = :messId AND status = 'PENDING'")
+    fun observePendingRequestCount(messId: String): Flow<Int>
+
     @Query("SELECT * FROM meal_requests WHERE messId = :messId ORDER BY createdAt DESC")
     fun observeAllRequests(messId: String): Flow<List<MealRequestEntity>>
 
@@ -205,6 +220,12 @@ interface MessagingDao {
     @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY sentAt ASC")
     fun observeMessages(conversationId: String): Flow<List<ChatMessageEntity>>
 
+    @Query("SELECT * FROM messages WHERE messId = :messId AND senderUid != :myUid AND isRead = 0")
+    fun observeUnreadIncomingMessages(messId: String, myUid: String): Flow<List<ChatMessageEntity>>
+
+    @Query("SELECT id FROM messages WHERE messId = :messId AND isRead = 1")
+    suspend fun getReadMessageIds(messId: String): List<String>
+
     @Upsert
     suspend fun upsertMessage(message: ChatMessageEntity)
 
@@ -213,6 +234,12 @@ interface MessagingDao {
 
     @Query("UPDATE messages SET isRead = 1, readAt = :readAt WHERE conversationId = :conversationId AND senderUid != :readerUid AND isRead = 0")
     suspend fun markConversationMessagesRead(conversationId: String, readerUid: String, readAt: Long)
+
+    @Query("DELETE FROM messages WHERE id = :messageId")
+    suspend fun deleteMessageById(messageId: String)
+
+    @Query("DELETE FROM conversations WHERE id = :conversationId")
+    suspend fun deleteConversationById(conversationId: String)
 }
 
 @Dao

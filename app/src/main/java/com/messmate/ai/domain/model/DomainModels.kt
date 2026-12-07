@@ -246,9 +246,10 @@ data class AuditLog(
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val language: AppLanguage = AppLanguage.ENGLISH,
+    val language: AppLanguage = AppLanguage.BANGLA,
     val reducedMotion: Boolean = false,
     val notificationsEnabled: Boolean = true,
     val currencySymbol: String = "৳",
-    val activeMonthKey: String = ""
+    val activeMonthKey: String = "",
+    val hasSeenAppTour: Boolean = false
 )

@@ -100,12 +100,12 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun linkEmailPassword(email: String, password: String) {
+    fun setOrLinkPassword(password: String) {
         viewModelScope.launch {
             _uiState.value = AuthUiState(isLoading = true)
-            authRepository.linkEmailPassword(email, password)
-                .onSuccess { _uiState.value = AuthUiState(infoMessage = "Email/Password linked to your account.") }
-                .onFailure { _uiState.value = AuthUiState(error = it.localizedMessage ?: "Linking failed.") }
+            authRepository.setOrLinkPassword(password)
+                .onSuccess { _uiState.value = AuthUiState(infoMessage = "Password saved! You can now sign in with Email or Google.") }
+                .onFailure { _uiState.value = AuthUiState(error = it.localizedMessage ?: "Failed to set password.") }
         }
     }
 
@@ -275,6 +275,14 @@ class MembersViewModel @Inject constructor(
         }
     }
 
+    fun removeMember(messId: String, actorUid: String, actorName: String, targetUid: String) {
+        viewModelScope.launch {
+            messRepository.removeMemberPermanently(messId, actorUid, actorName, targetUid)
+                .onSuccess { _actionMessage.value = "Member removed." }
+                .onFailure { _actionMessage.value = it.localizedMessage }
+        }
+    }
+
     fun transferAdmin(messId: String, currentAdminUid: String, targetUid: String) {
         viewModelScope.launch {
             messRepository.transferAdminResponsibility(messId, currentAdminUid, targetUid)
@@ -426,6 +434,7 @@ class PaymentsAndBillingViewModel @Inject constructor(
 
     fun observeMembers(messId: String) = messRepository.observeAllMembers(messId)
     fun observePayments(messId: String, monthKey: String) = operationsRepository.observeMonthPayments(messId, monthKey)
+    fun observePurchases(messId: String, monthKey: String) = operationsRepository.observeMonthPurchases(messId, monthKey)
     fun observeCalculation(messId: String, monthKey: String) = operationsRepository.observeLiveMonthlyCalculation(messId, monthKey)
     fun observeSnapshot(messId: String, monthKey: String) = operationsRepository.observeMonthSnapshot(messId, monthKey)
     fun observeAllSnapshots(messId: String) = operationsRepository.observeAllSnapshots(messId)
@@ -491,6 +500,14 @@ class MessagingViewModel @Inject constructor(
         viewModelScope.launch {
             messagingRepository.sendMessage(messId, memberUid, memberName, senderUid, senderName, senderRole, text)
         }
+    }
+
+    fun editMessage(messId: String, message: ChatMessage, newText: String) {
+        viewModelScope.launch { messagingRepository.editMessage(messId, message, newText) }
+    }
+
+    fun deleteMessage(messId: String, messageId: String) {
+        viewModelScope.launch { messagingRepository.deleteMessage(messId, messageId) }
     }
 
     fun markRead(messId: String, memberUid: String, readerUid: String, readerRole: MemberRole) {

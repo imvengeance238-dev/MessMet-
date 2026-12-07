@@ -10,8 +10,8 @@ import com.messmate.ai.data.local.dao.MessDao
 import com.messmate.ai.data.local.dao.NotificationAndAuditDao
 import com.messmate.ai.data.local.entity.toDomain
 import com.messmate.ai.data.local.entity.toEntity
-import com.messmate.ai.data.remote.FirestoreCollections
-import com.messmate.ai.data.remote.FirestoreDataSource
+import com.messmate.ai.data.remote.SupabaseDataSource
+import com.messmate.ai.data.remote.SupabaseTables
 import com.messmate.ai.data.sync.SyncManager
 import com.messmate.ai.domain.engine.RoleManager
 import com.messmate.ai.domain.model.*
@@ -19,6 +19,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -28,11 +30,13 @@ class MessRepository @Inject constructor(
     private val messDao: MessDao,
     private val memberDao: MemberDao,
     private val auditDao: NotificationAndAuditDao,
-    private val firestoreDataSource: FirestoreDataSource,
+    private val supabaseDataSource: SupabaseDataSource,
     private val syncManager: SyncManager,
     private val authRepository: AuthRepository,
     private val roleManager: RoleManager
 ) {
+    fun observeAllMesses(): Flow<List<Mess>> = messDao.observeAllMesses().map { it.map { e -> e.toDomain() } }
+
     fun observeMess(messId: String): Flow<Mess?> = messDao.observeMess(messId).map { it?.toDomain() }
 
     fun observeAllMembers(messId: String): Flow<List<Member>> =
@@ -65,6 +69,10 @@ class MessRepository @Inject constructor(
         ).flow.map { pagingData -> pagingData.map { it.toDomain() } }
     }
 
+    /**
+     * Exact hardened order: 1) insert `messes` with current_admin_uid = auth.uid()
+     * 2) insert creator's `ADMIN` row into `members`
+     */
     suspend fun createMessWorkspace(
         messName: String,
         creatorProfile: UserProfile
@@ -105,15 +113,13 @@ class MessRepository @Inject constructor(
 
             syncManager.enqueueUpsert(
                 messId = messId,
-                collectionName = FirestoreCollections.MESSES,
+                collectionName = SupabaseTables.MESSES,
                 documentId = messId,
                 payload = mapOf(
                     "id" to mess.id,
                     "name" to mess.name,
-                    "currentAdminUid" to mess.currentAdminUid,
-                    "inviteCode" to mess.inviteCode,
-                    "createdAt" to mess.createdAt,
-                    "updatedAt" to mess.updatedAt,
+                    "current_admin_uid" to mess.currentAdminUid,
+                    "invite_code" to mess.inviteCode,
                     "version" to mess.version
                 ),
                 expectedVersion = 0L
@@ -124,21 +130,21 @@ class MessRepository @Inject constructor(
         }
     }
 
+    /**
+     * Uses hardened Supabase RPC `join_mess_by_invite_code(p_invite_code)`.
+     */
     suspend fun joinMessByInviteCode(
         inviteCode: String,
         userProfile: UserProfile
     ): Result<Mess> = withContext(Dispatchers.IO) {
         runCatching {
-            val map = firestoreDataSource.queryMessByInviteCode(inviteCode)
-                ?: error("No mess found with invite code '$inviteCode'.")
+            val row = supabaseDataSource.joinMessByInviteCodeRpc(inviteCode)
+            val messId = row["id"]?.jsonPrimitive?.contentOrNull ?: error("Invalid mess response.")
             val mess = Mess(
-                id = map["id"] as String,
-                name = map["name"] as String,
-                currentAdminUid = map["currentAdminUid"] as String,
-                inviteCode = map["inviteCode"] as String,
-                createdAt = (map["createdAt"] as? Number)?.toLong() ?: System.currentTimeMillis(),
-                updatedAt = (map["updatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis(),
-                version = (map["version"] as? Number)?.toLong() ?: 1L
+                id = messId,
+                name = row["name"]?.jsonPrimitive?.contentOrNull ?: "Mess",
+                currentAdminUid = row["current_admin_uid"]?.jsonPrimitive?.contentOrNull ?: "",
+                inviteCode = row["invite_code"]?.jsonPrimitive?.contentOrNull ?: inviteCode.trim().uppercase()
             )
             val now = System.currentTimeMillis()
             val role = if (mess.currentAdminUid == userProfile.uid) MemberRole.ADMIN else MemberRole.MEMBER
@@ -154,13 +160,11 @@ class MessRepository @Inject constructor(
                 joiningDate = now,
                 updatedAt = now,
                 version = 1L,
-                syncState = SyncState.PENDING
+                syncState = SyncState.SYNCED
             )
             messDao.upsertMess(mess.toEntity())
             memberDao.upsertMember(member.toEntity())
             authRepository.updateActiveMess(userProfile.uid, mess.id)
-            enqueueMemberSync(member)
-            logAudit(mess.id, userProfile.uid, userProfile.fullName, "JOIN", "MEMBER", userProfile.uid, "${userProfile.fullName} joined the mess")
             mess
         }
     }
@@ -180,7 +184,7 @@ class MessRepository @Inject constructor(
             require(phoneNumber.isNotBlank()) { "Phone number is required." }
 
             val now = System.currentTimeMillis()
-            val resolvedUid = uid?.takeIf { it.isNotBlank() } ?: "local_${UUID.randomUUID()}"
+            val resolvedUid = uid?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
             val existing = memberDao.getMember(messId, resolvedUid)?.toDomain()
             val member = Member(
                 uid = resolvedUid,
@@ -234,6 +238,67 @@ class MessRepository @Inject constructor(
         }
     }
 
+    suspend fun switchActiveMess(uid: String, messId: String) = withContext(Dispatchers.IO) {
+        authRepository.updateActiveMess(uid, messId)
+    }
+
+    suspend fun renameMess(messId: String, actorUid: String, actorName: String, newName: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                require(newName.isNotBlank()) { "Mess name cannot be empty." }
+                val mess = messDao.getMess(messId)?.toDomain() ?: error("Mess not found.")
+                require(mess.currentAdminUid == actorUid) { "Only Admin can rename the mess." }
+                val now = System.currentTimeMillis()
+                val updated = mess.copy(name = newName.trim(), updatedAt = now, version = mess.version + 1)
+                messDao.upsertMess(updated.toEntity())
+                syncManager.enqueueUpsert(
+                    messId, SupabaseTables.MESSES, messId,
+                    mapOf("id" to messId, "name" to updated.name, "current_admin_uid" to updated.currentAdminUid, "invite_code" to updated.inviteCode, "version" to updated.version),
+                    mess.version
+                )
+                logAudit(messId, actorUid, actorName, "RENAME_MESS", "MESS", messId, "Renamed mess to '${updated.name}'")
+            }
+        }
+
+    suspend fun removeMemberPermanently(
+        messId: String,
+        actorUid: String,
+        actorName: String,
+        targetUid: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val mess = messDao.getMess(messId)?.toDomain() ?: error("Mess not found.")
+            require(mess.currentAdminUid == actorUid) { "Only Admin can remove members." }
+            require(targetUid != mess.currentAdminUid) { "Cannot remove the current Admin." }
+            val member = memberDao.getMember(messId, targetUid)?.toDomain()
+            memberDao.deleteMember(messId, targetUid)
+            syncManager.enqueueDelete(messId, SupabaseTables.MEMBERS, "${messId}_$targetUid")
+            logAudit(messId, actorUid, actorName, "REMOVE_MEMBER", "MEMBER", targetUid, "Removed member ${member?.fullName ?: targetUid}")
+        }
+    }
+
+    suspend fun leaveMess(messId: String, uid: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val mess = messDao.getMess(messId)?.toDomain() ?: error("Mess not found.")
+            require(mess.currentAdminUid != uid) { "Transfer Admin role or delete the mess before leaving." }
+            memberDao.deleteMember(messId, uid)
+            syncManager.enqueueDelete(messId, SupabaseTables.MEMBERS, "${messId}_$uid")
+            messDao.deleteMessById(messId)
+            authRepository.updateActiveMess(uid, null)
+        }
+    }
+
+    suspend fun deleteMessWorkspace(messId: String, adminUid: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val mess = messDao.getMess(messId)?.toDomain() ?: error("Mess not found.")
+            require(mess.currentAdminUid == adminUid) { "Only the current Admin can delete this mess." }
+            memberDao.deleteMembersByMess(messId)
+            messDao.deleteMessById(messId)
+            syncManager.enqueueDelete(messId, SupabaseTables.MESSES, messId)
+            authRepository.updateActiveMess(adminUid, null)
+        }
+    }
+
     suspend fun transferAdminResponsibility(
         messId: String,
         currentAdminUid: String,
@@ -251,18 +316,11 @@ class MessRepository @Inject constructor(
             memberDao.upsertMember(result.updatedPreviousAdmin.copy(syncState = SyncState.PENDING).toEntity())
             memberDao.upsertMember(result.updatedNewAdmin.copy(syncState = SyncState.PENDING).toEntity())
 
-            runCatching {
-                firestoreDataSource.transferAdminTransaction(messId, currentAdminUid, targetMemberUid, now)
-            }.onFailure {
-                // Keep queued in offline sync if remote unavailable
-                syncManager.enqueueUpsert(
-                    messId, FirestoreCollections.MESSES, messId,
-                    mapOf("currentAdminUid" to targetMemberUid, "updatedAt" to now, "version" to result.updatedMess.version),
-                    mess.version
-                )
-                enqueueMemberSync(result.updatedPreviousAdmin)
-                enqueueMemberSync(result.updatedNewAdmin)
-            }
+            // Execute atomic SECURITY DEFINER RPC so RLS never blocks mid-transfer
+            supabaseDataSource.transferMessAdminRpc(messId, targetMemberUid)
+            messDao.upsertMess(result.updatedMess.toEntity())
+            memberDao.upsertMember(result.updatedPreviousAdmin.copy(syncState = SyncState.SYNCED).toEntity())
+            memberDao.upsertMember(result.updatedNewAdmin.copy(syncState = SyncState.SYNCED).toEntity())
 
             logAudit(
                 messId, currentAdminUid, currentAdmin.fullName,
@@ -275,19 +333,18 @@ class MessRepository @Inject constructor(
     private suspend fun enqueueMemberSync(member: Member) {
         syncManager.enqueueUpsert(
             messId = member.messId,
-            collectionName = FirestoreCollections.MEMBERS,
+            collectionName = SupabaseTables.MEMBERS,
             documentId = "${member.messId}_${member.uid}",
             payload = mapOf(
+                "id" to "${member.messId}_${member.uid}",
+                "mess_id" to member.messId,
                 "uid" to member.uid,
-                "messId" to member.messId,
-                "fullName" to member.fullName,
+                "full_name" to member.fullName,
                 "email" to member.email,
-                "phoneNumber" to member.phoneNumber,
-                "photoUrl" to member.photoUrl,
+                "phone_number" to member.phoneNumber,
+                "photo_url" to member.photoUrl,
                 "role" to member.role.name,
                 "status" to member.status.name,
-                "joiningDate" to member.joiningDate,
-                "updatedAt" to member.updatedAt,
                 "version" to member.version
             ),
             expectedVersion = member.version - 1
@@ -316,18 +373,17 @@ class MessRepository @Inject constructor(
         auditDao.upsertAuditLog(log.toEntity())
         syncManager.enqueueUpsert(
             messId = messId,
-            collectionName = FirestoreCollections.AUDIT_LOGS,
+            collectionName = SupabaseTables.AUDIT_LOGS,
             documentId = log.id,
             payload = mapOf(
                 "id" to log.id,
-                "messId" to log.messId,
-                "actorUid" to log.actorUid,
-                "actorName" to log.actorName,
-                "actionType" to log.actionType,
-                "entityType" to log.entityType,
-                "entityId" to log.entityId,
-                "summary" to log.summary,
-                "timestamp" to log.timestamp
+                "mess_id" to log.messId,
+                "actor_uid" to log.actorUid,
+                "actor_name" to log.actorName,
+                "action_type" to log.actionType,
+                "entity_type" to log.entityType,
+                "entity_id" to log.entityId,
+                "summary" to log.summary
             ),
             expectedVersion = 0L
         )

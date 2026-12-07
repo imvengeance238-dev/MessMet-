@@ -1,10 +1,12 @@
 package com.messmate.ai.data.repository
 
+import com.messmate.ai.data.local.dao.MessDao
 import com.messmate.ai.data.local.dao.MessagingDao
 import com.messmate.ai.data.local.dao.NotificationAndAuditDao
 import com.messmate.ai.data.local.entity.toDomain
 import com.messmate.ai.data.local.entity.toEntity
-import com.messmate.ai.data.remote.FirestoreCollections
+import com.messmate.ai.data.remote.SupabaseDataSource
+import com.messmate.ai.data.remote.SupabaseTables
 import com.messmate.ai.data.sync.SyncManager
 import com.messmate.ai.domain.model.*
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +22,9 @@ import javax.inject.Singleton
 class MessagingAndLogsRepository @Inject constructor(
     private val messagingDao: MessagingDao,
     private val notificationAndAuditDao: NotificationAndAuditDao,
-    private val syncManager: SyncManager
+    private val syncManager: SyncManager,
+    private val supabaseDataSource: SupabaseDataSource,
+    private val messDao: MessDao
 ) {
     fun observeAdminInbox(messId: String): Flow<List<Conversation>> =
         messagingDao.observeConversations(messId).map { it.map { e -> e.toDomain() } }
@@ -84,26 +88,67 @@ class MessagingAndLogsRepository @Inject constructor(
             messagingDao.upsertMessage(msg.toEntity())
 
             syncManager.enqueueUpsert(
-                messId, FirestoreCollections.CONVERSATIONS, conversationId,
+                messId, SupabaseTables.CONVERSATIONS, conversationId,
                 mapOf(
-                    "id" to conversationId, "messId" to messId, "memberUid" to memberUid,
-                    "memberName" to memberName, "lastMessageText" to updatedConv.lastMessageText,
-                    "lastMessageAt" to now, "unreadByAdminCount" to updatedConv.unreadByAdminCount,
-                    "unreadByMemberCount" to updatedConv.unreadByMemberCount, "updatedAt" to now
+                    "id" to conversationId, "mess_id" to messId, "member_uid" to memberUid,
+                    "member_name" to memberName, "last_message_text" to updatedConv.lastMessageText,
+                     "unread_by_admin_count" to updatedConv.unreadByAdminCount,
+                    "unread_by_member_count" to updatedConv.unreadByMemberCount,
                 ),
                 0L
             )
             syncManager.enqueueUpsert(
-                messId, FirestoreCollections.MESSAGES, msg.id,
+                messId, SupabaseTables.MESSAGES, msg.id,
                 mapOf(
-                    "id" to msg.id, "conversationId" to conversationId, "messId" to messId,
-                    "senderUid" to senderUid, "senderName" to senderName,
-                    "senderRole" to senderRole.name, "text" to msg.text,
-                    "sentAt" to now, "isRead" to false
+                    "id" to msg.id, "conversation_id" to conversationId, "mess_id" to messId,
+                    "sender_uid" to senderUid, "sender_name" to senderName,
+                    "sender_role" to senderRole.name, "text" to msg.text,
+                     "is_read" to false
                 ),
                 0L
             )
+            val targetUid = if (senderRole == MemberRole.ADMIN) memberUid else messDao.getMess(messId)?.currentAdminUid.orEmpty()
+            if (targetUid.isNotBlank() && targetUid != senderUid) {
+                supabaseDataSource.sendWebPush(targetUid, messId, "Message from $senderName", msg.text)
+            }
             msg
+        }
+    }
+
+
+    suspend fun editMessage(
+        messId: String,
+        message: ChatMessage,
+        newText: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(newText.isNotBlank()) { "Message cannot be empty." }
+            val updated = message.copy(text = newText.trim(), syncState = SyncState.PENDING)
+            messagingDao.upsertMessage(updated.toEntity())
+            syncManager.enqueueUpsert(
+                messId, SupabaseTables.MESSAGES, message.id,
+                mapOf(
+                    "id" to message.id,
+                    "conversation_id" to message.conversationId,
+                    "mess_id" to messId,
+                    "sender_uid" to message.senderUid,
+                    "sender_name" to message.senderName,
+                    "sender_role" to message.senderRole.name,
+                    "text" to updated.text,
+                    "is_read" to message.isRead
+                ),
+                0L
+            )
+        }
+    }
+
+    suspend fun deleteMessage(
+        messId: String,
+        messageId: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            messagingDao.deleteMessageById(messageId)
+            syncManager.enqueueDelete(messId, SupabaseTables.MESSAGES, messageId)
         }
     }
 
@@ -116,6 +161,7 @@ class MessagingAndLogsRepository @Inject constructor(
         val conversationId = "${messId}_$memberUid"
         val now = System.currentTimeMillis()
         messagingDao.markConversationMessagesRead(conversationId, readerUid, now)
+        supabaseDataSource.markThreadMessagesReadRemote(messId, conversationId, readerUid)
         val existing = messagingDao.observeMemberConversation(messId, memberUid).first()?.toDomain() ?: return@withContext
         val updated = if (readerRole == MemberRole.ADMIN) {
             existing.copy(unreadByAdminCount = 0, updatedAt = now)
@@ -123,5 +169,18 @@ class MessagingAndLogsRepository @Inject constructor(
             existing.copy(unreadByMemberCount = 0, updatedAt = now)
         }
         messagingDao.upsertConversation(updated.toEntity())
+        syncManager.enqueueUpsert(
+            messId, SupabaseTables.CONVERSATIONS, conversationId,
+            mapOf(
+                "id" to conversationId,
+                "mess_id" to messId,
+                "member_uid" to memberUid,
+                "member_name" to updated.memberName,
+                "last_message_text" to updated.lastMessageText,
+                "unread_by_admin_count" to updated.unreadByAdminCount,
+                "unread_by_member_count" to updated.unreadByMemberCount
+            ),
+            0L
+        )
     }
 }

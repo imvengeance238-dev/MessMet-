@@ -4,8 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.messmate.ai.data.auth.AuthRepository
 import com.messmate.ai.data.local.SettingsDataStore
+import com.messmate.ai.data.local.dao.MealRequestDao
+import com.messmate.ai.data.local.dao.MessagingDao
+import com.messmate.ai.data.local.entity.ChatMessageEntity
+import com.messmate.ai.data.remote.MessRealtimeSyncManager
 import com.messmate.ai.data.repository.MessRepository
+import android.content.Context
+import com.google.firebase.messaging.FirebaseMessaging
+import com.messmate.ai.data.remote.SupabaseDataSource
+import com.messmate.ai.data.sync.MessLiveNotificationService
 import com.messmate.ai.data.sync.SyncManager
+import com.messmate.ai.ui.components.clampToCurrentMonth
+import com.messmate.ai.ui.components.realCurrentMonthKey
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.messmate.ai.data.sync.SyncStatusSummary
 import com.messmate.ai.domain.engine.RoleManager
 import com.messmate.ai.domain.model.*
@@ -33,18 +44,27 @@ data class SessionUiState(
     val isCurrentUserAdmin: Boolean = false,
     val settings: AppSettings = AppSettings(),
     val syncStatus: SyncStatusSummary = SyncStatusSummary(),
-    val showMonthEndHandoverReminder: Boolean = false
+    val showMonthEndHandoverReminder: Boolean = false,
+    val pendingRequestsCount: Int = 0,
+    val unreadMessagesCount: Int = 0
 )
 
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val authRepository: AuthRepository,
     private val messRepository: MessRepository,
     private val settingsDataStore: SettingsDataStore,
     private val syncManager: SyncManager,
-    private val roleManager: RoleManager
+    private val realtimeSyncManager: MessRealtimeSyncManager,
+    private val roleManager: RoleManager,
+    private val supabaseDataSource: SupabaseDataSource,
+    private val mealRequestDao: MealRequestDao,
+    private val messagingDao: MessagingDao
 ) : ViewModel() {
+
+    private var lastLiveServiceKey: String? = null
 
     private val profileFlow: Flow<UserProfile?> = authRepository.observeAuthUid().flatMapLatest { uid ->
         if (uid == null) flowOf(null) else authRepository.observeUserProfile(uid)
@@ -52,7 +72,24 @@ class MainViewModel @Inject constructor(
 
     private val messFlow: Flow<Mess?> = profileFlow.flatMapLatest { profile ->
         val messId = profile?.activeMessId
-        if (messId.isNullOrBlank()) flowOf(null) else messRepository.observeMess(messId)
+        if (messId.isNullOrBlank()) {
+            realtimeSyncManager.stopSync()
+            flowOf(null)
+        } else {
+            realtimeSyncManager.startSync(messId)
+            messRepository.observeMess(messId)
+        }
+    }
+
+    private val pendingReqCountFlow: Flow<Int> = profileFlow.flatMapLatest { profile ->
+        val messId = profile?.activeMessId
+        if (messId.isNullOrBlank()) flowOf(0) else mealRequestDao.observePendingRequestCount(messId)
+    }
+
+    private val unreadMsgsFlow: Flow<List<ChatMessageEntity>> = profileFlow.flatMapLatest { profile ->
+        val messId = profile?.activeMessId
+        if (profile == null || messId.isNullOrBlank()) flowOf(emptyList())
+        else messagingDao.observeUnreadIncomingMessages(messId, profile.uid)
     }
 
     private val memberFlow: Flow<Member?> = profileFlow.flatMapLatest { profile ->
@@ -67,7 +104,9 @@ class MainViewModel @Inject constructor(
         messFlow,
         memberFlow,
         settingsDataStore.settingsFlow,
-        syncManager.syncStatus
+        syncManager.syncStatus,
+        pendingReqCountFlow,
+        unreadMsgsFlow
     ) { values ->
         val uid = values[0] as String?
         val profile = values[1] as UserProfile?
@@ -75,12 +114,34 @@ class MainViewModel @Inject constructor(
         val member = values[3] as Member?
         val settings = values[4] as AppSettings
         val syncStatus = values[5] as SyncStatusSummary
+        val pendingReqCount = values[6] as Int
+        @Suppress("UNCHECKED_CAST")
+        val unreadMsgs = values[7] as List<ChatMessageEntity>
 
         val destination = when {
             uid == null -> AppEntryDestination.Auth
             profile == null || !profile.profileCompleted -> AppEntryDestination.ProfileCompletion
             profile.activeMessId.isNullOrBlank() || mess == null -> AppEntryDestination.WorkspaceSetup
             else -> AppEntryDestination.Home
+        }
+        realtimeSyncManager.updateUserContext(uid, mess?.currentAdminUid, settings.notificationsEnabled)
+        val serviceKey = if (mess != null && uid != null && settings.notificationsEnabled) {
+            "${mess.id}|$uid|${mess.currentAdminUid}"
+        } else null
+        if (serviceKey != lastLiveServiceKey) {
+            lastLiveServiceKey = serviceKey
+            if (serviceKey != null && mess != null && uid != null) {
+                MessLiveNotificationService.start(appContext, mess.id, uid, mess.currentAdminUid)
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    if (!token.isNullOrBlank()) {
+                        viewModelScope.launch {
+                            supabaseDataSource.registerFcmToken(uid, mess.id, token)
+                        }
+                    }
+                }
+            } else {
+                MessLiveNotificationService.stop(appContext)
+            }
         }
         val isAdmin = roleManager.isCurrentAdmin(mess, uid)
         val today = LocalDate.now()
@@ -99,7 +160,11 @@ class MainViewModel @Inject constructor(
             isCurrentUserAdmin = isAdmin,
             settings = settings,
             syncStatus = syncStatus,
-            showMonthEndHandoverReminder = handoverReminder
+            showMonthEndHandoverReminder = handoverReminder,
+            pendingRequestsCount = if (isAdmin) pendingReqCount else 0,
+            unreadMessagesCount = if (uid != null && mess != null) {
+                unreadMsgs.count { isAdmin || it.conversationId == "${mess.id}_$uid" }
+            } else 0
         )
     }.stateIn(
         scope = viewModelScope,
@@ -123,15 +188,67 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { settingsDataStore.setNotificationsEnabled(enabled) }
     }
 
+    init {
+        viewModelScope.launch {
+            settingsDataStore.settingsFlow.first().let { s ->
+                val clamped = clampToCurrentMonth(s.activeMonthKey)
+                if (clamped != s.activeMonthKey) {
+                    settingsDataStore.setActiveMonthKey(clamped)
+                }
+            }
+        }
+    }
+
+    fun markAppTourSeen(seen: Boolean = true) {
+        viewModelScope.launch { settingsDataStore.setHasSeenAppTour(seen) }
+    }
+
     fun setActiveMonthKey(monthKey: String) {
-        viewModelScope.launch { settingsDataStore.setActiveMonthKey(monthKey) }
+        val safeMonth = clampToCurrentMonth(monthKey)
+        viewModelScope.launch { settingsDataStore.setActiveMonthKey(safeMonth) }
     }
 
     fun triggerManualSync() {
         syncManager.scheduleSync()
     }
 
+
+    fun observeAllMesses(): Flow<List<Mess>> = messRepository.observeAllMesses()
+
+    fun switchMess(messId: String) {
+        val uid = sessionState.value.uid ?: return
+        viewModelScope.launch { messRepository.switchActiveMess(uid, messId) }
+    }
+
+    fun renameMess(newName: String) {
+        val s = sessionState.value
+        val messId = s.activeMess?.id ?: return
+        val uid = s.uid ?: return
+        val name = s.userProfile?.fullName ?: "Admin"
+        viewModelScope.launch { messRepository.renameMess(messId, uid, name, newName) }
+    }
+
+    fun leaveCurrentMess() {
+        val s = sessionState.value
+        val messId = s.activeMess?.id ?: return
+        val uid = s.uid ?: return
+        viewModelScope.launch { messRepository.leaveMess(messId, uid) }
+    }
+
+    fun deleteCurrentMess() {
+        val s = sessionState.value
+        val messId = s.activeMess?.id ?: return
+        val uid = s.uid ?: return
+        viewModelScope.launch { messRepository.deleteMessWorkspace(messId, uid) }
+    }
+
     fun signOut() {
+        realtimeSyncManager.stopSync()
         viewModelScope.launch { authRepository.signOut() }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        realtimeSyncManager.stopSync()
     }
 }

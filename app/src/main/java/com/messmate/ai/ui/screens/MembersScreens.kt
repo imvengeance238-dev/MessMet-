@@ -54,7 +54,7 @@ fun MemberDirectoryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Member Directory", style = MaterialTheme.typography.titleLarge)
+                Text("Members", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 if (isAdmin) {
                     FilledTonalButton(onClick = { showAddDialog = true }) {
                         Icon(Icons.Outlined.PersonAdd, null, modifier = Modifier.size(18.dp))
@@ -122,15 +122,13 @@ fun MemberDirectoryScreen(
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                ProfileAvatar(name = member.fullName, photoUrl = member.photoUrl, size = 46.dp)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(member.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Text(member.phoneNumber, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (member.email.isNotBlank()) {
-                                        Text(member.email, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     AssistChip(
@@ -155,29 +153,20 @@ fun MemberDirectoryScreen(
         var name by remember { mutableStateOf("") }
         var email by remember { mutableStateOf("") }
         var phone by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            title = { Text("Add Member") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name *") })
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone Number *") })
-                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email (Optional)") })
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onAddMember(name, email, phone)
-                        showAddDialog = false
-                    },
-                    enabled = name.isNotBlank() && phone.isNotBlank()
-                ) { Text("Add") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) { Text("Cancel") }
+        GlassModalDialog(onDismissRequest = { showAddDialog = false }) {
+            Text("Add Member", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showAddDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Add", primary = true, enabled = name.isNotBlank() && phone.isNotBlank(), onClick = { onAddMember(name, email, phone); showAddDialog = false }, modifier = Modifier.weight(1f))
             }
-        )
+        }
     }
 }
 
@@ -187,22 +176,17 @@ fun MemberDetailsScreen(
     bill: MonthlyBill?,
     payments: List<Payment>,
     isAdmin: Boolean,
+    onEditMember: (String, String, String) -> Unit,
     onToggleStatus: (MembershipStatus) -> Unit,
-    onBack: () -> Unit
+    onRemoveMember: () -> Unit
 ) {
+    var showEditDialog by remember { mutableStateOf(false) }
+    var showRemoveConfirm by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "back") {
-            TextButton(onClick = onBack) {
-                Icon(Icons.Outlined.ArrowBack, null)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Back to Directory")
-            }
-        }
-
         if (member == null) {
             item { LoadingStateGlass("Loading member details...") }
             return@LazyColumn
@@ -210,20 +194,49 @@ fun MemberDetailsScreen(
 
         item(key = "profile") {
             LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                Text(member.fullName, style = MaterialTheme.typography.headlineMedium)
-                Text("${member.role.name} • ${member.status.name}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.height(6.dp))
-                Text("Phone: ${member.phoneNumber}", style = MaterialTheme.typography.bodyMedium)
-                if (member.email.isNotBlank()) Text("Email: ${member.email}", style = MaterialTheme.typography.bodyMedium)
-                if (isAdmin && member.role != MemberRole.ADMIN) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = {
-                            val next = if (member.status == MembershipStatus.ACTIVE) MembershipStatus.INACTIVE else MembershipStatus.ACTIVE
-                            onToggleStatus(next)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    ProfileAvatar(name = member.fullName, photoUrl = member.photoUrl, size = 60.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(member.fullName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("${member.role.name} • ${member.status.name}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(member.phoneNumber, style = MaterialTheme.typography.bodyMedium)
+                        if (member.email.isNotBlank()) Text(member.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (isAdmin) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        FilledTonalButton(onClick = { showEditDialog = true }, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Outlined.Edit, null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Edit")
                         }
-                    ) {
-                        Text(if (member.status == MembershipStatus.ACTIVE) "Deactivate Member (Keep History)" else "Reactivate Member")
+                        if (member.role != MemberRole.ADMIN) {
+                            OutlinedButton(
+                                onClick = {
+                                    val next = if (member.status == MembershipStatus.ACTIVE) MembershipStatus.INACTIVE else MembershipStatus.ACTIVE
+                                    onToggleStatus(next)
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (member.status == MembershipStatus.ACTIVE) "Deactivate" else "Activate")
+                            }
+                        }
+                    }
+                    if (member.role != MemberRole.ADMIN) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TextButton(
+                            onClick = { showRemoveConfirm = true },
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Remove Member Permanently")
+                        }
                     }
                 }
             }
@@ -231,7 +244,7 @@ fun MemberDetailsScreen(
 
         item(key = "bill") {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Current Month Bill Breakdown", style = MaterialTheme.typography.titleMedium)
+                Text("Current Month Bill", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
                 if (bill == null) {
                     Text("No billing data for this month yet.", style = MaterialTheme.typography.bodyMedium)
@@ -249,7 +262,7 @@ fun MemberDetailsScreen(
         }
 
         item(key = "payment_header") {
-            Text("Payment History (${payments.size})", style = MaterialTheme.typography.titleMedium)
+            Text("Payment History (${payments.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
 
         if (payments.isEmpty()) {
@@ -265,6 +278,39 @@ fun MemberDetailsScreen(
                         Text(formatTaka(payment.amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                 }
+            }
+        }
+    }
+
+    if (showEditDialog && member != null) {
+        var name by remember(member) { mutableStateOf(member.fullName) }
+        var email by remember(member) { mutableStateOf(member.email) }
+        var phone by remember(member) { mutableStateOf(member.phoneNumber) }
+        GlassModalDialog(onDismissRequest = { showEditDialog = false }) {
+            Text("Edit Member", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showEditDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Save", primary = true, enabled = name.isNotBlank() && phone.isNotBlank(), onClick = { onEditMember(name, email, phone); showEditDialog = false }, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+
+    if (showRemoveConfirm && member != null) {
+        GlassModalDialog(onDismissRequest = { showRemoveConfirm = false }) {
+            Text("Remove ${member.fullName}?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("Permanently removes this member.", style = MaterialTheme.typography.bodyMedium)
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showRemoveConfirm = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Remove", primary = true, onClick = { showRemoveConfirm = false; onRemoveMember() }, modifier = Modifier.weight(1f))
             }
         }
     }

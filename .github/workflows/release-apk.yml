@@ -1,0 +1,190 @@
+name: Release Signed APK
+
+on:
+  push:
+    tags:
+      - '**'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v2.0.0). Leave blank to auto-detect from versionName.'
+        required: false
+        default: ''
+      prerelease:
+        description: 'Mark GitHub Release as pre-release'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build signed release APK and publish GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode and verify release keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${RELEASE_KEYSTORE_BASE64:-}" ] || [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+            echo "::error::Missing required GitHub Secrets. Configure RELEASE_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD."
+            exit 1
+          fi
+
+          KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_FILE"
+          chmod 600 "$KEYSTORE_FILE"
+
+          keytool_out="$("$JAVA_HOME/bin/keytool" -list -v \
+            -keystore "$KEYSTORE_FILE" \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -alias "$KEY_ALIAS")"
+          key_sha256="$(printf '%s\n' "$keytool_out" | awk '$1 == "SHA256:" { print $2; exit }' | tr '[:lower:]' '[:upper:]')"
+          if [ -z "$key_sha256" ]; then
+            echo "::error::Could not read SHA-256 certificate fingerprint for alias '$KEY_ALIAS' from decoded release keystore."
+            exit 1
+          fi
+          if [ "$key_sha256" = "66:86:90:77:40:BC:8F:B3:20:B0:63:18:D3:F7:0A:E6:63:29:94:9E:DE:70:4F:DF:32:ED:B9:CE:D2:04:C1:34" ]; then
+            echo "::error::RELEASE_KEYSTORE_BASE64 decoded to the public debug keystore. Supply a private release keystore."
+            exit 1
+          fi
+
+          echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+          echo "RELEASE_CERT_SHA256=$key_sha256" >> "$GITHUB_ENV"
+          echo "Decoded release keystore ($KEY_ALIAS) SHA-256: $key_sha256"
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Build signed release APK
+        run: ./gradlew assembleRelease
+
+      - name: Verify signed release APK with apksigner
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error::Missing $APK_PATH"
+            exit 1
+          fi
+
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::No executable apksigner found under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+
+          output="$("$APKSIGNER" verify --print-certs "$APK_PATH" 2>&1)"
+          printf '%s\n' "$output"
+
+          raw_sha256="$(printf '%s\n' "$output" | grep -oE 'SHA-?256 digest: [0-9a-fA-F:]+' | head -n 1 | sed 's/.*digest: *//' || true)"
+          apk_sha256="$(printf '%s' "$raw_sha256" | tr -d ':' | tr '[:lower:]' '[:upper:]' | sed 's/../&:/g; s/:$//')"
+          if [ "$apk_sha256" != "$RELEASE_CERT_SHA256" ]; then
+            echo "::error::APK signature SHA-256 ($apk_sha256) does not match release keystore ($RELEASE_CERT_SHA256)"
+            exit 1
+          fi
+          echo "APK_SHA256_SUM=$(sha256sum "$APK_PATH" | awk '{print $1}')" >> "$GITHUB_ENV"
+
+      - name: Upload signed release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - name: Resolve release tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          trimmed_input_tag="$(printf '%s' "${INPUT_TAG:-}" | xargs)"
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "$trimmed_input_tag" ]; then
+            TAG="$trimmed_input_tag"
+          else
+            VER="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
+            VER="${VER:-1.0.0}"
+            CANDIDATE="v${VER}"
+            if git ls-remote --tags origin "refs/tags/${CANDIDATE}" | grep -q .; then
+              TAG="v${VER}-${GITHUB_RUN_NUMBER}"
+            else
+              TAG="${CANDIDATE}"
+            fi
+          fi
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          echo "Resolved release tag: $TAG"
+
+      - name: Publish GitHub Release with app-release.apk
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          DIRECT_URL="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/app-release.apk"
+          LATEST_URL="https://github.com/${{ github.repository }}/releases/latest/download/app-release.apk"
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$APK_PATH" --clobber
+          else
+            EXTRA_FLAGS=()
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              EXTRA_FLAGS+=(--target "${{ github.sha }}")
+            fi
+            if [ "${INPUT_PRERELEASE:-false}" = "true" ]; then
+              EXTRA_FLAGS+=(--prerelease)
+            fi
+            NOTES="$(printf 'Signed release APK for **%s**.\n\n- **Direct download:** %s\n- **APK SHA-256:** `%s`\n- **Signing cert SHA-256:** `%s`\n' \
+              "$RELEASE_TAG" "$DIRECT_URL" "$APK_SHA256_SUM" "$RELEASE_CERT_SHA256")"
+            gh release create "$RELEASE_TAG" "$APK_PATH" \
+              --title "MessMate AI ${RELEASE_TAG}" \
+              --notes "$NOTES" \
+              --generate-notes \
+              "${EXTRA_FLAGS[@]}"
+          fi
+
+          {
+            echo "### GitHub Release Published (${RELEASE_TAG})"
+            echo "- **Permanent direct APK download URL:** ${DIRECT_URL}"
+            echo "- **Latest release direct URL:** ${LATEST_URL}"
+            echo "- **APK SHA-256:** \`${APK_SHA256_SUM}\`"
+            echo "- **Signing certificate SHA-256:** \`${RELEASE_CERT_SHA256}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up release keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"

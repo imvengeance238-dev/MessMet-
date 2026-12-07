@@ -1,10 +1,23 @@
 package com.messmate.ai.ui.components
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,21 +31,104 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import com.messmate.ai.data.sync.SyncStatusSummary
+import com.messmate.ai.domain.model.AppLanguage
 import com.messmate.ai.domain.model.SyncState
 import com.messmate.ai.ui.theme.LocalGlassPalette
 import com.messmate.ai.ui.theme.LocalReducedMotion
 import com.messmate.ai.ui.theme.LocalStrings
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+
+
+object LiquidGlassIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode =
+        LiquidGlassIndicationNode(interactionSource)
+
+    override fun hashCode(): Int = -1
+    override fun equals(other: Any?): Boolean = other === this
+}
+
+private class LiquidGlassIndicationNode(
+    private val interactionSource: InteractionSource
+) : Modifier.Node(), DrawModifierNode {
+    private var pressOffset by mutableStateOf(Offset.Unspecified)
+    private val animProgress = Animatable(0f)
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> {
+                        pressOffset = interaction.pressPosition
+                        launch {
+                            animProgress.snapTo(0.2f)
+                            animProgress.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 380f))
+                        }
+                    }
+                    is PressInteraction.Release, is PressInteraction.Cancel -> {
+                        launch {
+                            animProgress.animateTo(0f, tween(240))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        val p = animProgress.value
+        if (p > 0.01f) {
+            val tapCenter = if (pressOffset.isSpecified) pressOffset else center
+            val radius = size.maxDimension.coerceAtLeast(48f) * (0.42f + 0.78f * p)
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.28f * p),
+                        Color(0xFF2DD4BF).copy(alpha = 0.16f * p),
+                        Color.Transparent
+                    ),
+                    center = tapCenter,
+                    radius = radius
+                )
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.30f * (1f - p * 0.45f) * p),
+                radius = size.minDimension.coerceAtLeast(24f) * (0.22f + 0.68f * p),
+                center = tapCenter,
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+        }
+    }
+}
 
 @Composable
 fun LiquidGlassBackdrop(
@@ -45,31 +141,20 @@ fun LiquidGlassBackdrop(
         modifier = modifier
             .fillMaxSize()
             .background(
-                Brush.linearGradient(
-                    colors = listOf(glass.backdropStart, glass.backdropMid, glass.backdropEnd)
+                Brush.verticalGradient(
+                    colors = listOf(glass.backdropTop, glass.backdropBottom)
+                )
+            )
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                        Color.Transparent
+                    ),
+                    radius = 900f
                 )
             )
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(glass.orbPrimary, Color.Transparent),
-                    center = Offset(size.width * 0.15f, size.height * 0.18f),
-                    radius = size.minDimension * 0.65f
-                ),
-                radius = size.minDimension * 0.65f,
-                center = Offset(size.width * 0.15f, size.height * 0.18f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(glass.orbSecondary, Color.Transparent),
-                    center = Offset(size.width * 0.88f, size.height * 0.72f),
-                    radius = size.minDimension * 0.7f
-                ),
-                radius = size.minDimension * 0.7f,
-                center = Offset(size.width * 0.88f, size.height * 0.72f)
-            )
-        }
         CompositionLocalProvider(LocalContentColor provides onBg) {
             Box(modifier = Modifier.fillMaxSize(), content = content)
         }
@@ -80,18 +165,38 @@ fun LiquidGlassBackdrop(
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
     elevated: Boolean = false,
+    animateSize: Boolean = false,
+    animateEntrance: Boolean = true,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val glass = LocalGlassPalette.current
     val reducedMotion = LocalReducedMotion.current
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(20.dp)
     val bgColor = if (elevated) glass.glassSurfaceElevated else glass.glassSurface
     val borderBrush = Brush.verticalGradient(
         colors = listOf(glass.glassBorderTop, glass.glassBorderBottom)
     )
 
-    val animatedModifier = if (reducedMotion) {
+    var appeared by remember { mutableStateOf(!animateEntrance || reducedMotion) }
+    LaunchedEffect(animateEntrance, reducedMotion) {
+        if (animateEntrance && !reducedMotion) appeared = true
+    }
+    val enterProgress by animateFloatAsState(
+        targetValue = if (appeared || !animateEntrance || reducedMotion) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
+        label = "cardGlassEnter"
+    )
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (onClick != null && isPressed && !reducedMotion) 0.972f else 1f,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
+        label = "cardGlassPress"
+    )
+    val combinedScale = pressScale * (0.965f + 0.035f * enterProgress)
+    val animatedModifier = if (reducedMotion || !animateSize) {
         modifier
     } else {
         modifier.animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
@@ -99,19 +204,107 @@ fun LiquidGlassCard(
 
     Surface(
         modifier = animatedModifier
-            .graphicsLayer { clip = true; this.shape = shape }
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .graphicsLayer {
+                clip = true
+                this.shape = shape
+                scaleX = combinedScale
+                scaleY = combinedScale
+                translationY = (1f - enterProgress) * 18f
+                alpha = 0.72f + 0.28f * enterProgress
+            }
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = LiquidGlassIndication,
+                        onClick = onClick
+                    )
+                } else Modifier
+            ),
         shape = shape,
         color = bgColor,
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, borderBrush),
         tonalElevation = 0.dp,
-        shadowElevation = if (elevated) 8.dp else 3.dp
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             content = content
         )
+    }
+}
+
+@Composable
+fun ProfileAvatar(
+    name: String,
+    photoUrl: String?,
+    size: Dp = 44.dp,
+    onClick: (() -> Unit)? = null
+) {
+    val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "M"
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!photoUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = photoUrl,
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                text = initial,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+fun SettingsRowItem(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    onClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (trailing != null) {
+            trailing()
+        } else if (onClick != null) {
+            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -133,7 +326,7 @@ fun MetricTile(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.16f)),
+                    .background(accentColor.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
@@ -182,9 +375,9 @@ fun SyncStatusBadge(
     Surface(
         onClick = onSyncClick,
         shape = RoundedCornerShape(50),
-        color = color.copy(alpha = 0.14f),
+        color = color.copy(alpha = 0.12f),
         contentColor = color,
-        border = BorderStroke(1.dp, color.copy(alpha = 0.35f))
+        border = BorderStroke(1.dp, color.copy(alpha = 0.30f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -207,6 +400,9 @@ fun MonthSelectorBar(
     val label = runCatching {
         YearMonth.parse(monthKey).format(DateTimeFormatter.ofPattern("MMMM yyyy"))
     }.getOrDefault(monthKey)
+    val isCurrent = isCurrentMonth(monthKey)
+    val isPast = isPastMonth(monthKey)
+    val canGoNext = isPast
 
     LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -217,19 +413,90 @@ fun MonthSelectorBar(
             IconButton(onClick = onPreviousMonth) {
                 Icon(Icons.Outlined.ChevronLeft, contentDescription = "Previous month")
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (isClosed) {
-                    Text(
-                        "CLOSED",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = LocalGlassPalette.current.warning
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (isCurrent && !isClosed) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = LocalGlassPalette.current.positive.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                "CURRENT MONTH",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LocalGlassPalette.current.positive,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    if (isPast) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = LocalGlassPalette.current.warning.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                "READ-ONLY ARCHIVE",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LocalGlassPalette.current.warning,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    if (isClosed) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                "CLOSED",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             }
-            IconButton(onClick = onNextMonth) {
-                Icon(Icons.Outlined.ChevronRight, contentDescription = "Next month")
+            IconButton(
+                onClick = onNextMonth,
+                enabled = canGoNext
+            ) {
+                Icon(
+                    Icons.Outlined.ChevronRight,
+                    contentDescription = "Next month",
+                    tint = if (canGoNext) LocalContentColor.current else LocalContentColor.current.copy(alpha = 0.25f)
+                )
             }
+        }
+    }
+}
+
+@Composable
+fun ReadOnlyArchiveBanner(monthKey: String) {
+    val warning = LocalGlassPalette.current.warning
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = warning.copy(alpha = 0.11f),
+        border = BorderStroke(1.dp, warning.copy(alpha = 0.28f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(Icons.Outlined.Lock, contentDescription = null, tint = warning, modifier = Modifier.size(16.dp))
+            Text(
+                "$monthKey is a past month archive. Records are view-only and cannot be edited.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = warning
+            )
         }
     }
 }
@@ -296,9 +563,9 @@ fun ErrorBannerGlass(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = negative.copy(alpha = 0.14f),
+        color = negative.copy(alpha = 0.12f),
         contentColor = negative,
-        border = BorderStroke(1.dp, negative.copy(alpha = 0.4f))
+        border = BorderStroke(1.dp, negative.copy(alpha = 0.35f))
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -324,9 +591,386 @@ fun ErrorBannerGlass(
 
 fun formatTaka(amount: Double): String = "৳${"%.2f".format(amount)}"
 
+private val MONTH_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM")
+
+fun realCurrentMonthKey(): String = YearMonth.now().format(MONTH_FMT)
+
+fun isCurrentMonth(monthKey: String): Boolean = monthKey == realCurrentMonthKey()
+
+fun isPastMonth(monthKey: String): Boolean = runCatching {
+    YearMonth.parse(monthKey).isBefore(YearMonth.now())
+}.getOrDefault(false)
+
+fun isFutureMonth(monthKey: String): Boolean = runCatching {
+    YearMonth.parse(monthKey).isAfter(YearMonth.now())
+}.getOrDefault(false)
+
+fun clampToCurrentMonth(monthKey: String): String = runCatching {
+    val parsed = YearMonth.parse(monthKey)
+    val now = YearMonth.now()
+    if (parsed.isAfter(now)) now.format(MONTH_FMT) else parsed.format(MONTH_FMT)
+}.getOrDefault(realCurrentMonthKey())
+
 fun shiftMonthKey(monthKey: String, deltaMonths: Long): String {
     return runCatching {
-        YearMonth.parse(monthKey).plusMonths(deltaMonths)
-            .format(DateTimeFormatter.ofPattern("yyyy-MM"))
-    }.getOrDefault(monthKey)
+        val shifted = YearMonth.parse(monthKey).plusMonths(deltaMonths)
+        val now = YearMonth.now()
+        if (shifted.isAfter(now)) now.format(MONTH_FMT) else shifted.format(MONTH_FMT)
+    }.getOrDefault(realCurrentMonthKey())
+}
+
+
+private data class TourStep(
+    val targetKey: String,
+    val route: String,
+    val icon: ImageVector,
+    val titleEn: String,
+    val titleBn: String,
+    val bodyEn: String,
+    val bodyBn: String
+)
+
+@Composable
+fun SpotlightAppTourOverlay(
+    language: AppLanguage,
+    isAdmin: Boolean,
+    targets: Map<String, Rect>,
+    onStepChanged: (route: String, targetKey: String) -> Unit = { _, _ -> },
+    onFinish: () -> Unit
+) {
+    val isBn = language == AppLanguage.BANGLA
+    val steps = remember(isAdmin) {
+        val metricSteps = if (isAdmin) {
+            listOf(
+                TourStep(
+                    "metric_members", "dashboard", Icons.Outlined.Groups,
+                    "1. Total Members", "১. মেম্বার (Members)",
+                    "Shows total active mess members. Tap Members in shortcuts to add, approve, or view member profiles.",
+                    "মেসে মোট কতজন অ্যাক্টিভ মেম্বার আছেন তা দেখায়। নতুন মেম্বার অ্যাপ্রুভ বা তালিকা দেখতে মেম্বার শর্টকাটে যান।"
+                ),
+                TourStep(
+                    "metric_today_meals", "dashboard", Icons.Outlined.Restaurant,
+                    "2. Today's Meals", "২. আজকের মিল (Today's Meals)",
+                    "Top number is today's total meals. Below it, ∑ shows the entire month's total weighted meals.",
+                    "উপরের সংখ্যাটি আজকের মোট মিল। আর নিচে ∑ চিহ্ন দিয়ে পুরো চলতি মাসের মোট ওয়েটেড মিল দেখা যায়।"
+                ),
+                TourStep(
+                    "metric_meal_rate", "dashboard", Icons.Outlined.Calculate,
+                    "3. Meal Rate & Market", "৩. মিল রেট ও বাজার খরচ",
+                    "Shows 'Month-End' while the month is open (reveals final rate after Close Month or Preview). Bottom figure is total Market Expense.",
+                    "মাস চলমান থাকলে 'Month-End' দেখাবে (মাস শেষে বা প্রিভিউ করলে আসল রেট দেখাবে)। নিচের সংখ্যাটি মোট বাজার খরচ।"
+                ),
+                TourStep(
+                    "metric_other_expenses", "dashboard", Icons.Outlined.ReceiptLong,
+                    "4. Other Expenses", "৪. অন্যান্য খরচ",
+                    "Tracks shared or individual non-market bills like Gas, House Rent, Cook, and Wi-Fi.",
+                    "বাজার ছাড়া গ্যাস, রুম ভাড়া, বুয়া বা ওয়াইফাই বিলসহ সব অতিরিক্ত খরচ এখানে যোগ হয়।"
+                ),
+                TourStep(
+                    "metric_payments", "dashboard", Icons.Outlined.Payments,
+                    "5. Total Paid (Deposits)", "৫. জমা (Payments)",
+                    "Total cash collected from members plus automatic Market Credits for items members bought from their own pocket.",
+                    "মেম্বারদের নগদ জমা এবং নিজের পকেট থেকে বাজার করলে তার অটো ক্রেডিট মিলিয়ে মোট জমা।"
+                ),
+                TourStep(
+                    "metric_outstanding", "dashboard", Icons.Outlined.AccountBalanceWallet,
+                    "6. Outstanding Balance", "৬. বকেয়া (Outstanding)",
+                    "Shows total remaining dues across the mess (and pending Meal Off requests count if any).",
+                    "মেসের মোট বাকি পাওনা দেখায়; কোনো মিল অফ রিকোয়েস্ট পেন্ডিং থাকলে সেটিও নিচে দেখাবে।"
+                )
+            )
+        } else {
+            listOf(
+                TourStep(
+                    "metric_my_meals", "dashboard", Icons.Outlined.Restaurant,
+                    "1. My Meals", "১. আমার মিল",
+                    "Your total weighted meals this month (Breakfast 0.5, Lunch 1.0, Dinner 0.5) and current meal rate.",
+                    "চলতি মাসে আপনার খাওয়া মোট মিল (সকাল ০.৫, দুপুর ১.০, রাত ০.৫) এবং মিল রেট এখানে দেখবেন।"
+                ),
+                TourStep(
+                    "metric_my_bill", "dashboard", Icons.Outlined.Receipt,
+                    "2. Monthly Bill", "২. মাসিক বিল",
+                    "Your total bill combining Meal Cost + Gas + Rent + Other shared expenses.",
+                    "আপনার মিল খরচ + গ্যাস + ভাড়া + অন্যান্য চার্জ মিলিয়ে মোট মাসিক বিল।"
+                ),
+                TourStep(
+                    "metric_my_payments", "dashboard", Icons.Outlined.Payments,
+                    "3. My Paid Amount", "৩. আমার জমা",
+                    "Your total cash payments plus any Market Credits from groceries you bought from your own pocket.",
+                    "আপনার দেওয়া নগদ টাকা এবং নিজের পকেট থেকে করা বাজারের অটো ক্রেডিটের মোট হিসাব।"
+                ),
+                TourStep(
+                    "metric_my_due", "dashboard", Icons.Outlined.AccountBalanceWallet,
+                    "4. Remaining Balance", "৪. বাকি / ফেরত",
+                    "Total Bill minus Paid Amount. Shows what you still owe or will get refunded at month-end.",
+                    "মোট বিল থেকে জমা বাদ দিলে আর কত টাকা দিতে হবে বা মাস শেষে ফেরত পাবেন তা দেখায়।"
+                )
+            )
+        }
+        val baseNum = metricSteps.size
+        metricSteps + listOf(
+            TourStep(
+                "tour_month", "dashboard", Icons.Outlined.CalendarMonth,
+                "${baseNum + 1}. Current Month Rule", "${baseNum + 1}. চলতি মাসের নিয়ম",
+                "Only the real-time current month can be edited. Past months are read-only archives and future months stay locked.",
+                "শুধুমাত্র চলতি মাস এডিট করা যাবে। বিগত মাসগুলো শুধু রেকর্ড দেখার জন্য এবং ভবিষ্যতের মাস লক থাকবে।"
+            ),
+            TourStep(
+                "qa_expenses", "dashboard", Icons.Outlined.ReceiptLong,
+                "${baseNum + 2}. Gas, Rent & Other Bills", "${baseNum + 2}. গ্যাস, ভাড়া ও অন্যান্য খরচ",
+                "Set monthly Gas (default ৳500), member Rent, and shared Wi-Fi or Utility bills from here.",
+                "এখান থেকে প্রতি মাসের গ্যাস বিল (ডিফল্ট ৳৫০০), রুম ভাড়া এবং বুয়া/ওয়াইফাই বিল সেট করতে পারবেন।"
+            ),
+            TourStep(
+                "nav_attendance", "attendance", Icons.Outlined.Restaurant,
+                "${baseNum + 3}. Meals & Off Requests", "${baseNum + 3}. প্রতিদিনের মিল ও রিকোয়েস্ট",
+                "Breakfast = 0.5, Lunch = 1.0, Dinner = 0.5. Admin marks Present in one tap; members send Meal Off requests for approval.",
+                "সকাল ০.৫, দুপুর ১.০, রাত ০.৫ মিল। অ্যাডমিন এক ট্যাপে উপস্থিতি দেবেন, মেম্বাররা মিল অফ রিকোয়েস্ট পাঠাতে পারবেন।"
+            ),
+            TourStep(
+                "nav_market", "market", Icons.Outlined.ShoppingBasket,
+                "${baseNum + 4}. Market & Auto Credit", "${baseNum + 4}. বাজার ও অটো পেমেন্ট ক্রেডিট",
+                "Choose Mess Fund if bought from collected cash, or pick a Member name if paid from their own pocket (auto-credited in Payments).",
+                "জমা ফান্ড থেকে বাজার করলে Mess Fund দিন, আর কেউ নিজের পকেট থেকে কিনলে তার নাম সিলেক্ট করুন (Payments-এ অটো ক্রেডিট হবে)।"
+            ),
+            TourStep(
+                "nav_bills", "bills", Icons.Outlined.Receipt,
+                "${baseNum + 5}. Monthly Bills & Close", "${baseNum + 5}. মাসিক বিল ও মাস ক্লোজ",
+                "See itemized Bills (Meals + Gas + Rent + Other − Credits) and close the month when settled.",
+                "প্রতি মেম্বারের পরিষ্কার হিসাব দেখুন এবং মাস শেষে এখান থেকেই Close Month করে হিসাব লক করুন।"
+            ),
+            TourStep(
+                "nav_messages", "messages", Icons.Outlined.Chat,
+                "${baseNum + 6}. Private Chat", "${baseNum + 6}. প্রাইভেট চ্যাট",
+                "Message the current Mess Admin privately with live read receipts (✓✓). Long-press any message for Copy/Edit/Delete.",
+                "বর্তমান মেস অ্যাডমিনের সাথে প্রাইভেট চ্যাট করুন—মেসেজ পড়া হলে সাথে সাথে ✓✓ দেখাবে। লং-প্রেস করলে Copy/Edit/Delete পাবেন।"
+            ),
+            TourStep(
+                "tour_settings", "dashboard", Icons.Outlined.Settings,
+                "${baseNum + 7}. Settings & Admin Handover", "${baseNum + 7}. সেটিংস ও অ্যাডমিন হ্যান্ডওভার",
+                "Switch language/theme, manage notifications, or transfer Admin role safely to another member.",
+                "ভাষা/থিম বদলানো, নোটিফিকেশন ও অন্য মেম্বারকে Admin দায়িত্ব দেওয়ার অপশন এখানে পাবেন।"
+            )
+        )
+    }
+
+    var idx by remember { mutableIntStateOf(0) }
+    val step = steps[idx]
+
+    LaunchedEffect(idx, steps) {
+        onStepChanged(step.route, step.targetKey)
+    }
+
+    val rawRect = targets[step.targetKey]
+    val hasRect = rawRect != null && !rawRect.isEmpty
+    val animLeft by animateFloatAsState(
+        targetValue = rawRect?.left ?: 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 340f),
+        label = "spotLeft"
+    )
+    val animTop by animateFloatAsState(
+        targetValue = rawRect?.top ?: 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 340f),
+        label = "spotTop"
+    )
+    val animWidth by animateFloatAsState(
+        targetValue = rawRect?.width ?: 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 340f),
+        label = "spotWidth"
+    )
+    val animHeight by animateFloatAsState(
+        targetValue = rawRect?.height ?: 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 340f),
+        label = "spotHeight"
+    )
+
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val density = LocalDensity.current
+    val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val padPx = with(density) { 8.dp.toPx() }
+    val cornerPx = with(density) { 18.dp.toPx() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        ) {
+            drawRect(Color.Black.copy(alpha = 0.74f))
+            if (hasRect && animWidth > 4f && animHeight > 4f) {
+                val left = (animLeft - padPx).coerceAtLeast(0f)
+                val top = (animTop - padPx).coerceAtLeast(0f)
+                val w = animWidth + padPx * 2
+                val h = animHeight + padPx * 2
+                drawRoundRect(
+                    color = Color.Transparent,
+                    topLeft = Offset(left, top),
+                    size = Size(w, h),
+                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                    blendMode = BlendMode.Clear
+                )
+                drawRoundRect(
+                    color = primaryColor,
+                    topLeft = Offset(left, top),
+                    size = Size(w, h),
+                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                    style = Stroke(width = 2.5.dp.toPx())
+                )
+            }
+        }
+
+        val placeAbove = hasRect && animTop > screenHeightPx * 0.50f
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+        ) {
+            val cardModifier = if (!hasRect) {
+                Modifier.align(Alignment.Center).fillMaxWidth()
+            } else if (placeAbove) {
+                val bottomPadDp = with(density) { (screenHeightPx - animTop + 22.dp.toPx()).coerceIn(16f, screenHeightPx * 0.45f).toDp() }
+                Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPadDp).fillMaxWidth()
+            } else {
+                val topPadDp = with(density) { (animTop + animHeight + 18.dp.toPx()).coerceIn(16f, screenHeightPx * 0.55f).toDp() }
+                Modifier.align(Alignment.TopCenter).padding(top = topPadDp).fillMaxWidth()
+            }
+
+            LiquidGlassCard(elevated = true, animateSize = true, animateEntrance = false, modifier = cardModifier) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(step.icon, contentDescription = null, tint = primaryColor, modifier = Modifier.size(22.dp))
+                        Text(if (isBn) step.titleBn else step.titleEn, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Text("${idx + 1}/${steps.size}", style = MaterialTheme.typography.labelMedium, color = primaryColor, fontWeight = FontWeight.Bold)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(if (isBn) step.bodyBn else step.bodyEn, style = MaterialTheme.typography.bodyMedium)
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        GlassPillButton(
+                            text = if (isBn) "বাদ দিন" else "Skip",
+                            onClick = onFinish,
+                            primary = false
+                        )
+                        if (idx > 0) {
+                            GlassPillButton(
+                                text = if (isBn) "পিছনে" else "Back",
+                                onClick = { idx-- },
+                                primary = false
+                            )
+                        }
+                    }
+                    GlassPillButton(
+                        text = if (idx < steps.lastIndex) (if (isBn) "পরবর্তী" else "Next") else (if (isBn) "বুঝেছি" else "Done"),
+                        onClick = { if (idx < steps.lastIndex) idx++ else onFinish() },
+                        primary = true
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GlassModalDialog(
+    onDismissRequest: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+        ) {
+            LiquidGlassCard(
+                elevated = true,
+                animateEntrance = false,
+                modifier = Modifier.fillMaxWidth(),
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
+fun GlassPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = true,
+    enabled: Boolean = true
+) {
+    val glass = LocalGlassPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 0.945f else 1f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = 540f),
+        label = "pillGlassPress"
+    )
+    val bg = if (primary) {
+        MaterialTheme.colorScheme.primary.copy(alpha = if (!enabled) 0.08f else if (isPressed) 0.34f else 0.22f)
+    } else {
+        glass.glassSurfaceElevated.copy(alpha = if (!enabled) 0.45f else if (isPressed) 0.96f else 0.85f)
+    }
+    val borderColor = if (primary) {
+        MaterialTheme.colorScheme.primary.copy(alpha = if (!enabled) 0.2f else if (isPressed) 0.85f else 0.55f)
+    } else {
+        if (isPressed && enabled) Color.White.copy(alpha = 0.5f) else glass.glassBorderTop
+    }
+    val textColor = if (primary) {
+        MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.45f)
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f)
+    }
+
+    Surface(
+        onClick = { if (enabled) onClick() },
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+            .height(42.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = textColor,
+                maxLines = 1
+            )
+        }
+    }
 }

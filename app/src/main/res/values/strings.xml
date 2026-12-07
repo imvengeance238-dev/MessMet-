@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">MessMate AI</string>
     <string name="app_tagline">Smart Mess Management &amp; Fair Accounting</string>
-    <!-- Provided automatically by google-services plugin when app/google-services.json is added, or set your OAuth 2.0 Web Client ID here -->
-    <string name="google_web_client_id" translatable="false"></string>
+    <string name="google_web_client_id" translatable="false">602526776557-b78esrd9agge15iti6l9ju3k9q8k7ju0.apps.googleusercontent.com</string>
 </resources>

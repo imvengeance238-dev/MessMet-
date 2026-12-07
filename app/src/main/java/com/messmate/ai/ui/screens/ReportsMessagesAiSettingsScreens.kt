@@ -1,6 +1,14 @@
 package com.messmate.ai.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -10,16 +18,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.engine.ParsedCommandResult
 import com.messmate.ai.domain.model.*
 import com.messmate.ai.ui.components.EmptyStateGlass
+import com.messmate.ai.ui.components.GlassModalDialog
+import com.messmate.ai.ui.components.GlassPillButton
 import com.messmate.ai.ui.components.ErrorBannerGlass
 import com.messmate.ai.ui.components.LiquidGlassCard
 import com.messmate.ai.ui.components.MonthSelectorBar
+import com.messmate.ai.ui.components.ProfileAvatar
+import com.messmate.ai.ui.components.SettingsRowItem
 import com.messmate.ai.ui.components.formatTaka
+import com.messmate.ai.ui.theme.LocalGlassPalette
 import com.messmate.ai.ui.theme.LocalStrings
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -118,6 +132,7 @@ fun ReportsScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PrivateMessagesScreen(
     isAdmin: Boolean,
@@ -129,15 +144,25 @@ fun PrivateMessagesScreen(
     messages: List<ChatMessage>,
     onSelectConversation: (String) -> Unit,
     onClearSelection: () -> Unit,
-    onSendMessage: (String, String, String) -> Unit
+    onSendMessage: (String, String, String) -> Unit,
+    onEditMessage: (ChatMessage, String) -> Unit,
+    onDeleteMessage: (String) -> Unit
 ) {
+    var editingMsg by remember { mutableStateOf<ChatMessage?>(null) }
+    var actionSheetMsg by remember { mutableStateOf<ChatMessage?>(null) }
+    val clipboard = LocalClipboardManager.current
+    val glass = LocalGlassPalette.current
     val activeThreadMemberUid = if (isAdmin) selectedMemberUid else currentUserUid
 
     if (isAdmin && activeThreadMemberUid == null) {
         val convMap = remember(conversations) { conversations.associateBy { it.memberUid } }
         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-            Text("Admin Private Inbox", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("Threads persist per member across Admin transfers.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Messages", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                "Tap any member to open your private conversation",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(modifier = Modifier.height(12.dp))
 
             val memberList = members.filter { it.uid != currentUserUid }
@@ -151,13 +176,26 @@ fun PrivateMessagesScreen(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { onSelectConversation(member.uid) }
                         ) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ProfileAvatar(name = member.fullName, photoUrl = member.photoUrl, size = 44.dp)
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(member.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        conv?.lastMessageText?.takeIf { it.isNotBlank() } ?: "Tap to start a private conversation",
+                                        member.fullName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        conv?.lastMessageText?.takeIf { it.isNotBlank() } ?: "Tap to start chatting",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 if ((conv?.unreadByAdminCount ?: 0) > 0) {
@@ -170,68 +208,198 @@ fun PrivateMessagesScreen(
             }
         }
     } else if (activeThreadMemberUid != null) {
-        val targetMemberName = members.firstOrNull { it.uid == activeThreadMemberUid }?.fullName ?: currentUserName
+        val targetMember = members.firstOrNull { it.uid == activeThreadMemberUid }
+        val targetMemberName = targetMember?.fullName ?: currentUserName
         var draft by remember { mutableStateOf("") }
         val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+        val listState = rememberLazyListState()
 
-        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (isAdmin) {
-                    IconButton(onClick = onClearSelection) { Icon(Icons.Outlined.ArrowBack, "Inbox") }
-                }
-                Column {
-                    Text(
-                        if (isAdmin) targetMemberName else "Private Chat with Current Admin",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+        LaunchedEffect(messages.size) {
+            if (messages.isNotEmpty()) {
+                listState.animateScrollToItem(messages.lastIndex)
+            }
+        }
+
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+            // WhatsApp/Messenger style chat header
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (isAdmin) {
+                        IconButton(onClick = onClearSelection, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Outlined.ArrowBack, "Inbox")
+                        }
+                    }
+                    ProfileAvatar(
+                        name = if (isAdmin) targetMemberName else "Admin",
+                        photoUrl = if (isAdmin) targetMember?.photoUrl else null,
+                        size = 38.dp
                     )
-                    Text("Enduring thread • Read receipts enabled", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isAdmin) targetMemberName else "Mess Admin",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Private chat • Long-press message for options",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
+
             Spacer(modifier = Modifier.height(10.dp))
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(vertical = 4.dp)
             ) {
                 items(messages, key = { it.id }) { msg ->
                     val isMine = msg.senderUid == currentUserUid
+                    val bubbleShape = RoundedCornerShape(
+                        topStart = 18.dp,
+                        topEnd = 18.dp,
+                        bottomStart = if (isMine) 18.dp else 4.dp,
+                        bottomEnd = if (isMine) 4.dp else 18.dp
+                    )
+                    val bubbleBg = if (isMine) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                    } else {
+                        glass.glassSurfaceElevated
+                    }
+                    val bubbleBorder = if (isMine) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+                    } else {
+                        glass.glassBorderTop
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
                     ) {
-                        LiquidGlassCard(
-                            elevated = isMine,
-                            modifier = Modifier.widthIn(max = 280.dp)
+                        Surface(
+                            shape = bubbleShape,
+                            color = bubbleBg,
+                            border = BorderStroke(1.dp, bubbleBorder),
+                            modifier = Modifier
+                                .widthIn(min = 84.dp, max = 285.dp)
+                                .combinedClickable(
+                                    onClick = {},
+                                    onLongClick = { actionSheetMsg = msg }
+                                )
                         ) {
-                            Text(msg.senderName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            Text(msg.text, style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                "${timeFmt.format(Date(msg.sentAt))} • ${if (msg.isRead) "Read" else "Sent"}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
+                                Text(
+                                    text = msg.text,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Row(
+                                    modifier = Modifier.align(Alignment.End),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = timeFmt.format(Date(msg.sentAt)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (isMine) {
+                                        Icon(
+                                            imageVector = if (msg.isRead) Icons.Outlined.DoneAll else Icons.Outlined.Done,
+                                            contentDescription = if (msg.isRead) "Read" else "Sent",
+                                            tint = if (msg.isRead) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    label = { Text("Write a private message...") },
+
+            // Sleek pill input bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = glass.glassSurfaceElevated,
+                    border = BorderStroke(1.dp, glass.glassBorderTop),
                     modifier = Modifier.weight(1f)
-                )
+                ) {
+                    TextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        placeholder = { Text("Message...") },
+                        maxLines = 4,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 FilledIconButton(
                     onClick = {
                         if (draft.isNotBlank()) {
                             onSendMessage(activeThreadMemberUid, targetMemberName, draft)
                             draft = ""
                         }
-                    }
-                ) { Icon(Icons.Outlined.Send, "Send") }
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Outlined.Send, "Send")
+                }
+            }
+        }
+    }
+
+    if (actionSheetMsg != null) {
+        val targetMsg = actionSheetMsg!!
+        val canModify = targetMsg.senderUid == currentUserUid || isAdmin
+        GlassModalDialog(onDismissRequest = { actionSheetMsg = null }) {
+            Text("Message Options", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            GlassPillButton(text = "Copy", primary = false, onClick = { clipboard.setText(AnnotatedString(targetMsg.text)); actionSheetMsg = null }, modifier = Modifier.fillMaxWidth())
+            if (canModify) {
+                Spacer(modifier = Modifier.height(8.dp))
+                GlassPillButton(text = "Edit", primary = true, onClick = { editingMsg = targetMsg; actionSheetMsg = null }, modifier = Modifier.fillMaxWidth())
+                Spacer(modifier = Modifier.height(8.dp))
+                GlassPillButton(text = "Delete", primary = false, onClick = { onDeleteMessage(targetMsg.id); actionSheetMsg = null }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+
+    if (editingMsg != null) {
+        var editedText by remember(editingMsg) { mutableStateOf(editingMsg?.text.orEmpty()) }
+        GlassModalDialog(onDismissRequest = { editingMsg = null }) {
+            Text("Edit Message", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(value = editedText, onValueChange = { editedText = it }, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { editingMsg = null }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Save", primary = true, enabled = editedText.isNotBlank(), onClick = { editingMsg?.let { onEditMessage(it, editedText) }; editingMsg = null }, modifier = Modifier.weight(1f))
             }
         }
     }
@@ -264,7 +432,21 @@ fun AiCommandParserScreen(
         }
 
         LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-            Text("Offline Bangla AI Parser", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Offline Bangla AI Parser", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = LocalGlassPalette.current.warning.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        "BETA",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = LocalGlassPalette.current.warning
+                    )
+                }
+            }
             Text("Works 100% offline. Always asks for Admin confirmation before saving.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -326,105 +508,240 @@ fun AiCommandParserScreen(
 @Composable
 fun SettingsAndAdminScreen(
     mess: Mess?,
+    allMesses: List<Mess>,
     userProfile: UserProfile?,
     members: List<Member>,
     isAdmin: Boolean,
     settings: AppSettings,
+    onOpenProfile: () -> Unit,
+    onReplayAppTour: () -> Unit,
+    onSwitchMess: (String) -> Unit,
+    onRenameMess: (String) -> Unit,
+    onLeaveMess: () -> Unit,
+    onDeleteMess: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onReducedMotionChange: (Boolean) -> Unit,
     onNotificationsChange: (Boolean) -> Unit,
     onLinkGoogle: () -> Unit,
-    onLinkEmailPassword: (String, String) -> Unit,
+    onSetLinkedPassword: (String) -> Unit,
+    onRemoveMember: (String) -> Unit,
     onTransferAdmin: (String) -> Unit,
     onSignOut: () -> Unit
 ) {
     val s = LocalStrings.current
     var showLinkEmailDialog by remember { mutableStateOf(false) }
     var transferTargetUid by remember { mutableStateOf<String?>(null) }
+    var showRenameMessDialog by remember { mutableStateOf(false) }
+    var showDeleteMessConfirm by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item(key = "language") {
-            LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                Text(s.languageLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppLanguage.entries.forEach { lang ->
-                        FilterChip(
-                            selected = settings.language == lang,
-                            onClick = { onLanguageChange(lang) },
-                            label = { Text(lang.label) }
+        // Profile Header Card
+        item(key = "profile_header") {
+            LiquidGlassCard(
+                elevated = true,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onOpenProfile
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    ProfileAvatar(
+                        name = userProfile?.fullName.orEmpty().ifBlank { "M" },
+                        photoUrl = userProfile?.photoUrl,
+                        size = 56.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            userProfile?.fullName.orEmpty().ifBlank { s.profileTitle },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            userProfile?.email.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            if (isAdmin) "${s.adminWorkspace} • ${mess?.name.orEmpty()}" else "${s.memberWorkspace} • ${mess?.name.orEmpty()}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = s.editProfile, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
 
-        item(key = "appearance") {
-            LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                Text(s.appearanceLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThemeMode.entries.forEach { mode ->
-                        val label = when (mode) {
-                            ThemeMode.SYSTEM -> s.themeSystem
-                            ThemeMode.LIGHT -> s.themeLight
-                            ThemeMode.DARK -> s.themeDark
-                        }
-                        FilterChip(
-                            selected = settings.themeMode == mode,
-                            onClick = { onThemeChange(mode) },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.reducedMotion)
-                    Switch(checked = settings.reducedMotion, onCheckedChange = onReducedMotionChange)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.notifications)
-                    Switch(checked = settings.notificationsEnabled, onCheckedChange = onNotificationsChange)
-                }
-            }
-        }
-
-        item(key = "account_linking") {
+        // Preferences Section
+        item(key = "preferences_section") {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Account & Security", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("UID: ${userProfile?.uid.orEmpty()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Linked: ${userProfile?.linkedProviders?.joinToString().orEmpty()}", style = MaterialTheme.typography.bodyMedium)
+                Text(s.preferencesSection, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onLinkGoogle, modifier = Modifier.weight(1f)) { Text("Link Google") }
-                    OutlinedButton(onClick = { showLinkEmailDialog = true }, modifier = Modifier.weight(1f)) { Text("Link Email") }
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Translate,
+                    title = s.languageLabel,
+                    subtitle = settings.language.label,
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AppLanguage.entries.forEach { lang ->
+                                FilterChip(
+                                    selected = settings.language == lang,
+                                    onClick = { onLanguageChange(lang) },
+                                    label = { Text(lang.label) }
+                                )
+                            }
+                        }
+                    }
+                )
+                HorizontalDivider()
+
+                Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Outlined.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(s.appearanceLabel, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemeMode.entries.forEach { mode ->
+                            val label = when (mode) {
+                                ThemeMode.SYSTEM -> s.themeSystem
+                                ThemeMode.LIGHT -> s.themeLight
+                                ThemeMode.DARK -> s.themeDark
+                            }
+                            FilterChip(
+                                selected = settings.themeMode == mode,
+                                onClick = { onThemeChange(mode) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
                 }
+                HorizontalDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Animation,
+                    title = s.reducedMotion,
+                    trailing = {
+                        Switch(checked = settings.reducedMotion, onCheckedChange = onReducedMotionChange)
+                    }
+                )
+                HorizontalDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Explore,
+                    title = "App Tour & Guide",
+                    subtitle = "Step-by-step walkthrough of MessMate AI",
+                    onClick = onReplayAppTour
+                )
+                HorizontalDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Notifications,
+                    title = s.notifications,
+                    trailing = {
+                        Switch(checked = settings.notificationsEnabled, onCheckedChange = onNotificationsChange)
+                    }
+                )
             }
         }
 
+        // Account & Security Section
+        item(key = "account_section") {
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Text(s.accountSecurity, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(6.dp))
+                SettingsRowItem(
+                    icon = Icons.Outlined.Person,
+                    title = s.editProfile,
+                    subtitle = userProfile?.phoneNumber,
+                    onClick = onOpenProfile
+                )
+                HorizontalDivider()
+                SettingsRowItem(
+                    icon = Icons.Outlined.AccountCircle,
+                    title = s.linkGoogle,
+                    subtitle = if (userProfile?.linkedProviders?.contains("google.com") == true) "Connected" else "Tap to connect Google",
+                    onClick = onLinkGoogle
+                )
+                HorizontalDivider()
+                SettingsRowItem(
+                    icon = Icons.Outlined.Key,
+                    title = "Set / Link Password Login",
+                    subtitle = "Sign in with Email + Password using your same User ID",
+                    onClick = { showLinkEmailDialog = true }
+                )
+            }
+        }
+
+        // Admin Management Section
         if (isAdmin && mess != null) {
-            item(key = "admin_transfer") {
+            item(key = "admin_section") {
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("Admin Management & Handover", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Transferring revokes your Admin role and promotes the selected active member.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(s.adminHandover, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(6.dp))
                     val eligible = members.filter { it.status == MembershipStatus.ACTIVE && it.uid != mess.currentAdminUid }
                     if (eligible.isEmpty()) {
-                        Text("No other active members available for Admin transfer.", style = MaterialTheme.typography.bodyMedium)
+                        Text("No other active members available.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
-                        eligible.forEach { m ->
-                            Row(
+                        eligible.forEachIndexed { idxItem, m ->
+                            if (idxItem > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                            Column(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(m.fullName, modifier = Modifier.weight(1f))
-                                FilledTonalButton(onClick = { transferTargetUid = m.uid }) { Text("Make Admin") }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    ProfileAvatar(name = m.fullName, photoUrl = m.photoUrl, size = 40.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = m.fullName,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = m.phoneNumber.ifBlank { m.email },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = { transferTargetUid = m.uid },
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.AdminPanelSettings, null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(s.makeAdmin, maxLines = 1)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onRemoveMember(m.uid) },
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                    ) {
+                                        Icon(Icons.Outlined.PersonRemove, null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Remove", maxLines = 1)
+                                    }
+                                }
                             }
                         }
                     }
@@ -432,52 +749,120 @@ fun SettingsAndAdminScreen(
             }
         }
 
+        // Workspace Management (Switch / Rename / Leave / Delete)
+        if (mess != null) {
+            item(key = "workspace_section") {
+                LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("Mess Workspace", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    if (isAdmin) {
+                        SettingsRowItem(
+                            icon = Icons.Outlined.Edit,
+                            title = "Rename Mess",
+                            subtitle = mess.name,
+                            onClick = { showRenameMessDialog = true }
+                        )
+                        HorizontalDivider()
+                    }
+                    if (allMesses.size > 1) {
+                        allMesses.filter { it.id != mess.id }.forEach { other ->
+                            SettingsRowItem(
+                                icon = Icons.Outlined.SwapHoriz,
+                                title = "Switch to ${other.name}",
+                                subtitle = "Code: ${other.inviteCode}",
+                                onClick = { onSwitchMess(other.id) }
+                            )
+                            HorizontalDivider()
+                        }
+                    }
+                    if (isAdmin) {
+                        SettingsRowItem(
+                            icon = Icons.Outlined.DeleteForever,
+                            title = "Delete Mess Workspace",
+                            subtitle = "Deletes this mess and returns to setup",
+                            onClick = { showDeleteMessConfirm = true }
+                        )
+                    } else {
+                        SettingsRowItem(
+                            icon = Icons.Outlined.ExitToApp,
+                            title = "Leave Mess",
+                            subtitle = mess.name,
+                            onClick = onLeaveMess
+                        )
+                    }
+                }
+            }
+        }
+
+        // Sign Out
         item(key = "sign_out") {
-            Button(
-                onClick = onSignOut,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Sign Out")
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                SettingsRowItem(
+                    icon = Icons.Outlined.Logout,
+                    title = s.signOut,
+                    subtitle = userProfile?.email,
+                    onClick = onSignOut
+                )
             }
         }
     }
 
     if (showLinkEmailDialog) {
-        var email by remember { mutableStateOf(userProfile?.email.orEmpty()) }
         var password by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showLinkEmailDialog = false },
-            title = { Text("Link Email & Password") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") })
-                    OutlinedTextField(
-                        value = password, onValueChange = { password = it },
-                        label = { Text("Password") }, visualTransformation = PasswordVisualTransformation()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = { onLinkEmailPassword(email, password); showLinkEmailDialog = false }) { Text("Link") }
-            },
-            dismissButton = { TextButton(onClick = { showLinkEmailDialog = false }) { Text("Cancel") } }
-        )
+        GlassModalDialog(onDismissRequest = { showLinkEmailDialog = false }) {
+            Text("Set Password", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = password, onValueChange = { password = it },
+                label = { Text("Password (6+ chars)") }, visualTransformation = PasswordVisualTransformation(),
+                singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showLinkEmailDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Save", primary = true, enabled = password.length >= 6, onClick = { onSetLinkedPassword(password); showLinkEmailDialog = false }, modifier = Modifier.weight(1f))
+            }
+        }
     }
 
     if (transferTargetUid != null) {
         val targetName = members.firstOrNull { it.uid == transferTargetUid }?.fullName ?: "selected member"
-        AlertDialog(
-            onDismissRequest = { transferTargetUid = null },
-            title = { Text("Confirm Admin Transfer") },
-            text = { Text("Transfer Admin responsibility to $targetName? Your role will become Member immediately.") },
-            confirmButton = {
-                Button(onClick = {
-                    transferTargetUid?.let(onTransferAdmin)
-                    transferTargetUid = null
-                }) { Text("Confirm Transfer") }
-            },
-            dismissButton = { TextButton(onClick = { transferTargetUid = null }) { Text("Cancel") } }
-        )
+        GlassModalDialog(onDismissRequest = { transferTargetUid = null }) {
+            Text("Admin Handover", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("Make $targetName the new Admin?", style = MaterialTheme.typography.bodyMedium)
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { transferTargetUid = null }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Confirm", primary = true, onClick = { transferTargetUid?.let(onTransferAdmin); transferTargetUid = null }, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+
+    if (showRenameMessDialog && mess != null) {
+        var newMessName by remember(mess) { mutableStateOf(mess.name) }
+        GlassModalDialog(onDismissRequest = { showRenameMessDialog = false }) {
+            Text("Rename Mess", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(value = newMessName, onValueChange = { newMessName = it }, label = { Text("Mess Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showRenameMessDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Save", primary = true, enabled = newMessName.isNotBlank(), onClick = { onRenameMess(newMessName); showRenameMessDialog = false }, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+
+    if (showDeleteMessConfirm && mess != null) {
+        GlassModalDialog(onDismissRequest = { showDeleteMessConfirm = false }) {
+            Text("Delete '${mess.name}'?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("Permanently deletes this workspace.", style = MaterialTheme.typography.bodyMedium)
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showDeleteMessConfirm = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Delete", primary = true, onClick = { showDeleteMessConfirm = false; onDeleteMess() }, modifier = Modifier.weight(1f))
+            }
+        }
     }
 }

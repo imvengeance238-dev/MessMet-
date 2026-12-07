@@ -2,6 +2,7 @@ package com.messmate.ai.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -26,6 +27,7 @@ fun PaymentsScreen(
     monthKey: String,
     members: List<Member>,
     payments: List<Payment>,
+    marketPurchases: List<MarketPurchase> = emptyList(),
     isAdmin: Boolean,
     feedback: String?,
     onPreviousMonth: () -> Unit,
@@ -34,8 +36,12 @@ fun PaymentsScreen(
     onDismissFeedback: () -> Unit
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    val canEditMonth = isCurrentMonth(monthKey)
     val memberNames = remember(members) { members.associate { it.uid to it.fullName } }
-    val totalPaid = remember(payments) { payments.sumOf { it.amount } }
+    val totalDirectPaid = remember(payments) { payments.sumOf { it.amount } }
+    val personalMarketPurchases = remember(marketPurchases) { marketPurchases.filter { it.paidByUid != "MESS_FUND" } }
+    val totalMarketCredit = remember(personalMarketPurchases) { personalMarketPurchases.sumOf { it.totalPrice } }
+    val combinedTotal = totalDirectPaid + totalMarketCredit
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         if (feedback != null) {
@@ -49,34 +55,68 @@ fun PaymentsScreen(
         }
 
         MonthSelectorBar(monthKey = monthKey, onPreviousMonth = onPreviousMonth, onNextMonth = onNextMonth)
+        if (!canEditMonth) {
+            Spacer(modifier = Modifier.height(8.dp))
+            ReadOnlyArchiveBanner(monthKey)
+        }
         Spacer(modifier = Modifier.height(10.dp))
 
         LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("Payments Collected", style = MaterialTheme.typography.labelMedium)
-                    Text(formatTaka(totalPaid), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Payments & Market Credits", style = MaterialTheme.typography.labelMedium)
+                    Text(formatTaka(combinedTotal), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Cash/Transfer: ${formatTaka(totalDirectPaid)} • Market: ${formatTaka(totalMarketCredit)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                if (isAdmin && members.isNotEmpty()) {
-                    Button(onClick = { showAddDialog = true }) { Text("Record Payment") }
+                if (isAdmin && canEditMonth && members.isNotEmpty()) {
+                    Button(onClick = { showAddDialog = true }) { Text("Record") }
                 }
             }
         }
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (payments.isEmpty()) {
-            EmptyStateGlass(Icons.Outlined.Payments, "No payments recorded", "Member bill payments for $monthKey will appear here.")
+        if (payments.isEmpty() && personalMarketPurchases.isEmpty()) {
+            EmptyStateGlass(Icons.Outlined.Payments, "No payments recorded", "Cash payments and market credits for $monthKey will appear here.")
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(payments, key = { it.id }) { p ->
+                items(payments, key = { "pay_${it.id}" }) { p ->
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(memberNames[p.memberUid] ?: p.memberUid, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                Text("${p.paymentDateIso} • ${p.paymentMethod.displayName}", style = MaterialTheme.typography.bodyMedium)
+                                Text("${p.paymentDateIso} • ${p.paymentMethod.displayName}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (p.reference.isNotBlank()) Text("Ref: ${p.reference}", style = MaterialTheme.typography.labelMedium)
                             }
-                            Text(formatTaka(p.amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = LocalGlassPalette.current.positive)
+                            Text("+${formatTaka(p.amount)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = LocalGlassPalette.current.positive)
+                        }
+                    }
+                }
+                items(personalMarketPurchases, key = { "mkt_${it.id}" }) { m ->
+                    LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(memberNames[m.paidByUid] ?: m.paidByUid, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Surface(
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                    ) {
+                                        Text(
+                                            "MARKET CREDIT",
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Text("${m.purchaseDateIso} • Market: ${m.itemName}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text("+${formatTaka(m.totalPrice)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -91,42 +131,51 @@ fun PaymentsScreen(
         var method by remember { mutableStateOf(PaymentMethod.CASH) }
         var reference by remember { mutableStateOf("") }
 
-        AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            title = { Text("Record Payment") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        members.take(3).forEach { m ->
-                            FilterChip(
-                                selected = selectedMemberUid == m.uid,
-                                onClick = { selectedMemberUid = m.uid },
-                                label = { Text(m.fullName.split(" ").first()) }
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = amount, onValueChange = { amount = it }, label = { Text("Amount (৳) *") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+        val payAmtVal = amount.toDoubleOrNull() ?: 0.0
+        GlassModalDialog(onDismissRequest = { showAddDialog = false }) {
+            Text("Record Payment", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(members, key = { it.uid }) { m ->
+                    FilterChip(
+                        selected = selectedMemberUid == m.uid,
+                        onClick = { selectedMemberUid = m.uid },
+                        label = { Text(m.fullName.split(" ").first(), maxLines = 1) }
                     )
-                    OutlinedTextField(value = dateIso, onValueChange = { dateIso = it }, label = { Text("Date (yyyy-MM-dd)") })
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(PaymentMethod.CASH, PaymentMethod.BKASH, PaymentMethod.NAGAD).forEach { pm ->
-                            FilterChip(selected = method == pm, onClick = { method = pm }, label = { Text(pm.displayName) })
-                        }
-                    }
-                    OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("Reference / TxID") })
                 }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val mName = memberNames[selectedMemberUid] ?: selectedMemberUid
-                    onSavePayment(selectedMemberUid, mName, amount.toDoubleOrNull() ?: 0.0, dateIso, method, reference, "")
-                    showAddDialog = false
-                }) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("Cancel") } }
-        )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = amount, onValueChange = { amount = it }, label = { Text("Amount (৳) *") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(value = dateIso, onValueChange = { dateIso = it }, label = { Text("Date") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(PaymentMethod.CASH, PaymentMethod.BKASH, PaymentMethod.NAGAD).forEach { pm ->
+                    FilterChip(selected = method == pm, onClick = { method = pm }, label = { Text(pm.displayName, maxLines = 1) })
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("Reference / TxID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showAddDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(
+                    text = "Save",
+                    primary = true,
+                    enabled = payAmtVal > 0.0,
+                    onClick = {
+                        val mName = memberNames[selectedMemberUid] ?: selectedMemberUid
+                        onSavePayment(selectedMemberUid, mName, payAmtVal, dateIso, method, reference, "")
+                        showAddDialog = false
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 }
 
@@ -147,7 +196,9 @@ fun MonthlyBillsScreen(
     onDismissFeedback: () -> Unit
 ) {
     var showReopenDialog by remember { mutableStateOf(false) }
+    var previewMealRate by remember { mutableStateOf(false) }
     val isClosed = snapshot?.isClosed == true
+    val canEditMonth = isCurrentMonth(monthKey)
     val glass = LocalGlassPalette.current
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
@@ -164,44 +215,157 @@ fun MonthlyBillsScreen(
         MonthSelectorBar(monthKey = monthKey, isClosed = isClosed, onPreviousMonth = onPreviousMonth, onNextMonth = onNextMonth)
         Spacer(modifier = Modifier.height(10.dp))
 
+        val showRateHeader = isClosed || (isAdmin && previewMealRate)
         LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("Meal Rate: ${formatTaka(summary.mealRate)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Total Meals: ${summary.totalWeightedMeals} • Market: ${formatTaka(summary.totalMarketExpense)}", style = MaterialTheme.typography.bodyMedium)
+                Text("Meal Rate", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Surface(
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        if (showRateHeader) formatTaka(summary.mealRate) else "Month-End",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
-                if (isAdmin) {
-                    if (isClosed) {
-                        OutlinedButton(onClick = { showReopenDialog = true }) { Text("Reopen") }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider()
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text("Meals", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${summary.totalWeightedMeals}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                Column {
+                    Text("Market", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(formatTaka(summary.totalMarketExpense), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Paid", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(formatTaka(summary.totalPayments), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (isAdmin && canEditMonth) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!isClosed) {
+                        GlassPillButton(
+                            text = if (previewMealRate) "Hide Rate" else "Preview Rate",
+                            primary = false,
+                            onClick = { previewMealRate = !previewMealRate },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GlassPillButton(
+                            text = "Close Month",
+                            primary = true,
+                            onClick = onCheckCloseValidation,
+                            modifier = Modifier.weight(1f)
+                        )
                     } else {
-                        Button(onClick = onCheckCloseValidation) { Text("Close Month") }
+                        GlassPillButton(
+                            text = "Reopen Month",
+                            primary = false,
+                            onClick = { showReopenDialog = true },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        if (summary.bills.isEmpty()) {
+        val showRateAndBills = isClosed || (isAdmin && previewMealRate)
+        if (!showRateAndBills) {
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp, horizontal = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Outlined.EventNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
+                    Text(
+                        "Month-End Billing",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (isAdmin)
+                            "Expenses & payments are being tracked all month. Tap \"Calculate / Preview Rate\" above or \"Close Month\" at month-end to generate final bills."
+                        else
+                            "Your daily meals, market credits, and payments are being recorded. Final Meal Rate and itemized Bills will appear here once Admin calculates at month-end.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else if (summary.bills.isEmpty()) {
             EmptyStateGlass(Icons.Outlined.Receipt, "No bills generated", "Add members and activity to view itemized monthly bills.")
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val showRate = isClosed || (isAdmin && previewMealRate)
                 items(summary.bills, key = { it.id }) { bill ->
+                    val fixedCharges = bill.gasCharge + bill.rentCharge + bill.otherExpenseShare
+                    val shownBalance = if (showRate) bill.remainingBalance else (fixedCharges - bill.marketPayerCredit - bill.paymentsTotal)
+                    val isDue = shownBalance > 0.005
+                    val statusColor = if (isDue) glass.warning else glass.positive
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(bill.memberName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text(
-                                "Due: ${formatTaka(bill.remainingBalance)}",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (bill.remainingBalance > 0) glass.warning else glass.positive
-                            )
+                            Surface(
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                                color = statusColor.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = if (!showRate) "Open Month" else if (isDue) "Due ${formatTaka(shownBalance)}" else if (shownBalance < -0.005) "Refund ${formatTaka(-shownBalance)}" else "Settled",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text("Meals (${bill.weightedMeals}): ${formatTaka(bill.mealCost)} • Gas: ${formatTaka(bill.gasCharge)}", style = MaterialTheme.typography.bodyMedium)
-                        Text("Rent: ${formatTaka(bill.rentCharge)} • Other: ${formatTaka(bill.otherExpenseShare)}", style = MaterialTheme.typography.bodyMedium)
-                        Text("Total Charges: ${formatTaka(bill.totalCharges)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Text("Market Credit: -${formatTaka(bill.marketPayerCredit)} • Payments: -${formatTaka(bill.paymentsTotal)}", style = MaterialTheme.typography.bodyMedium)
-                        Text("Net Payable: ${formatTaka(bill.netPayable)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Meals (${bill.weightedMeals})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(if (showRate) formatTaka(bill.mealCost) else "Month-End", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Gas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(formatTaka(bill.gasCharge), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Rent", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(formatTaka(bill.rentCharge), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Other", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(formatTaka(bill.otherExpenseShare), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider()
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(if (showRate) "Total Charges" else "Fixed Charges (Gas+Rent+Other)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatTaka(if (showRate) bill.totalCharges else fixedCharges), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Market Credit", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("-${formatTaka(bill.marketPayerCredit)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Cash / Transfer Paid", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("-${formatTaka(bill.paymentsTotal)}", style = MaterialTheme.typography.bodyMedium, color = glass.positive)
+                        }
                     }
                 }
             }
@@ -209,48 +373,41 @@ fun MonthlyBillsScreen(
     }
 
     if (validationResult != null) {
-        AlertDialog(
-            onDismissRequest = onDismissValidation,
-            title = { Text(if (validationResult.canClose) "Confirm Monthly Closing" else "Cannot Close Month") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (validationResult.blockers.isNotEmpty()) {
-                        validationResult.blockers.forEach { Text("• $it", color = glass.negative) }
-                    } else {
-                        Text("All validations passed. Closing $monthKey will freeze meal rate (${formatTaka(summary.mealRate)}), rent, gas, and individual bill snapshots.")
-                        validationResult.warnings.forEach { Text("Note: $it", color = glass.warning) }
-                    }
-                }
-            },
-            confirmButton = {
+        GlassModalDialog(onDismissRequest = onDismissValidation) {
+            Text(if (validationResult.canClose) "Close $monthKey?" else "Cannot Close", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            if (validationResult.blockers.isNotEmpty()) {
+                validationResult.blockers.forEach { Text("• $it", color = glass.negative, style = MaterialTheme.typography.bodyMedium) }
+            } else {
+                Text("Final Meal Rate: ${formatTaka(summary.mealRate)}. Month will freeze.", style = MaterialTheme.typography.bodyMedium)
+                validationResult.warnings.forEach { Text("Note: $it", color = glass.warning, style = MaterialTheme.typography.bodySmall) }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = onDismissValidation, modifier = Modifier.weight(1f))
                 if (validationResult.canClose) {
-                    Button(onClick = onConfirmCloseMonth) { Text("Freeze & Close") }
+                    GlassPillButton(text = "Freeze & Close", primary = true, onClick = { onDismissValidation(); onConfirmCloseMonth() }, modifier = Modifier.weight(1f))
                 }
-            },
-            dismissButton = { TextButton(onClick = onDismissValidation) { Text("Close") } }
-        )
+            }
+        }
     }
 
     if (showReopenDialog) {
         var reason by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showReopenDialog = false },
-            title = { Text("Reopen Closed Month") },
-            text = {
-                OutlinedTextField(
-                    value = reason,
-                    onValueChange = { reason = it },
-                    label = { Text("Adjustment Reason *") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { onReopenMonth(reason); showReopenDialog = false },
-                    enabled = reason.isNotBlank()
-                ) { Text("Reopen") }
-            },
-            dismissButton = { TextButton(onClick = { showReopenDialog = false }) { Text("Cancel") } }
-        )
+        GlassModalDialog(onDismissRequest = { showReopenDialog = false }) {
+            Text("Reopen $monthKey", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = reason,
+                onValueChange = { reason = it },
+                label = { Text("Reason *") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = "Cancel", primary = false, onClick = { showReopenDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(text = "Reopen", primary = true, enabled = reason.isNotBlank(), onClick = { onReopenMonth(reason); showReopenDialog = false }, modifier = Modifier.weight(1f))
+            }
+        }
     }
 }

@@ -1,12 +1,30 @@
 package com.messmate.ai.ui.navigation
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
@@ -17,6 +35,9 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.model.MemberRole
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
+import com.messmate.ai.ui.components.LiquidGlassIndication
+import com.messmate.ai.ui.components.SpotlightAppTourOverlay
+import com.messmate.ai.ui.components.ProfileAvatar
 import com.messmate.ai.ui.components.SyncStatusBadge
 import com.messmate.ai.ui.components.shiftMonthKey
 import com.messmate.ai.ui.screens.*
@@ -32,7 +53,15 @@ fun MessMateAppRoot(
     val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    when (session.entryDestination) {
+    AnimatedContent(
+        targetState = session.entryDestination,
+        transitionSpec = {
+            (fadeIn(tween(300)) + scaleIn(initialScale = 0.97f, animationSpec = tween(300)))
+                .togetherWith(fadeOut(tween(200)))
+        },
+        label = "root_transition"
+    ) { dest ->
+    when (dest) {
         AppEntryDestination.Splash -> SplashScreen()
 
         AppEntryDestination.Auth -> AuthScreen(
@@ -67,8 +96,8 @@ fun MessMateAppRoot(
         }
 
         AppEntryDestination.Home -> {
-            val mess = session.activeMess ?: return
-            val profile = session.userProfile ?: return
+            val mess = session.activeMess ?: return@AnimatedContent
+            val profile = session.userProfile ?: return@AnimatedContent
             AuthenticatedMainScaffold(
                 session = session,
                 messId = mess.id,
@@ -81,6 +110,8 @@ fun MessMateAppRoot(
     }
 }
 
+    }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AuthenticatedMainScaffold(
@@ -92,13 +123,36 @@ private fun AuthenticatedMainScaffold(
     authViewModel: AuthViewModel
 ) {
     val navController = rememberNavController()
+    var showManualAppTour by remember { mutableStateOf(false) }
+    var activeTourTargetKey by remember { mutableStateOf<String?>(null) }
+    val tourTargets = remember { mutableStateMapOf<String, Rect>() }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: "dashboard"
     val monthKey = session.settings.activeMonthKey
     val isAdmin = session.isCurrentUserAdmin
     val context = LocalContext.current
-
     val s = LocalStrings.current
+
+    val topLevelRoutes = setOf("dashboard", "attendance", "market", "bills", "messages")
+    val isTopLevel = currentRoute in topLevelRoutes
+
+    val screenTitle = when {
+        currentRoute == "dashboard" -> s.appName
+        currentRoute == "attendance" -> s.navMeals
+        currentRoute == "market" -> s.navMarket
+        currentRoute == "bills" -> s.navBills
+        currentRoute == "messages" -> s.navMessages
+        currentRoute == "members" -> s.members
+        currentRoute.startsWith("member_details") -> s.members
+        currentRoute == "expenses" -> s.expenses
+        currentRoute == "payments" -> s.payments
+        currentRoute == "reports" -> s.reports
+        currentRoute == "ai_parser" -> s.offlineAi
+        currentRoute == "settings" -> s.settingsTitle
+        currentRoute == "profile" -> s.profileTitle
+        else -> s.appName
+    }
+
     val bottomItems = listOf(
         Triple("dashboard", s.navHome, Icons.Outlined.Dashboard),
         Triple("attendance", s.navMeals, Icons.Outlined.Restaurant),
@@ -107,25 +161,54 @@ private fun AuthenticatedMainScaffold(
         Triple("messages", s.navMessages, Icons.Outlined.Forum)
     )
 
+    LaunchedEffect(session.settings.hasSeenAppTour) {
+        if (!session.settings.hasSeenAppTour) {
+            showManualAppTour = true
+            mainViewModel.markAppTourSeen(true)
+        }
+    }
+
+    CompositionLocalProvider(LocalIndication provides LiquidGlassIndication) {
     LiquidGlassBackdrop {
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             topBar = {
                 TopAppBar(
-                    title = { Text("MessMate AI") },
+                    title = { Text(screenTitle) },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = androidx.compose.ui.graphics.Color.Transparent
                     ),
+                    navigationIcon = {
+                        if (!isTopLevel) {
+                            IconButton(onClick = { navController.popBackStack() }) {
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                            }
+                        }
+                    },
                     actions = {
                         SyncStatusBadge(
                             syncStatus = session.syncStatus,
                             onSyncClick = mainViewModel::triggerManualSync
                         )
-                        IconButton(onClick = { navController.navigate("reports") }) {
-                            Icon(Icons.Outlined.Assessment, contentDescription = "Reports")
+                        if (currentRoute != "reports") {
+                            IconButton(onClick = { navController.navigate("reports") { launchSingleTop = true } }) {
+                                Icon(Icons.Outlined.Assessment, contentDescription = s.reports)
+                            }
                         }
-                        IconButton(onClick = { navController.navigate("settings") }) {
-                            Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+                        if (currentRoute != "settings") {
+                            IconButton(onClick = { navController.navigate("settings") { launchSingleTop = true } }, modifier = Modifier.onGloballyPositioned { tourTargets["tour_settings"] = it.boundsInRoot() }) {
+                                Icon(Icons.Outlined.Settings, contentDescription = s.settingsTitle)
+                            }
+                        }
+                        if (currentRoute != "profile") {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            ProfileAvatar(
+                                name = userName,
+                                photoUrl = session.userProfile?.photoUrl,
+                                size = 32.dp,
+                                onClick = { navController.navigate("profile") { launchSingleTop = true } }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
                         }
                     }
                 )
@@ -133,26 +216,63 @@ private fun AuthenticatedMainScaffold(
             bottomBar = {
                 NavigationBar {
                     bottomItems.forEach { (route, label, icon) ->
+                        val selected = currentRoute == route
                         NavigationBarItem(
-                            selected = currentRoute == route,
+                            modifier = Modifier.onGloballyPositioned { tourTargets["nav_$route"] = it.boundsInRoot() },
+                            selected = selected,
                             onClick = {
-                                navController.navigate(route) {
-                                    popUpTo("dashboard") { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
+                                if (route == "dashboard") {
+                                    navController.popBackStack("dashboard", inclusive = false)
+                                } else {
+                                    navController.navigate(route) {
+                                        popUpTo("dashboard") { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
                                 }
                             },
-                            icon = { Icon(icon, contentDescription = label) },
+                            icon = {
+                                val badgeCount = when (route) {
+                                    "attendance" -> session.pendingRequestsCount
+                                    "messages" -> session.unreadMessagesCount
+                                    else -> 0
+                                }
+                                if (badgeCount > 0) {
+                                    BadgedBox(badge = { Badge { Text(if (badgeCount > 99) "99+" else "$badgeCount") } }) {
+                                        Icon(icon, contentDescription = label)
+                                    }
+                                } else {
+                                    Icon(icon, contentDescription = label)
+                                }
+                            },
                             label = { Text(label) }
                         )
                     }
                 }
             }
         ) { innerPadding ->
+
+
             NavHost(
                 navController = navController,
                 startDestination = "dashboard",
-                modifier = Modifier.padding(innerPadding)
+                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
+                enterTransition = {
+                    fadeIn(animationSpec = tween(220)) +
+                        slideInHorizontally(animationSpec = tween(240)) { fullWidth -> fullWidth / 12 }
+                },
+                exitTransition = {
+                    fadeOut(animationSpec = tween(180)) +
+                        slideOutHorizontally(animationSpec = tween(220)) { fullWidth -> -fullWidth / 16 }
+                },
+                popEnterTransition = {
+                    fadeIn(animationSpec = tween(220)) +
+                        slideInHorizontally(animationSpec = tween(240)) { fullWidth -> -fullWidth / 12 }
+                },
+                popExitTransition = {
+                    fadeOut(animationSpec = tween(180)) +
+                        slideOutHorizontally(animationSpec = tween(220)) { fullWidth -> fullWidth / 16 }
+                }
             ) {
                 composable("dashboard") {
                     val vm: DashboardViewModel = hiltViewModel()
@@ -167,8 +287,27 @@ private fun AuthenticatedMainScaffold(
                         showHandoverReminder = session.showMonthEndHandoverReminder,
                         onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
                         onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
-                        onNavigateRoute = { navController.navigate(it) }
+                        onRegisterTourTarget = { k, r -> tourTargets[k] = r },
+                        tourActiveTargetKey = activeTourTargetKey,
+                        onNavigateRoute = { route -> navController.navigate(route) { launchSingleTop = true } }
                     )
+                }
+
+                composable("profile") {
+                    val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
+                    session.userProfile?.let { profile ->
+                        ProfileScreen(
+                            userProfile = profile,
+                            mess = session.activeMess,
+                            isAdmin = isAdmin,
+                            uiState = authUiState,
+                            onSaveProfile = { name, email, phone, photo ->
+                                authViewModel.completeProfile(profile.uid, name, email, phone, photo)
+                            },
+                            onOpenSettings = { navController.navigate("settings") { launchSingleTop = true } },
+                            onSignOut = mainViewModel::signOut
+                        )
+                    }
                 }
 
                 composable("members") {
@@ -207,8 +346,12 @@ private fun AuthenticatedMainScaffold(
                         bill = details.second,
                         payments = details.third,
                         isAdmin = isAdmin,
+                        onEditMember = { n, e, p -> vm.saveMember(messId, userUid, userName, targetUid, n, e, p) },
                         onToggleStatus = { nextStatus -> vm.toggleStatus(messId, userUid, userName, targetUid, nextStatus) },
-                        onBack = { navController.popBackStack() }
+                        onRemoveMember = {
+                            vm.removeMember(messId, userUid, userName, targetUid)
+                            navController.popBackStack()
+                        }
                     )
                 }
 
@@ -295,12 +438,14 @@ private fun AuthenticatedMainScaffold(
                     val vm: PaymentsAndBillingViewModel = hiltViewModel()
                     val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
                     val payments by remember(messId, monthKey) { vm.observePayments(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
+                    val purchases by remember(messId, monthKey) { vm.observePurchases(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
 
                     PaymentsScreen(
                         monthKey = monthKey,
                         members = members,
                         payments = payments,
+                        marketPurchases = purchases,
                         isAdmin = isAdmin,
                         feedback = feedback,
                         onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
@@ -372,7 +517,9 @@ private fun AuthenticatedMainScaffold(
                                 messId, targetUid, targetName, userUid, userName,
                                 if (isAdmin) MemberRole.ADMIN else MemberRole.MEMBER, text
                             )
-                        }
+                        },
+                        onEditMessage = { msg, newText -> vm.editMessage(messId, msg, newText) },
+                        onDeleteMessage = { msgId -> vm.deleteMessage(messId, msgId) }
                     )
                 }
 
@@ -433,24 +580,58 @@ private fun AuthenticatedMainScaffold(
                 composable("settings") {
                     val membersVm: MembersViewModel = hiltViewModel()
                     val members by remember(messId) { membersVm.observeAllMembers(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val allMesses by remember { mainViewModel.observeAllMesses() }.collectAsStateWithLifecycle(emptyList())
 
                     SettingsAndAdminScreen(
                         mess = session.activeMess,
+                        allMesses = allMesses,
                         userProfile = session.userProfile,
                         members = members,
                         isAdmin = isAdmin,
                         settings = session.settings,
+                        onOpenProfile = { navController.navigate("profile") { launchSingleTop = true } },
+                        onReplayAppTour = { navController.popBackStack("dashboard", false); showManualAppTour = true },
+                        onSwitchMess = mainViewModel::switchMess,
+                        onRenameMess = mainViewModel::renameMess,
+                        onLeaveMess = mainViewModel::leaveCurrentMess,
+                        onDeleteMess = mainViewModel::deleteCurrentMess,
                         onThemeChange = mainViewModel::setThemeMode,
                         onLanguageChange = mainViewModel::setLanguage,
                         onReducedMotionChange = mainViewModel::setReducedMotion,
                         onNotificationsChange = mainViewModel::setNotificationsEnabled,
                         onLinkGoogle = { authViewModel.linkGoogleAccount(context) },
-                        onLinkEmailPassword = authViewModel::linkEmailPassword,
+                        onSetLinkedPassword = authViewModel::setOrLinkPassword,
+                        onRemoveMember = { targetUid -> membersVm.removeMember(messId, userUid, userName, targetUid) },
                         onTransferAdmin = { targetUid -> membersVm.transferAdmin(messId, userUid, targetUid) },
                         onSignOut = mainViewModel::signOut
                     )
                 }
             }
         }
+        if (showManualAppTour) {
+            SpotlightAppTourOverlay(
+                language = session.settings.language,
+                isAdmin = isAdmin,
+                targets = tourTargets,
+                onStepChanged = { route, targetKey ->
+                    activeTourTargetKey = targetKey
+                    val current = navController.currentBackStackEntry?.destination?.route
+                    if (current != route) {
+                        if (route == "dashboard") {
+                            navController.popBackStack("dashboard", inclusive = false)
+                        } else {
+                            navController.navigate(route) { launchSingleTop = true }
+                        }
+                    }
+                },
+                onFinish = {
+                    activeTourTargetKey = null
+                    showManualAppTour = false
+                    mainViewModel.markAppTourSeen(true)
+                    navController.popBackStack("dashboard", inclusive = false)
+                }
+            )
+        }
+    }
     }
 }
