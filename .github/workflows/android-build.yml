@@ -67,17 +67,7 @@ jobs:
           printf 'Permanent keystore SHA-1: %s\nPermanent keystore SHA-256: %s\n' "$sha1" "$sha256"
 
       - name: Run debug unit tests
-        run: |
-          set +e
-          ./gradlew testDebugUnitTest --console=plain > /tmp/gradle-test.log 2>&1
-          rc=$?
-          cat /tmp/gradle-test.log
-          if [ "$rc" -ne 0 ]; then
-            tail -n 35 /tmp/gradle-test.log | while IFS= read -r line; do
-              [ -n "$line" ] && echo "::error::$line"
-            done
-          fi
-          exit "$rc"
+        run: ./gradlew testDebugUnitTest
 
       - name: Assemble debug APK
         run: ./gradlew assembleDebug

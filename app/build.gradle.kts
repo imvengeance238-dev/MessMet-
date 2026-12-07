@@ -54,12 +54,7 @@ android {
                 releaseKeyAlias != null &&
                 releaseKeyPassword != null
             ) {
-                val candidateFile = java.io.File(keystorePath)
-                storeFile = if (candidateFile.isAbsolute) {
-                    candidateFile
-                } else {
-                    rootProject.file(keystorePath)
-                }
+                storeFile = rootProject.file(keystorePath)
                 storePassword = keystorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
