@@ -124,13 +124,16 @@ jobs:
           if-no-files-found: error
 
       - name: Resolve release tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         shell: bash
         run: |
           set -euo pipefail
+          trimmed_input_tag="$(printf '%s' "${INPUT_TAG:-}" | xargs)"
           if [ "${{ github.event_name }}" = "push" ]; then
             TAG="${GITHUB_REF_NAME}"
-          elif [ -n "${{ inputs.tag }}" ]; then
-            TAG="${{ inputs.tag }}"
+          elif [ -n "$trimmed_input_tag" ]; then
+            TAG="$trimmed_input_tag"
           else
             VER="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
             VER="${VER:-1.0.0}"
@@ -147,6 +150,7 @@ jobs:
       - name: Publish GitHub Release with app-release.apk
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
         shell: bash
         run: |
           set -euo pipefail
@@ -161,7 +165,7 @@ jobs:
             if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
               EXTRA_FLAGS+=(--target "${{ github.sha }}")
             fi
-            if [ "${{ inputs.prerelease }}" = "true" ]; then
+            if [ "${INPUT_PRERELEASE:-false}" = "true" ]; then
               EXTRA_FLAGS+=(--prerelease)
             fi
             NOTES="$(printf 'Signed release APK for **%s**.\n\n- **Direct download:** %s\n- **APK SHA-256:** `%s`\n- **Signing cert SHA-256:** `%s`\n' \

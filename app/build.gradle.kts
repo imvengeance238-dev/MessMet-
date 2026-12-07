@@ -11,16 +11,6 @@ plugins {
 // CI sets KEYSTORE_PATH, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD when
 // release signing secrets are configured. When absent, release signing falls back
 // cleanly to the repository-owned development keystore.
-val releaseKeystorePath = System.getenv("KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }
-val releaseKeystorePassword = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() }
-val releaseKeyAlias = System.getenv("KEY_ALIAS")?.trim()?.takeIf { it.isNotEmpty() }
-val releaseKeyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotEmpty() }
-val hasExternalReleaseSigning = listOf(
-    releaseKeystorePath,
-    releaseKeystorePassword,
-    releaseKeyAlias,
-    releaseKeyPassword
-).all { it != null }
 
 android {
     namespace = "com.messmate.ai"
@@ -52,15 +42,28 @@ android {
         }
 
         create("release") {
-            if (hasExternalReleaseSigning) {
-                val resolvedStoreFile = java.io.File(releaseKeystorePath!!).let {
-                    if (it.isAbsolute) it else rootProject.file(releaseKeystorePath)
+            val keystorePath = System.getenv("KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }
+            val keystorePassword = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() }
+            val releaseKeyAlias = System.getenv("KEY_ALIAS")?.trim()?.takeIf { it.isNotEmpty() }
+            val releaseKeyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotEmpty() }
+            val keystoreType = System.getenv("KEYSTORE_TYPE")?.trim()?.takeIf { it.isNotEmpty() } ?: "JKS"
+
+            if (
+                keystorePath != null &&
+                keystorePassword != null &&
+                releaseKeyAlias != null &&
+                releaseKeyPassword != null
+            ) {
+                val candidateFile = java.io.File(keystorePath)
+                storeFile = if (candidateFile.isAbsolute) {
+                    candidateFile
+                } else {
+                    rootProject.file(keystorePath)
                 }
-                storeFile = resolvedStoreFile
-                storePassword = releaseKeystorePassword
+                storePassword = keystorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
-                storeType = System.getenv("KEYSTORE_TYPE")?.trim()?.takeIf { it.isNotEmpty() } ?: "JKS"
+                storeType = keystoreType
             } else {
                 storeFile = rootProject.file("signing/debug.jks")
                 storePassword = "android"
