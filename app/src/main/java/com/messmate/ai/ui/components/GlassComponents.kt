@@ -1122,14 +1122,14 @@ fun LiquidGlassToastBanner(
     val glass = LocalGlassPalette.current
     Box(
         modifier = modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        contentAlignment = Alignment.TopCenter
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 92.dp),
+        contentAlignment = Alignment.BottomCenter
     ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = glass.glassSurfaceElevated.copy(alpha = 0.56f),
+            color = glass.glassSurfaceElevated.copy(alpha = 0.84f),
             border = BorderStroke(
                 1.dp,
                 Brush.verticalGradient(

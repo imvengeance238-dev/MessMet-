@@ -26,12 +26,16 @@ class MessMateFirebaseMessagingService : FirebaseMessagingService() {
         val body = remoteMessage.data["body"]
             ?: remoteMessage.notification?.body
             ?: "New mess update"
+        val prefs = getSharedPreferences("messmate_live_service", MODE_PRIVATE)
         val notifId = (remoteMessage.messageId ?: "$title:$body").hashCode()
-        val messId = remoteMessage.data["mess_id"].orEmpty()
+        val messId = remoteMessage.data["mess_id"].orEmpty().ifBlank { prefs.getString("mess_id", "").orEmpty() }
         val convId = remoteMessage.data["conversation_id"].orEmpty()
-        val sender = remoteMessage.data["sender_name"] ?: title
-        if (messId.isNotBlank() && convId.isNotBlank()) {
-            notificationHelper.showChatNotification(notifId, sender, body, messId, convId)
+        val isChatPush = convId.isNotBlank() || title.startsWith("Message from ", ignoreCase = true)
+        val sender = remoteMessage.data["sender_name"]
+            ?: title.removePrefix("Message from ").trim().ifBlank { title }
+        if (isChatPush && messId.isNotBlank()) {
+            val targetConv = convId.ifBlank { "AUTO:$sender" }
+            notificationHelper.showChatNotification(notifId, sender, body, messId, targetConv)
         } else {
             notificationHelper.showNotification(notifId, title, body)
         }
