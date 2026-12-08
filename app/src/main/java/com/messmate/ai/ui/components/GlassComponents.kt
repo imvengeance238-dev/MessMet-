@@ -1206,55 +1206,59 @@ fun LiquidGlassPullIndicator(
     pullFraction: Float,
     modifier: Modifier = Modifier
 ) {
-    var wasRefreshing by remember { mutableStateOf(false) }
     var justFinished by remember { mutableStateOf(false) }
+    var splashTriggered by remember { mutableStateOf(false) }
     LaunchedEffect(isRefreshing) {
         if (isRefreshing) {
-            wasRefreshing = true
             justFinished = false
-        } else if (wasRefreshing) {
-            wasRefreshing = false
+            splashTriggered = true
+        } else if (splashTriggered) {
             justFinished = true
-            kotlinx.coroutines.delay(520)
+            kotlinx.coroutines.delay(720)
             justFinished = false
+            splashTriggered = false
         }
     }
 
-    val active = isRefreshing || pullFraction > 0.04f || justFinished
+    val active = isRefreshing || pullFraction > 0.06f || justFinished
     if (!active || theme == RefreshThemeMode.HEADER_MORPH) return
 
     val primary = MaterialTheme.colorScheme.primary
-    val frac = if (isRefreshing || justFinished) 1f else pullFraction.coerceIn(0f, 1.35f)
+    val frac = if (isRefreshing) 1f else pullFraction.coerceIn(0f, 1.35f)
     val inf = rememberInfiniteTransition(label = "ptr_full")
     val fastLoop by inf.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(950, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(820, easing = LinearEasing), RepeatMode.Restart),
         label = "ptr_loop"
     )
     val splashProgress by animateFloatAsState(
         targetValue = if (isRefreshing || justFinished) 1f else 0f,
-        animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 820, easing = FastOutSlowInEasing),
         label = "ptr_splash"
     )
 
     when (theme) {
         RefreshThemeMode.SHIMMER_WAVE -> {
-            // Top-to-bottom diagonal glass shimmer sweeping sequentially across every card
-            val sweepPos = if (isRefreshing || justFinished) fastLoop else (frac * 0.45f)
+            val sweepPos = if (isRefreshing || justFinished) fastLoop else (frac * 0.42f)
             Canvas(modifier = modifier.fillMaxSize()) {
                 val h = size.height
                 val w = size.width
+                val intensity = frac.coerceAtMost(1f)
+                if (isRefreshing || justFinished) {
+                    drawRect(color = primary.copy(alpha = (1f - splashProgress) * 0.12f))
+                }
                 for (band in 0..2) {
-                    val offsetFrac = ((sweepPos + band * 0.28f) % 1.25f) - 0.15f
+                    val offsetFrac = ((sweepPos + band * 0.30f) % 1.30f) - 0.15f
                     val cy = h * offsetFrac
-                    val bandH = 90.dp.toPx()
+                    val bandH = 120.dp.toPx()
                     drawRect(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color.White.copy(alpha = 0.15f * frac.coerceAtMost(1f)),
-                                primary.copy(alpha = 0.22f * frac.coerceAtMost(1f)),
+                                primary.copy(alpha = 0.24f * intensity),
+                                Color.White.copy(alpha = 0.30f * intensity),
+                                primary.copy(alpha = 0.24f * intensity),
                                 Color.Transparent
                             ),
                             start = Offset(0f, cy - bandH),
@@ -1266,111 +1270,173 @@ fun LiquidGlassPullIndicator(
         }
 
         RefreshThemeMode.LIQUID_DROP -> {
-            // Honey-like gooey drop stretching from header while pulling -> detaches to screen center -> splash ripple!
             val dropFallProgress by animateFloatAsState(
                 targetValue = if (isRefreshing || justFinished) 1f else 0f,
-                animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
                 label = "drop_fall"
             )
             Canvas(modifier = modifier.fillMaxSize()) {
                 val cx = size.width / 2f
-                val maxStretch = 84.dp.toPx() * frac.coerceAtMost(1.25f)
+                val maxStretch = 92.dp.toPx() * frac.coerceAtMost(1.25f)
                 if (!isRefreshing && !justFinished) {
-                    // Honey-like sticky stretch attached to top header
-                    val neckW = (24.dp.toPx() * (1f - frac * 0.35f)).coerceAtLeast(10.dp.toPx())
+                    val neckW = (26.dp.toPx() * (1f - frac * 0.36f)).coerceAtLeast(11.dp.toPx())
                     val path = Path().apply {
-                        moveTo(cx - neckW * 1.4f, 0f)
-                        quadraticTo(cx - neckW * 0.35f, maxStretch * 0.55f, cx, maxStretch)
-                        quadraticTo(cx + neckW * 0.35f, maxStretch * 0.55f, cx + neckW * 1.4f, 0f)
+                        moveTo(cx - neckW * 1.45f, 0f)
+                        quadraticTo(cx - neckW * 0.38f, maxStretch * 0.56f, cx, maxStretch)
+                        quadraticTo(cx + neckW * 0.38f, maxStretch * 0.56f, cx + neckW * 1.45f, 0f)
                         close()
                     }
                     drawPath(
                         path = path,
                         brush = Brush.verticalGradient(
-                            listOf(primary.copy(alpha = 0.25f), primary.copy(alpha = 0.65f))
+                            listOf(
+                                Color(0xFF0A2429).copy(alpha = 0.45f),
+                                primary.copy(alpha = 0.48f),
+                                Color.White.copy(alpha = 0.35f)
+                            )
                         )
                     )
+                    val dropRadius = 14.dp.toPx() * frac.coerceIn(0.45f, 1.15f)
+                    val dropCenter = Offset(cx, (maxStretch - dropRadius * 0.65f).coerceAtLeast(dropRadius))
                     drawCircle(
                         brush = Brush.radialGradient(
-                            listOf(Color.White.copy(alpha = 0.65f), primary.copy(alpha = 0.45f)),
-                            center = Offset(cx - 4.dp.toPx(), maxStretch - 12.dp.toPx()),
-                            radius = 18.dp.toPx()
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.92f),
+                                primary.copy(alpha = 0.62f),
+                                Color(0xFF071A1E).copy(alpha = 0.85f)
+                            ),
+                            center = Offset(dropCenter.x - dropRadius * 0.35f, dropCenter.y - dropRadius * 0.35f),
+                            radius = dropRadius * 1.45f
                         ),
-                        radius = 12.dp.toPx() * frac.coerceIn(0.4f, 1.1f),
-                        center = Offset(cx, (maxStretch - 8.dp.toPx()).coerceAtLeast(10.dp.toPx()))
+                        radius = dropRadius,
+                        center = dropCenter
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.55f),
+                        radius = dropRadius,
+                        center = dropCenter,
+                        style = Stroke(width = 1.2.dp.toPx())
                     )
                 } else {
-                    // Drop falls to screen center & bursts into full-screen splash ripples!
-                    val centerY = size.height * 0.46f
-                    val dropY = (84.dp.toPx() + (centerY - 84.dp.toPx()) * dropFallProgress)
-                    if (dropFallProgress < 0.72f) {
+                    val centerY = size.height * 0.48f
+                    val dropY = (88.dp.toPx() + (centerY - 88.dp.toPx()) * dropFallProgress)
+                    if (dropFallProgress < 0.78f) {
+                        val r = 15.dp.toPx()
                         drawCircle(
                             brush = Brush.radialGradient(
-                                listOf(Color.White.copy(alpha = 0.75f), primary.copy(alpha = 0.65f)),
-                                center = Offset(cx - 3.dp.toPx(), dropY - 3.dp.toPx()),
-                                radius = 16.dp.toPx()
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.95f),
+                                    primary.copy(alpha = 0.72f),
+                                    Color(0xFF082026).copy(alpha = 0.85f)
+                                ),
+                                center = Offset(cx - r * 0.35f, dropY - r * 0.35f),
+                                radius = r * 1.4f
                             ),
-                            radius = 14.dp.toPx(),
+                            radius = r,
                             center = Offset(cx, dropY)
                         )
                     } else {
-                        val rippleFrac = ((splashProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
-                        val maxR = size.maxDimension * 0.68f
-                        val alpha = (1f - rippleFrac) * 0.65f
+                        val rippleFrac = ((splashProgress - 0.32f) / 0.68f).coerceIn(0f, 1f)
+                        val maxR = size.maxDimension * 0.92f
+
+                        val flashAlpha = (1f - rippleFrac) * 0.46f
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = flashAlpha),
+                                    primary.copy(alpha = flashAlpha * 0.78f),
+                                    primary.copy(alpha = flashAlpha * 0.25f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(cx, centerY),
+                                radius = maxR * (0.35f + 0.85f * rippleFrac)
+                            )
+                        )
+
+                        val ringAlpha = (1f - rippleFrac) * 0.85f
                         drawCircle(
-                            color = primary.copy(alpha = alpha),
+                            color = Color.White.copy(alpha = ringAlpha),
                             radius = maxR * rippleFrac,
                             center = Offset(cx, centerY),
-                            style = Stroke(width = 4.dp.toPx() * (1f - rippleFrac * 0.6f))
+                            style = Stroke(width = 4.5.dp.toPx() * (1f - rippleFrac * 0.65f))
                         )
                         drawCircle(
-                            color = Color.White.copy(alpha = alpha * 0.7f),
-                            radius = maxR * (rippleFrac * 0.72f),
+                            color = primary.copy(alpha = ringAlpha * 0.9f),
+                            radius = maxR * (rippleFrac * 0.74f),
+                            center = Offset(cx, centerY),
+                            style = Stroke(width = 3.dp.toPx())
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = ringAlpha * 0.65f),
+                            radius = maxR * (rippleFrac * 0.46f),
                             center = Offset(cx, centerY),
                             style = Stroke(width = 2.dp.toPx())
                         )
+                        for (k in 0 until 8) {
+                            val angle = (k * Math.PI / 4.0)
+                            val dist = (28.dp.toPx() + 140.dp.toPx() * rippleFrac)
+                            val mx = cx + (Math.cos(angle) * dist).toFloat()
+                            val my = centerY + (Math.sin(angle) * dist).toFloat()
+                            drawCircle(
+                                color = Color.White.copy(alpha = ringAlpha * 0.85f),
+                                radius = 4.dp.toPx() * (1f - rippleFrac * 0.6f),
+                                center = Offset(mx, my)
+                            )
+                        }
                     }
                 }
             }
         }
 
         RefreshThemeMode.AURORA_RIM -> {
-            // Edge-to-edge 4-side display perimeter light comet tracking pull, then racing fast + splash!
             val perimeterFrac = if (isRefreshing || justFinished) fastLoop else (frac * 0.85f).coerceIn(0f, 1f)
             Canvas(modifier = modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
                 val perim = 2f * (w + h)
-                val segLen = perim * 0.22f
+                val segLen = perim * 0.28f
                 val headDist = perim * perimeterFrac
 
                 fun pointAt(d: Float): Offset {
                     val m = ((d % perim) + perim) % perim
                     return when {
-                        m <= w -> Offset(m, 2.dp.toPx())
-                        m <= w + h -> Offset(w - 2.dp.toPx(), m - w)
-                        m <= 2 * w + h -> Offset(w - (m - w - h), h - 2.dp.toPx())
-                        else -> Offset(2.dp.toPx(), h - (m - 2 * w - h))
+                        m <= w -> Offset(m, 3.dp.toPx())
+                        m <= w + h -> Offset(w - 3.dp.toPx(), m - w)
+                        m <= 2 * w + h -> Offset(w - (m - w - h), h - 3.dp.toPx())
+                        else -> Offset(3.dp.toPx(), h - (m - 2 * w - h))
                     }
                 }
 
-                val steps = 18
+                val steps = 22
                 for (i in 0 until steps) {
                     val f1 = i / steps.toFloat()
                     val f2 = (i + 1) / steps.toFloat()
                     val p1 = pointAt(headDist - segLen * (1f - f1))
                     val p2 = pointAt(headDist - segLen * (1f - f2))
                     drawLine(
-                        color = if (f2 > 0.7f) Color.White.copy(alpha = f2 * 0.9f) else primary.copy(alpha = f2 * 0.9f),
+                        color = primary.copy(alpha = f2 * 0.55f),
                         start = p1,
                         end = p2,
-                        strokeWidth = 4.dp.toPx() * (0.4f + 0.6f * f2),
+                        strokeWidth = 10.dp.toPx() * f2,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = Color.White.copy(alpha = f2 * 0.95f),
+                        start = p1,
+                        end = p2,
+                        strokeWidth = 3.5.dp.toPx() * (0.4f + 0.6f * f2),
                         cap = StrokeCap.Round
                     )
                 }
                 if (isRefreshing || justFinished) {
-                    val flashAlpha = (1f - splashProgress) * 0.14f
-                    drawRect(color = primary.copy(alpha = flashAlpha))
+                    val flashAlpha = (1f - splashProgress) * 0.34f
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.White.copy(alpha = flashAlpha * 0.8f), primary.copy(alpha = flashAlpha), Color.Transparent),
+                            center = center,
+                            radius = size.maxDimension * 0.85f
+                        )
+                    )
                 }
             }
         }
