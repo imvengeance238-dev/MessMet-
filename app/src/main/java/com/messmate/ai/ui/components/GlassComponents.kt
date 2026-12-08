@@ -199,7 +199,7 @@ fun LiquidGlassCard(
     }
     val enterProgress by animateFloatAsState(
         targetValue = if (appeared || !animateEntrance || reducedMotion) 1f else 0f,
-        animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
         label = "cardGlassEnter"
     )
 
@@ -210,7 +210,7 @@ fun LiquidGlassCard(
         animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
         label = "cardGlassPress"
     )
-    val combinedScale = pressScale * (0.94f + 0.06f * enterProgress)
+    val combinedScale = pressScale * (0.91f + 0.09f * enterProgress)
     val animatedModifier = if (reducedMotion || !animateSize) {
         modifier
     } else {
@@ -224,8 +224,8 @@ fun LiquidGlassCard(
                 this.shape = shape
                 scaleX = combinedScale
                 scaleY = combinedScale
-                translationY = (1f - enterProgress) * 44f
-                alpha = 0.52f + 0.48f * enterProgress
+                translationY = (1f - enterProgress) * 72f
+                alpha = 0.38f + 0.62f * enterProgress
             }
             .then(
                 if (onClick != null) {
@@ -1090,13 +1090,30 @@ fun MandatoryUpdateOverlay(
                     "A new version of MessMate AI is available. Please update now to continue using the app.",
                 style = MaterialTheme.typography.bodyMedium
             )
-            if (update.releaseNotes.isNotBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    update.releaseNotes.take(260),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            val displayNotes = update.releaseNotes.ifBlank {
+                if (isBn) "• নতুন ফিচার ও পারফরম্যান্স উন্নয়ন\n• আরও স্মুথ Liquid Glass অ্যানিমেশন"
+                else "• New features & performance improvements\n• Smoother Liquid Glass animations"
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.09f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        if (isBn) "এই আপডেটে নতুন যা থাকছে:" else "What's New:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = primaryColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        displayNotes.take(320),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(14.dp))
             when (downloadState) {

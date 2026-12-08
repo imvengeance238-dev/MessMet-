@@ -84,7 +84,7 @@ data class AppStrings(
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
     AppLanguage.ENGLISH -> AppStrings(
-        appName = "MessMate AI",
+        appName = "MessMate",
         navHome = "Home",
         navMeals = "Meals",
         navMarket = "Market",
@@ -161,7 +161,7 @@ fun stringsFor(language: AppLanguage): AppStrings = when (language) {
     )
 
     AppLanguage.BANGLA -> AppStrings(
-        appName = "MessMate AI",
+        appName = "MessMate",
         navHome = "হোম",
         navMeals = "মিল",
         navMarket = "বাজার",

@@ -8,7 +8,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -99,8 +98,7 @@ fun MessMateAppRoot(
         AnimatedContent(
             targetState = session.entryDestination,
             transitionSpec = {
-                (fadeIn(tween(300)) + scaleIn(initialScale = 0.97f, animationSpec = tween(300)))
-                    .togetherWith(fadeOut(tween(200)))
+                fadeIn(tween(280)) togetherWith fadeOut(tween(240))
             },
             label = "root_transition"
         ) { dest ->
@@ -523,20 +521,20 @@ private fun AuthenticatedMainScaffold(
                             scaleX = 1f - rubberStretch * 0.01f
                         },
                 enterTransition = {
-                    fadeIn(animationSpec = tween(220)) +
-                        slideInHorizontally(animationSpec = tween(240)) { fullWidth -> fullWidth / 12 }
+                    fadeIn(animationSpec = tween(320)) +
+                        slideInHorizontally(animationSpec = tween(340)) { fullWidth -> fullWidth / 12 }
                 },
                 exitTransition = {
-                    fadeOut(animationSpec = tween(180)) +
-                        slideOutHorizontally(animationSpec = tween(220)) { fullWidth -> -fullWidth / 16 }
+                    fadeOut(animationSpec = tween(240)) +
+                        slideOutHorizontally(animationSpec = tween(320)) { fullWidth -> -fullWidth / 16 }
                 },
                 popEnterTransition = {
-                    fadeIn(animationSpec = tween(220)) +
-                        slideInHorizontally(animationSpec = tween(240)) { fullWidth -> -fullWidth / 12 }
+                    fadeIn(animationSpec = tween(320)) +
+                        slideInHorizontally(animationSpec = tween(340)) { fullWidth -> -fullWidth / 12 }
                 },
                 popExitTransition = {
-                    fadeOut(animationSpec = tween(180)) +
-                        slideOutHorizontally(animationSpec = tween(220)) { fullWidth -> fullWidth / 16 }
+                    fadeOut(animationSpec = tween(240)) +
+                        slideOutHorizontally(animationSpec = tween(320)) { fullWidth -> fullWidth / 16 }
                 }
             ) {
                 composable("dashboard") {
