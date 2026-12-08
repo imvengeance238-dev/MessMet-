@@ -536,6 +536,7 @@ fun SettingsAndAdminScreen(
     onLeaveMess: () -> Unit,
     onDeleteMess: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
+    onRefreshThemeChange: (RefreshThemeMode) -> Unit = {},
     onLanguageChange: (AppLanguage) -> Unit,
     onReducedMotionChange: (Boolean) -> Unit,
     onNotificationsChange: (Boolean) -> Unit,
@@ -550,6 +551,7 @@ fun SettingsAndAdminScreen(
     var transferTargetUid by remember { mutableStateOf<String?>(null) }
     var showRenameMessDialog by remember { mutableStateOf(false) }
     var showDeleteMessConfirm by remember { mutableStateOf(false) }
+    var showRefreshThemeDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -656,6 +658,14 @@ fun SettingsAndAdminScreen(
                     title = "App Tour & Guide",
                     subtitle = "Step-by-step walkthrough of MessMate AI",
                     onClick = onReplayAppTour
+                )
+                HorizontalDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Waves,
+                    title = "Pull to Refresh Theme",
+                    subtitle = if (settings.language == AppLanguage.BANGLA) settings.refreshTheme.titleBn else settings.refreshTheme.titleEn,
+                    onClick = { showRefreshThemeDialog = true }
                 )
                 HorizontalDivider()
 
@@ -874,6 +884,61 @@ fun SettingsAndAdminScreen(
                 GlassPillButton(text = "Cancel", primary = false, onClick = { showRenameMessDialog = false }, modifier = Modifier.weight(1f))
                 GlassPillButton(text = "Save", primary = true, enabled = newMessName.isNotBlank(), onClick = { onRenameMess(newMessName); showRenameMessDialog = false }, modifier = Modifier.weight(1f))
             }
+        }
+    }
+
+    if (showRefreshThemeDialog) {
+        val isBn = settings.language == AppLanguage.BANGLA
+        GlassModalDialog(onDismissRequest = { showRefreshThemeDialog = false }) {
+            Text(
+                "Pull to Refresh Theme",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            RefreshThemeMode.entries.forEach { mode ->
+                val selected = settings.refreshTheme == mode
+                Surface(
+                    onClick = {
+                        onRefreshThemeChange(mode)
+                        showRefreshThemeDialog = false
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f)
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = selected, onClick = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (isBn) mode.titleBn else mode.titleEn,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                mode.descBn,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            GlassPillButton(
+                text = if (isBn) "বন্ধ করুন" else "Close",
+                onClick = { showRefreshThemeDialog = false },
+                primary = false,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.messmate.ai.domain.model.AppLanguage
 import com.messmate.ai.domain.model.AppSettings
+import com.messmate.ai.domain.model.RefreshThemeMode
 import com.messmate.ai.domain.model.ThemeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +29,7 @@ class SettingsDataStore @Inject constructor(
     private val notificationsKey = booleanPreferencesKey("notifications_enabled")
     private val activeMonthKey = stringPreferencesKey("active_month_key")
     private val hasSeenTourKey = booleanPreferencesKey("has_seen_app_tour")
+    private val refreshThemeKey = stringPreferencesKey("refresh_theme")
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
         val currentMonth = YearMonth.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))
@@ -42,7 +44,10 @@ class SettingsDataStore @Inject constructor(
             notificationsEnabled = prefs[notificationsKey] ?: true,
             currencySymbol = "৳",
             activeMonthKey = prefs[activeMonthKey]?.takeIf { it.isNotBlank() } ?: currentMonth,
-            hasSeenAppTour = prefs[hasSeenTourKey] ?: false
+            hasSeenAppTour = prefs[hasSeenTourKey] ?: false,
+            refreshTheme = runCatching {
+                RefreshThemeMode.valueOf(prefs[refreshThemeKey] ?: RefreshThemeMode.SHIMMER_WAVE.name)
+            }.getOrDefault(RefreshThemeMode.SHIMMER_WAVE)
         )
     }
 
@@ -68,5 +73,9 @@ class SettingsDataStore @Inject constructor(
 
     suspend fun setHasSeenAppTour(seen: Boolean) {
         context.dataStore.edit { it[hasSeenTourKey] = seen }
+    }
+
+    suspend fun setRefreshTheme(mode: RefreshThemeMode) {
+        context.dataStore.edit { it[refreshThemeKey] = mode.name }
     }
 }

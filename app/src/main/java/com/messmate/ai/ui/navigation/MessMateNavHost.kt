@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -59,8 +58,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.model.MemberRole
+import com.messmate.ai.domain.model.RefreshThemeMode
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
 import com.messmate.ai.ui.components.LiquidGlassIndication
+import com.messmate.ai.ui.components.LiquidGlassPullIndicator
 import com.messmate.ai.ui.components.LiquidGlassToastBanner
 import com.messmate.ai.ui.components.MandatoryUpdateOverlay
 import com.messmate.ai.ui.components.SpotlightAppTourOverlay
@@ -175,6 +176,7 @@ private fun AuthenticatedMainScaffold(
     val context = LocalContext.current
     val s = LocalStrings.current
     val isRefreshing by mainViewModel.isRefreshing.collectAsStateWithLifecycle()
+    val ptrState = rememberPullToRefreshState()
     val updateCheckMessage by mainViewModel.updateCheckMessage.collectAsStateWithLifecycle()
     val navPrefs = remember { context.getSharedPreferences("messmate_nav_state", Context.MODE_PRIVATE) }
     val savedStartRoute = remember {
@@ -261,6 +263,8 @@ private fun AuthenticatedMainScaffold(
                     actions = {
                         SyncStatusBadge(
                             syncStatus = session.syncStatus,
+                            isMorphingRefreshing = (session.settings.refreshTheme == RefreshThemeMode.HEADER_MORPH) &&
+                                (isRefreshing || ptrState.distanceFraction > 0.1f),
                             onSyncClick = mainViewModel::triggerManualSync
                         )
                         if (currentRoute != "reports") {
@@ -427,64 +431,18 @@ private fun AuthenticatedMainScaffold(
         ) { innerPadding ->
 
 
-            val ptrState = rememberPullToRefreshState()
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = mainViewModel::triggerManualRefresh,
                 state = ptrState,
                 modifier = Modifier.padding(top = innerPadding.calculateTopPadding()).imePadding(),
                 indicator = {
-                    val pullFrac = ptrState.distanceFraction.coerceIn(0f, 1.3f)
-                    if (isRefreshing || pullFrac > 0.08f) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            val glassInd = LocalGlassPalette.current
-                            Surface(
-                                shape = RoundedCornerShape(22.dp),
-                                color = glassInd.glassSurfaceElevated.copy(alpha = 0.55f),
-                                border = BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = if (isRefreshing) 0.7f else 0.35f)
-                                ),
-                                shadowElevation = 0.dp
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    if (isRefreshing) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(14.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            "সিঙ্ক হচ্ছে...",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    } else {
-                                        Icon(
-                                            Icons.Outlined.Sync,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Text(
-                                            if (pullFrac >= 1f) "ছেড়ে দিন" else "রিফ্রেশ করতে টানুন",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    LiquidGlassPullIndicator(
+                        theme = session.settings.refreshTheme,
+                        isRefreshing = isRefreshing,
+                        pullFraction = ptrState.distanceFraction,
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
                 }
             ) {
                 NavHost(
@@ -523,6 +481,7 @@ private fun AuthenticatedMainScaffold(
                         onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
                         onRegisterTourTarget = { k, r -> tourTargets[k] = r },
                         tourActiveTargetKey = activeTourTargetKey,
+                        onShowToast = mainViewModel::showBannerToast,
                         onNavigateRoute = { route -> navController.navigate(route) { launchSingleTop = true } }
                     )
                 }
@@ -832,6 +791,7 @@ private fun AuthenticatedMainScaffold(
                         onLeaveMess = mainViewModel::leaveCurrentMess,
                         onDeleteMess = mainViewModel::deleteCurrentMess,
                         onThemeChange = mainViewModel::setThemeMode,
+                        onRefreshThemeChange = mainViewModel::setRefreshTheme,
                         onLanguageChange = mainViewModel::setLanguage,
                         onReducedMotionChange = mainViewModel::setReducedMotion,
                         onNotificationsChange = mainViewModel::setNotificationsEnabled,

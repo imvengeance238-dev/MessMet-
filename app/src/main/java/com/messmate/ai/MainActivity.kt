@@ -15,6 +15,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.messmate.ai.ui.navigation.MessMateAppRoot
 import com.messmate.ai.ui.theme.MessMateTheme
@@ -67,6 +69,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val mainViewModel: MainViewModel = hiltViewModel()
             val session by mainViewModel.sessionState.collectAsStateWithLifecycle()
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                mainViewModel.checkAppUpdate(manual = false)
+            }
 
             MessMateTheme(
                 themeMode = session.settings.themeMode,

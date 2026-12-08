@@ -1,6 +1,5 @@
 package com.messmate.ai.ui.screens
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -26,7 +25,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -46,13 +44,13 @@ fun DashboardScreen(
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onNavigateRoute: (String) -> Unit,
+    onShowToast: (String) -> Unit = {},
     tourActiveTargetKey: String? = null,
     onRegisterTourTarget: (String, Rect) -> Unit = { _, _ -> }
 ) {
     val glass = LocalGlassPalette.current
     val s = LocalStrings.current
     val clipboard = LocalClipboardManager.current
-    val context = LocalContext.current
     val listState = rememberLazyListState()
 
     LaunchedEffect(tourActiveTargetKey, showHandoverReminder) {
@@ -96,7 +94,7 @@ fun DashboardScreen(
                                 IconButton(
                                     onClick = {
                                         clipboard.setText(AnnotatedString(mess.inviteCode))
-                                        Toast.makeText(context, s.copiedToast, Toast.LENGTH_SHORT).show()
+                                        onShowToast(s.copiedToast)
                                     },
                                     modifier = Modifier.size(28.dp)
                                 ) {
