@@ -335,7 +335,7 @@ private fun AuthenticatedMainScaffold(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(30.dp),
-                        color = glass.glassSurfaceElevated.copy(alpha = 0.66f),
+                        color = glass.glassSurfaceElevated.copy(alpha = 0.38f),
                         border = BorderStroke(
                             1.2.dp,
                             Brush.verticalGradient(
