@@ -41,10 +41,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -52,6 +58,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -329,15 +336,19 @@ private fun AuthenticatedMainScaffold(
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(28.dp),
-                        color = glass.glassSurfaceElevated.copy(alpha = 0.28f),
+                        shape = RoundedCornerShape(30.dp),
+                        color = glass.glassSurfaceElevated.copy(alpha = 0.66f),
                         border = BorderStroke(
-                            1.dp,
+                            1.2.dp,
                             Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f))
+                                listOf(
+                                    Color.White.copy(alpha = 0.42f),
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                    Color.White.copy(alpha = 0.14f)
+                                )
                             )
                         ),
-                        shadowElevation = 0.dp,
+                        shadowElevation = 14.dp,
                         tonalElevation = 0.dp,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -376,6 +387,22 @@ private fun AuthenticatedMainScaffold(
                         val highlightedIdx = if (isDraggingBar) {
                             (dragOffsetPx / (barWidthPx / bottomItems.size.toFloat())).toInt().coerceIn(0, bottomItems.lastIndex)
                         } else activeIdx
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .drawBehind {
+                                    drawRoundRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.20f),
+                                                Color.Transparent,
+                                                Color(0xFF2DD4BF).copy(alpha = 0.12f)
+                                            )
+                                        ),
+                                        cornerRadius = CornerRadius(30.dp.toPx(), 30.dp.toPx())
+                                    )
+                                }
+                        ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -429,6 +456,7 @@ private fun AuthenticatedMainScaffold(
                                 }
                             }
                         }
+                        }
                     }
                 }
             }
@@ -454,11 +482,40 @@ private fun AuthenticatedMainScaffold(
                     animationSpec = spring(dampingRatio = 0.42f, stiffness = 280f),
                     label = "ptr_rubber_bounce"
                 )
+                val blockFlingRefreshConnection = remember {
+                    object : NestedScrollConnection {
+                        private var scrolledContentThisGesture = false
+
+                        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                            if (source == NestedScrollSource.UserInput && available.y < 0f) {
+                                scrolledContentThisGesture = false
+                            }
+                            return Offset.Zero
+                        }
+
+                        override fun onPostScroll(
+                            consumed: Offset,
+                            available: Offset,
+                            source: NestedScrollSource
+                        ): Offset {
+                            if (consumed.y != 0f) {
+                                scrolledContentThisGesture = true
+                            }
+                            return if (scrolledContentThisGesture && available.y > 0f) available else Offset.Zero
+                        }
+
+                        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                            scrolledContentThisGesture = false
+                            return available
+                        }
+                    }
+                }
                 NavHost(
                     navController = navController,
                     startDestination = "dashboard",
                     modifier = Modifier
                         .fillMaxSize()
+                        .nestedScroll(blockFlingRefreshConnection)
                         .graphicsLayer {
                             transformOrigin = TransformOrigin(0.5f, 0f)
                             translationY = rubberStretch * 34f
