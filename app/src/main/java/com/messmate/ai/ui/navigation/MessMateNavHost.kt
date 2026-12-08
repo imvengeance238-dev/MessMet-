@@ -3,11 +3,15 @@ package com.messmate.ai.ui.navigation
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -441,14 +445,26 @@ private fun AuthenticatedMainScaffold(
                         theme = session.settings.refreshTheme,
                         isRefreshing = isRefreshing,
                         pullFraction = ptrState.distanceFraction,
-                        modifier = Modifier.align(Alignment.TopCenter)
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             ) {
+                val rubberStretch by animateFloatAsState(
+                    targetValue = if (isRefreshing) 0.35f else ptrState.distanceFraction.coerceIn(0f, 1.25f),
+                    animationSpec = spring(dampingRatio = 0.42f, stiffness = 280f),
+                    label = "ptr_rubber_bounce"
+                )
                 NavHost(
                     navController = navController,
                     startDestination = "dashboard",
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            transformOrigin = TransformOrigin(0.5f, 0f)
+                            translationY = rubberStretch * 34f
+                            scaleY = 1f + rubberStretch * 0.032f
+                            scaleX = 1f - rubberStretch * 0.01f
+                        },
                 enterTransition = {
                     fadeIn(animationSpec = tween(220)) +
                         slideInHorizontally(animationSpec = tween(240)) { fullWidth -> fullWidth / 12 }
