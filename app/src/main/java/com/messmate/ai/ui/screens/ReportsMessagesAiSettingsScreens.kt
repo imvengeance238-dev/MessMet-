@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import com.messmate.ai.BuildConfig
@@ -63,7 +64,7 @@ fun ReportsScreen(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (exportStatus != null) {
@@ -173,7 +174,10 @@ fun PrivateMessagesScreen(
             if (memberList.isEmpty()) {
                 EmptyStateGlass(Icons.Outlined.Forum, "No member conversations", "Members will appear here once they join the mess.")
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    contentPadding = PaddingValues(bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     items(memberList, key = { it.uid }) { member ->
                         val conv = convMap[member.uid]
                         LiquidGlassCard(
@@ -378,6 +382,10 @@ fun PrivateMessagesScreen(
                     Icon(Icons.Outlined.Send, "Send")
                 }
             }
+            val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            if (!imeVisible) {
+                Spacer(modifier = Modifier.navigationBarsPadding().height(76.dp))
+            }
         }
     }
 
@@ -545,7 +553,7 @@ fun SettingsAndAdminScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Profile Header Card

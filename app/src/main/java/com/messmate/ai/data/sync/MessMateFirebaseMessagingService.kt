@@ -27,7 +27,14 @@ class MessMateFirebaseMessagingService : FirebaseMessagingService() {
             ?: remoteMessage.notification?.body
             ?: "New mess update"
         val notifId = (remoteMessage.messageId ?: "$title:$body").hashCode()
-        notificationHelper.showNotification(notifId, title, body)
+        val messId = remoteMessage.data["mess_id"].orEmpty()
+        val convId = remoteMessage.data["conversation_id"].orEmpty()
+        val sender = remoteMessage.data["sender_name"] ?: title
+        if (messId.isNotBlank() && convId.isNotBlank()) {
+            notificationHelper.showChatNotification(notifId, sender, body, messId, convId)
+        } else {
+            notificationHelper.showNotification(notifId, title, body)
+        }
     }
 
     override fun onNewToken(token: String) {
