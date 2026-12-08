@@ -11,6 +11,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import org.json.JSONObject
 import java.util.UUID
 import javax.inject.Inject
@@ -42,12 +44,26 @@ class NotificationReplyReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             runCatching {
+                val resolvedConvId = if (conversationId.startsWith("AUTO:")) {
+                    val senderHint = conversationId.removePrefix("AUTO:").trim()
+                    val msgs = supabaseDataSource.getByColumn(SupabaseTables.MESSAGES, "mess_id", messId)
+                    msgs.sortedByDescending { it["sent_at"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L }
+                        .firstOrNull { m ->
+                            val sName = m["sender_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                            val sUid = m["sender_uid"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                            sUid != senderUid && (senderHint.isBlank() || sName.equals(senderHint, ignoreCase = true))
+                        }?.get("conversation_id")?.jsonPrimitive?.contentOrNull
+                        ?: "${messId}_$senderUid"
+                } else {
+                    conversationId
+                }
+
                 val now = System.currentTimeMillis()
                 val msgId = UUID.randomUUID().toString()
                 val payload = JSONObject().apply {
                     put("id", msgId)
                     put("mess_id", messId)
-                    put("conversation_id", conversationId)
+                    put("conversation_id", resolvedConvId)
                     put("sender_uid", senderUid)
                     put("sender_name", if (isAdmin) "Admin" else "Member")
                     put("sender_role", if (isAdmin) "ADMIN" else "MEMBER")

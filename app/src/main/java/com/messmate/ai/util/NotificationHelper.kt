@@ -155,6 +155,7 @@ class NotificationHelper @Inject constructor(
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setGroup("messmate_chat_group")
+            .addAction(R.drawable.ic_launcher_foreground, "খুলুন", launchAppPendingIntent())
             .setContentIntent(launchAppPendingIntent())
             .setAutoCancel(true)
             .build()
