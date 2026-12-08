@@ -267,10 +267,12 @@ class MessRealtimeSyncManager @Inject constructor(
                     } else if (seenMessageIds.add(m.id)) {
                         val threadMemberUid = m.conversationId.removePrefix("${messId}_")
                         if (notificationsEnabled && myUid != null && m.senderUid != myUid && (isAdmin || threadMemberUid == myUid)) {
-                            notificationHelper.showNotification(
-                                m.id.hashCode(),
-                                "Message from ${m.senderName}",
-                                m.text
+                            notificationHelper.showChatNotification(
+                                id = m.id.hashCode(),
+                                senderName = m.senderName,
+                                messageText = m.text,
+                                messId = messId,
+                                conversationId = m.conversationId
                             )
                         }
                     }
@@ -305,7 +307,13 @@ class MessRealtimeSyncManager @Inject constructor(
                             val isAdmin = myUid != null && myUid == currentAdminUid
                             val threadMemberUid = convId.removePrefix("${messId}_")
                             if (myUid != null && senderUid != myUid && (isAdmin || threadMemberUid == myUid)) {
-                                notificationHelper.showNotification(record.str("id").hashCode(), "Message from $senderName", text)
+                                notificationHelper.showChatNotification(
+                                    id = record.str("id").hashCode(),
+                                    senderName = senderName,
+                                    messageText = text,
+                                    messId = messId,
+                                    conversationId = convId
+                                )
                             }
                         } else if (notificationsEnabled && table == SupabaseTables.MEAL_REQUESTS) {
                             val myUid = currentUserUid

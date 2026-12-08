@@ -35,6 +35,10 @@
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="messmate_fcm_sound_v3" />
 
+        <receiver
+            android:name=".data.sync.NotificationReplyReceiver"
+            android:exported="false" />
+
         <service
             android:name=".data.sync.MessLiveNotificationService"
             android:exported="false"

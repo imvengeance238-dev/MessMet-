@@ -13,9 +13,12 @@ import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
+import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import com.messmate.ai.MainActivity
 import com.messmate.ai.R
+import com.messmate.ai.data.sync.NotificationReplyReceiver
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -29,6 +32,10 @@ class NotificationHelper @Inject constructor(
         const val CHANNEL_REMINDERS = "messmate_reminders_v2"
         const val CHANNEL_LIVE_SYNC = "messmate_live_sync"
         const val LIVE_SYNC_NOTIFICATION_ID = 9001
+        const val KEY_TEXT_REPLY = "key_text_reply"
+        const val EXTRA_MESS_ID = "extra_mess_id"
+        const val EXTRA_CONVERSATION_ID = "extra_conversation_id"
+        const val EXTRA_NOTIF_ID = "extra_notif_id"
     }
 
     fun ensureChannels() {
@@ -74,7 +81,7 @@ class NotificationHelper @Inject constructor(
 
     private fun launchAppPendingIntent(): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         return PendingIntent.getActivity(
             context,
@@ -98,6 +105,62 @@ class NotificationHelper @Inject constructor(
             .build()
     }
 
+    fun showChatNotification(
+        id: Int,
+        senderName: String,
+        messageText: String,
+        messId: String,
+        conversationId: String
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        ensureChannels()
+        val remoteInput = RemoteInput.Builder(KEY_TEXT_REPLY)
+            .setLabel("উত্তর লিখুন...")
+            .build()
+
+        val replyIntent = Intent(context, NotificationReplyReceiver::class.java).apply {
+            putExtra(EXTRA_MESS_ID, messId)
+            putExtra(EXTRA_CONVERSATION_ID, conversationId)
+            putExtra(EXTRA_NOTIF_ID, id)
+        }
+        val replyPendingIntent = PendingIntent.getBroadcast(
+            context,
+            id,
+            replyIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        )
+        val replyAction = NotificationCompat.Action.Builder(
+            R.drawable.ic_launcher_foreground,
+            "উত্তর দিন",
+            replyPendingIntent
+        ).addRemoteInput(remoteInput).setAllowGeneratedReplies(true).build()
+
+        val sender = Person.Builder().setName(senderName).build()
+        val style = NotificationCompat.MessagingStyle(sender)
+            .setConversationTitle(senderName)
+            .addMessage(messageText, System.currentTimeMillis(), sender)
+
+        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val notification = NotificationCompat.Builder(context, CHANNEL_UPDATES)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setColor(0xFF2DD4BF.toInt())
+            .setStyle(style)
+            .addAction(replyAction)
+            .setSound(soundUri)
+            .setVibrate(longArrayOf(0, 250, 120, 250))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setGroup("messmate_chat_group")
+            .setContentIntent(launchAppPendingIntent())
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(context).notify(id, notification)
+    }
+
     fun showNotification(
         id: Int,
         title: String,
@@ -114,9 +177,10 @@ class NotificationHelper @Inject constructor(
         val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setColor(0xFF2DD4BF.toInt())
             .setContentTitle(title)
             .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body).setBigContentTitle(title))
             .setSound(soundUri)
             .setVibrate(longArrayOf(0, 250, 120, 250))
             .setPriority(NotificationCompat.PRIORITY_HIGH)

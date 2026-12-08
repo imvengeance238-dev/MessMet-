@@ -84,7 +84,10 @@ fun PaymentsScreen(
         if (payments.isEmpty() && personalMarketPurchases.isEmpty()) {
             EmptyStateGlass(Icons.Outlined.Payments, "No payments recorded", "Cash payments and market credits for $monthKey will appear here.")
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 items(payments, key = { "pay_${it.id}" }) { p ->
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -328,7 +331,10 @@ fun MonthlyBillsScreen(
         } else if (summary.bills.isEmpty()) {
             EmptyStateGlass(Icons.Outlined.Receipt, "No bills generated", "Add members and activity to view itemized monthly bills.")
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 val showRate = isClosed || (isAdmin && previewMealRate)
                 items(summary.bills, key = { it.id }) { bill ->
                     val fixedCharges = bill.gasCharge + bill.rentCharge + bill.otherExpenseShare

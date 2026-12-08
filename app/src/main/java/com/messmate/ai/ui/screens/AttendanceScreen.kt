@@ -146,7 +146,10 @@ fun AttendanceScreen(
                 val recordMap = remember(dateAttendance) {
                     dateAttendance.associateBy { "${it.memberUid}_${it.mealPeriod.name}" }
                 }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    contentPadding = PaddingValues(bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     items(members, key = { it.uid }) { member ->
                         LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                             Text(member.fullName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -196,7 +199,10 @@ fun AttendanceScreen(
             if (visibleRequests.isEmpty()) {
                 EmptyStateGlass(Icons.Outlined.Inbox, "No meal requests", "Cancellation requests appear here.")
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    contentPadding = PaddingValues(bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     items(visibleRequests, key = { it.id }) { req ->
                         LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

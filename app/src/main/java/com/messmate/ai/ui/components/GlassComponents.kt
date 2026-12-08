@@ -1021,7 +1021,7 @@ fun MandatoryUpdateOverlay(
                 Icon(Icons.Outlined.SystemUpdate, contentDescription = null, tint = primaryColor, modifier = Modifier.size(28.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        if (isBn) "নতুন আপডেট বাধ্যতামূলক" else "Mandatory Update Required",
+                        if (isBn) "নতুন আপডেট (v${update.latestVersion})" else "Update Ready (v${update.latestVersion})",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -1036,7 +1036,7 @@ fun MandatoryUpdateOverlay(
             Spacer(modifier = Modifier.height(10.dp))
             Text(
                 if (isBn)
-                    "অ্যাপটির নতুন ভার্সন প্রকাশিত হয়েছে। চালু রাখতে অনুগ্রহ করে এখনই আপডেট করুন।"
+                    "নতুন ভার্সন পাওয়া গেছে। চালিয়ে যেতে এখনই আপডেট করুন।"
                 else
                     "A new version of MessMate AI is available. Please update now to continue using the app.",
                 style = MaterialTheme.typography.bodyMedium
@@ -1099,6 +1099,52 @@ fun MandatoryUpdateOverlay(
                         primary = true
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun LiquidGlassToastBanner(
+    message: String?,
+    modifier: Modifier = Modifier
+) {
+    if (message.isNullOrBlank()) return
+    val glass = LocalGlassPalette.current
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = glass.glassSurfaceElevated.copy(alpha = 0.56f),
+            border = BorderStroke(
+                1.dp,
+                Brush.verticalGradient(
+                    listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), glass.glassBorderBottom)
+                )
+            ),
+            shadowElevation = 0.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
         }
     }

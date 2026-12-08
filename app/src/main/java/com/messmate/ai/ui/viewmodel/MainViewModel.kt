@@ -70,6 +70,8 @@ class MainViewModel @Inject constructor(
 ) : ViewModel() {
 
     private var lastLiveServiceKey: String? = null
+    private val _isHydratingSession = MutableStateFlow(true)
+    @Volatile private var hasReachedHomeOnce = false
 
     private val _pendingUpdate = MutableStateFlow<AppUpdateInfo?>(null)
     val pendingUpdate: StateFlow<AppUpdateInfo?> = _pendingUpdate.asStateFlow()
@@ -121,7 +123,8 @@ class MainViewModel @Inject constructor(
         settingsDataStore.settingsFlow,
         syncManager.syncStatus,
         pendingReqCountFlow,
-        unreadMsgsFlow
+        unreadMsgsFlow,
+        _isHydratingSession
     ) { values ->
         val uid = values[0] as String?
         val profile = values[1] as UserProfile?
@@ -132,12 +135,21 @@ class MainViewModel @Inject constructor(
         val pendingReqCount = values[6] as Int
         @Suppress("UNCHECKED_CAST")
         val unreadMsgs = values[7] as List<ChatMessageEntity>
+        val hydrating = values[8] as Boolean
 
         val destination = when {
-            uid == null -> AppEntryDestination.Auth
+            uid == null -> {
+                hasReachedHomeOnce = false
+                AppEntryDestination.Auth
+            }
+            hasReachedHomeOnce -> AppEntryDestination.Home
+            hydrating && (profile == null || mess == null) -> AppEntryDestination.Splash
             profile == null || !profile.profileCompleted -> AppEntryDestination.ProfileCompletion
             profile.activeMessId.isNullOrBlank() || mess == null -> AppEntryDestination.WorkspaceSetup
-            else -> AppEntryDestination.Home
+            else -> {
+                hasReachedHomeOnce = true
+                AppEntryDestination.Home
+            }
         }
         realtimeSyncManager.updateUserContext(uid, mess?.currentAdminUid, settings.notificationsEnabled)
         val serviceKey = if (mess != null && uid != null && settings.notificationsEnabled) {
@@ -206,6 +218,10 @@ class MainViewModel @Inject constructor(
     init {
         syncManager.scheduleUpdateChecks()
         checkAppUpdate()
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(900)
+            _isHydratingSession.value = false
+        }
         viewModelScope.launch {
             settingsDataStore.settingsFlow.first().let { s ->
                 val clamped = clampToCurrentMonth(s.activeMonthKey)

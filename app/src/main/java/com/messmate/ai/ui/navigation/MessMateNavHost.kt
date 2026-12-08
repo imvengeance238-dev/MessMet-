@@ -1,6 +1,6 @@
 package com.messmate.ai.ui.navigation
 
-import android.widget.Toast
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -12,17 +12,18 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.*
@@ -40,8 +42,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +61,7 @@ import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.model.MemberRole
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
 import com.messmate.ai.ui.components.LiquidGlassIndication
+import com.messmate.ai.ui.components.LiquidGlassToastBanner
 import com.messmate.ai.ui.components.MandatoryUpdateOverlay
 import com.messmate.ai.ui.components.SpotlightAppTourOverlay
 import com.messmate.ai.ui.components.ProfileAvatar
@@ -171,10 +176,32 @@ private fun AuthenticatedMainScaffold(
     val s = LocalStrings.current
     val isRefreshing by mainViewModel.isRefreshing.collectAsStateWithLifecycle()
     val updateCheckMessage by mainViewModel.updateCheckMessage.collectAsStateWithLifecycle()
+    val navPrefs = remember { context.getSharedPreferences("messmate_nav_state", Context.MODE_PRIVATE) }
+    val savedStartRoute = remember {
+        navPrefs.getString("last_route", "dashboard")
+            ?.takeIf { it in setOf("dashboard", "attendance", "market", "bills", "messages") }
+            ?: "dashboard"
+    }
+
+    LaunchedEffect(Unit) {
+        if (savedStartRoute != "dashboard") {
+            navController.navigate(savedStartRoute) {
+                popUpTo("dashboard") { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
+    LaunchedEffect(currentRoute) {
+        if (currentRoute in setOf("dashboard", "attendance", "market", "bills", "messages")) {
+            navPrefs.edit().putString("last_route", currentRoute).apply()
+        }
+    }
 
     LaunchedEffect(updateCheckMessage) {
-        updateCheckMessage?.let { msg ->
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        if (updateCheckMessage != null) {
+            kotlinx.coroutines.delay(2800)
             mainViewModel.clearUpdateCheckMessage()
         }
     }
@@ -262,24 +289,85 @@ private fun AuthenticatedMainScaffold(
             bottomBar = {
                 val glass = LocalGlassPalette.current
                 val navHaptic = LocalHapticFeedback.current
+                var barWidthPx by remember { mutableIntStateOf(1) }
+                var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+                var isDraggingBar by remember { mutableStateOf(false) }
+                var lastDragIdx by remember { mutableIntStateOf(-1) }
+                val activeIdx = bottomItems.indexOfFirst { it.first == currentRoute }.coerceAtLeast(0)
+
+                val navigateToTab: (String) -> Unit = { targetRoute ->
+                    if (targetRoute == "dashboard") {
+                        if (!navController.popBackStack("dashboard", inclusive = false)) {
+                            navController.navigate("dashboard") {
+                                popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    } else {
+                        navController.navigate(targetRoute) {
+                            popUpTo("dashboard") { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
                         shape = RoundedCornerShape(28.dp),
-                        color = glass.glassSurfaceElevated.copy(alpha = 0.72f),
+                        color = glass.glassSurfaceElevated.copy(alpha = 0.28f),
                         border = BorderStroke(
                             1.dp,
-                            Brush.verticalGradient(listOf(glass.glassBorderTop, glass.glassBorderBottom))
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f))
+                            )
                         ),
                         shadowElevation = 0.dp,
                         tonalElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { barWidthPx = it.width.coerceAtLeast(1) }
+                            .pointerInput(bottomItems, activeIdx) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = { startOffset ->
+                                        isDraggingBar = true
+                                        dragOffsetPx = startOffset.x
+                                        lastDragIdx = activeIdx
+                                    },
+                                    onDragEnd = {
+                                        isDraggingBar = false
+                                        val tabW = barWidthPx / bottomItems.size.toFloat()
+                                        val targetIdx = (dragOffsetPx / tabW).toInt().coerceIn(0, bottomItems.lastIndex)
+                                        val targetRoute = bottomItems[targetIdx].first
+                                        if (targetRoute != currentRoute) {
+                                            navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            navigateToTab(targetRoute)
+                                        }
+                                    },
+                                    onDragCancel = { isDraggingBar = false },
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragOffsetPx = (dragOffsetPx + dragAmount).coerceIn(0f, barWidthPx.toFloat())
+                                        val tabW = barWidthPx / bottomItems.size.toFloat()
+                                        val hoverIdx = (dragOffsetPx / tabW).toInt().coerceIn(0, bottomItems.lastIndex)
+                                        if (hoverIdx != lastDragIdx) {
+                                            lastDragIdx = hoverIdx
+                                            navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    }
+                                )
+                            }
                     ) {
+                        val highlightedIdx = if (isDraggingBar) {
+                            (dragOffsetPx / (barWidthPx / bottomItems.size.toFloat())).toInt().coerceIn(0, bottomItems.lastIndex)
+                        } else activeIdx
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -287,8 +375,8 @@ private fun AuthenticatedMainScaffold(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            bottomItems.forEach { (route, label, icon) ->
-                                val selected = currentRoute == route
+                            bottomItems.forEachIndexed { idx, (route, label, icon) ->
+                                val selected = idx == highlightedIdx
                                 val badgeCount = when (route) {
                                     "attendance" -> session.pendingRequestsCount
                                     "messages" -> session.unreadMessagesCount
@@ -305,20 +393,12 @@ private fun AuthenticatedMainScaffold(
                                         .onGloballyPositioned { tourTargets["nav_$route"] = it.boundsInRoot() }
                                         .clip(RoundedCornerShape(22.dp))
                                         .background(
-                                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                                             else Color.Transparent
                                         )
                                         .clickable {
                                             navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            if (route == "dashboard") {
-                                                navController.popBackStack("dashboard", inclusive = false)
-                                            } else {
-                                                navController.navigate(route) {
-                                                    popUpTo("dashboard") { saveState = true }
-                                                    launchSingleTop = true
-                                                    restoreState = true
-                                                }
-                                            }
+                                            navigateToTab(route)
                                         }
                                         .padding(vertical = 7.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -347,10 +427,65 @@ private fun AuthenticatedMainScaffold(
         ) { innerPadding ->
 
 
+            val ptrState = rememberPullToRefreshState()
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = mainViewModel::triggerManualRefresh,
-                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding()
+                state = ptrState,
+                modifier = Modifier.padding(top = innerPadding.calculateTopPadding()).imePadding(),
+                indicator = {
+                    val pullFrac = ptrState.distanceFraction.coerceIn(0f, 1.3f)
+                    if (isRefreshing || pullFrac > 0.08f) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val glassInd = LocalGlassPalette.current
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = glassInd.glassSurfaceElevated.copy(alpha = 0.55f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = if (isRefreshing) 0.7f else 0.35f)
+                                ),
+                                shadowElevation = 0.dp
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (isRefreshing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            "সিঙ্ক হচ্ছে...",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Outlined.Sync,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            if (pullFrac >= 1f) "ছেড়ে দিন" else "রিফ্রেশ করতে টানুন",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             ) {
                 NavHost(
                     navController = navController,
@@ -710,6 +845,7 @@ private fun AuthenticatedMainScaffold(
             }
             }
         }
+        LiquidGlassToastBanner(message = updateCheckMessage)
         if (showManualAppTour) {
             SpotlightAppTourOverlay(
                 language = session.settings.language,

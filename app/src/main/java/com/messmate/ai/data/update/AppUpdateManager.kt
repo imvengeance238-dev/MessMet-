@@ -81,7 +81,20 @@ class AppUpdateManager @Inject constructor(
                         }
                     }
                 }
-                val notes = json.optString("body", "").trim()
+                val rawNotes = json.optString("body", "").trim()
+                val notes = rawNotes.lines()
+                    .map { it.replace("**", "").replace("`", "").trim() }
+                    .filter { line ->
+                        line.isNotBlank() &&
+                            !line.contains("http://", ignoreCase = true) &&
+                            !line.contains("https://", ignoreCase = true) &&
+                            !line.contains("SHA-256", ignoreCase = true) &&
+                            !line.contains("Direct download", ignoreCase = true) &&
+                            !line.contains("Signing cert", ignoreCase = true) &&
+                            !line.startsWith("Signed release APK", ignoreCase = true)
+                    }
+                    .take(3)
+                    .joinToString("\n")
                 AppUpdateInfo(latestVersion = tag, downloadUrl = apkUrl, releaseNotes = notes)
             } finally {
                 runCatching { conn.disconnect() }

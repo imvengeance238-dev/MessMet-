@@ -113,7 +113,10 @@ fun MarketScreen(
         if (filtered.isEmpty()) {
             EmptyStateGlass(Icons.Outlined.ShoppingBasket, "No market purchases", "Add daily market items to calculate the meal rate.")
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 items(filtered, key = { it.id }) { item ->
                     LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -342,7 +345,10 @@ fun ExpensesScreen(
             }
             val rentMap = remember(rents) { rents.associateBy { it.memberUid } }
 
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 item(key = "gas_card") {
                     LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
                         Text("Monthly Gas Charge ($monthKey)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -403,7 +409,10 @@ fun ExpensesScreen(
             if (otherExpenses.isEmpty()) {
                 EmptyStateGlass(Icons.Outlined.ReceiptLong, "No other expenses", "Add internet, electricity, maid, or custom shared expenses.")
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    contentPadding = PaddingValues(bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     items(otherExpenses, key = { it.id }) { exp ->
                         LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
