@@ -3,8 +3,15 @@ package com.messmate.ai.ui.components
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Path
+import com.messmate.ai.domain.model.RefreshThemeMode
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.IndicationNodeFactory
@@ -373,11 +380,13 @@ fun MetricTile(
 @Composable
 fun SyncStatusBadge(
     syncStatus: SyncStatusSummary,
+    isMorphingRefreshing: Boolean = false,
     onSyncClick: () -> Unit
 ) {
     val glass = LocalGlassPalette.current
     val s = LocalStrings.current
     val (label, color, icon) = when {
+        isMorphingRefreshing -> Triple("সিঙ্ক হচ্ছে...", MaterialTheme.colorScheme.primary, Icons.Outlined.Sync)
         syncStatus.pendingCount > 0 -> Triple("${syncStatus.pendingCount} ${s.pendingSync}", glass.warning, Icons.Outlined.CloudUpload)
         syncStatus.state == SyncState.ERROR -> Triple(s.syncRetry, glass.negative, Icons.Outlined.CloudOff)
         else -> Triple(s.synced, glass.positive, Icons.Outlined.CloudDone)
@@ -1147,5 +1156,100 @@ fun LiquidGlassToastBanner(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun LiquidGlassPullIndicator(
+    theme: RefreshThemeMode,
+    isRefreshing: Boolean,
+    pullFraction: Float,
+    modifier: Modifier = Modifier
+) {
+    val active = isRefreshing || pullFraction > 0.05f
+    if (!active || theme == RefreshThemeMode.HEADER_MORPH) return
+
+    val primary = MaterialTheme.colorScheme.primary
+    val transition = rememberInfiniteTransition(label = "ptr_anim")
+    val sweep by transition.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ptr_sweep"
+    )
+    val frac = if (isRefreshing) 1f else pullFraction.coerceIn(0f, 1.25f)
+
+    when (theme) {
+        RefreshThemeMode.SHIMMER_WAVE -> {
+            val pos = if (isRefreshing) sweep else (frac * 0.85f)
+            Canvas(modifier = modifier.fillMaxWidth().height(52.dp)) {
+                val x = size.width * pos
+                val w = size.width * 0.42f
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.22f * frac.coerceAtMost(1f)),
+                            primary.copy(alpha = 0.26f * frac.coerceAtMost(1f)),
+                            Color.Transparent
+                        ),
+                        start = Offset(x - w, 0f),
+                        end = Offset(x + w, size.height)
+                    )
+                )
+            }
+        }
+        RefreshThemeMode.LIQUID_DROP -> {
+            Canvas(modifier = modifier.fillMaxWidth().height(64.dp)) {
+                val cx = size.width / 2f
+                val dropH = (16.dp.toPx() + 34.dp.toPx() * frac.coerceAtMost(1.2f))
+                val r = (9.dp.toPx() + 5.dp.toPx() * frac.coerceAtMost(1f))
+                val path = Path().apply {
+                    moveTo(cx - r * 1.4f, 0f)
+                    quadraticTo(cx - r * 0.4f, dropH * 0.45f, cx, dropH)
+                    quadraticTo(cx + r * 0.4f, dropH * 0.45f, cx + r * 1.4f, 0f)
+                    close()
+                }
+                drawPath(
+                    path = path,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(primary.copy(alpha = 0.24f), primary.copy(alpha = 0.56f))
+                    )
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.55f), primary.copy(alpha = 0.35f)),
+                        center = Offset(cx - r * 0.28f, dropH - r * 0.72f),
+                        radius = r * 1.1f
+                    ),
+                    radius = r * 0.72f,
+                    center = Offset(cx, (dropH - r * 0.55f).coerceAtLeast(r))
+                )
+            }
+        }
+        RefreshThemeMode.AURORA_RIM -> {
+            val pos = if (isRefreshing) sweep else (frac * 0.9f)
+            Canvas(modifier = modifier.fillMaxWidth().height(4.dp)) {
+                val x = size.width * pos
+                val span = size.width * 0.38f
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            primary.copy(alpha = 0.9f),
+                            Color.White.copy(alpha = 0.85f),
+                            primary.copy(alpha = 0.9f),
+                            Color.Transparent
+                        ),
+                        startX = x - span,
+                        endX = x + span
+                    )
+                )
+            }
+        }
+        RefreshThemeMode.HEADER_MORPH -> Unit
     }
 }

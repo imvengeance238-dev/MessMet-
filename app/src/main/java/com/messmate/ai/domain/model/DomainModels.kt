@@ -244,6 +244,13 @@ data class AuditLog(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+enum class RefreshThemeMode(val titleBn: String, val titleEn: String, val descBn: String) {
+    SHIMMER_WAVE("গ্লাস শিমার ওয়েভ", "Glass Shimmer Wave", "কার্ডের ওপর দিয়ে কাঁচের আলোর ঝিলিক বয়ে যাবে"),
+    HEADER_MORPH("হেডার স্ট্যাটাস মর্ফ", "Header Status Morph", "ওপরের সিঙ্ক পিলটিই আলোয় জ্বলে রিফ্রেশ দেখাবে"),
+    LIQUID_DROP("লিকুইড ড্রপলেট", "Gooey Glass Drop", "ওপর থেকে স্বচ্ছ কাঁচের ফোঁটা লম্বা হয়ে নামবে"),
+    AURORA_RIM("অরোরা রিম পালস", "Aurora Rim Pulse", "বর্ডার লাইনে টিল-সায়ান আলোর তরঙ্গ দৌড়াবে")
+}
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val language: AppLanguage = AppLanguage.BANGLA,
@@ -251,5 +258,6 @@ data class AppSettings(
     val notificationsEnabled: Boolean = true,
     val currencySymbol: String = "৳",
     val activeMonthKey: String = "",
-    val hasSeenAppTour: Boolean = false
+    val hasSeenAppTour: Boolean = false,
+    val refreshTheme: RefreshThemeMode = RefreshThemeMode.SHIMMER_WAVE
 )

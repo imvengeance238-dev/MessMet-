@@ -17,6 +17,7 @@ import com.messmate.ai.data.sync.MessLiveNotificationService
 import com.messmate.ai.data.sync.SyncManager
 import com.messmate.ai.data.update.AppUpdateInfo
 import com.messmate.ai.data.update.AppUpdateManager
+import com.messmate.ai.data.update.UpdateCheckResult
 import com.messmate.ai.data.update.UpdateDownloadState
 import com.messmate.ai.ui.components.clampToCurrentMonth
 import com.messmate.ai.ui.components.realCurrentMonthKey
@@ -72,6 +73,7 @@ class MainViewModel @Inject constructor(
     private var lastLiveServiceKey: String? = null
     private val _isHydratingSession = MutableStateFlow(true)
     @Volatile private var hasReachedHomeOnce = false
+    private var lastAutoCheckMs = 0L
 
     private val _pendingUpdate = MutableStateFlow<AppUpdateInfo?>(null)
     val pendingUpdate: StateFlow<AppUpdateInfo?> = _pendingUpdate.asStateFlow()
@@ -203,6 +205,10 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { settingsDataStore.setThemeMode(mode) }
     }
 
+    fun setRefreshTheme(mode: RefreshThemeMode) {
+        viewModelScope.launch { settingsDataStore.setRefreshTheme(mode) }
+    }
+
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch { settingsDataStore.setLanguage(language) }
     }
@@ -233,18 +239,40 @@ class MainViewModel @Inject constructor(
     }
 
     fun checkAppUpdate(manual: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!manual && now - lastAutoCheckMs < 45_000L) return
+        lastAutoCheckMs = now
         viewModelScope.launch {
-            val update = appUpdateManager.checkForUpdate()
-            _pendingUpdate.value = update
-            if (manual && update == null) {
-                val isBangla = sessionState.value.settings.language == AppLanguage.BANGLA
-                _updateCheckMessage.value = if (isBangla) {
-                    "আপনি সর্বশেষ ভার্সন (v${BuildConfig.VERSION_NAME}) ব্যবহার করছেন"
-                } else {
-                    "You're on the latest version (v${BuildConfig.VERSION_NAME})"
+            val isBangla = sessionState.value.settings.language == AppLanguage.BANGLA
+            when (val res = appUpdateManager.checkForUpdateResult()) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    _pendingUpdate.value = res.info
+                }
+                UpdateCheckResult.UpToDate -> {
+                    _pendingUpdate.value = null
+                    if (manual) {
+                        _updateCheckMessage.value = if (isBangla) {
+                            "আপনি সর্বশেষ ভার্সন (v${BuildConfig.VERSION_NAME}) ব্যবহার করছেন"
+                        } else {
+                            "You're on the latest version (v${BuildConfig.VERSION_NAME})"
+                        }
+                    }
+                }
+                is UpdateCheckResult.Failed -> {
+                    if (manual) {
+                        _updateCheckMessage.value = if (isBangla) {
+                            "আপডেট চেক করা যায়নি — ইন্টারনেট পরীক্ষা করে আবার চেষ্টা করুন।"
+                        } else {
+                            "Could not check for updates — check your connection and try again."
+                        }
+                    }
                 }
             }
         }
+    }
+
+    fun showBannerToast(msg: String) {
+        _updateCheckMessage.value = msg
     }
 
     fun clearUpdateCheckMessage() {

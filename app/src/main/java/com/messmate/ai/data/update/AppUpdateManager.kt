@@ -27,6 +27,12 @@ data class AppUpdateInfo(
     val releaseNotes: String
 )
 
+sealed interface UpdateCheckResult {
+    data class UpdateAvailable(val info: AppUpdateInfo) : UpdateCheckResult
+    data object UpToDate : UpdateCheckResult
+    data class Failed(val reason: String) : UpdateCheckResult
+}
+
 sealed interface UpdateDownloadState {
     data object Idle : UpdateDownloadState
     data class Downloading(val progressPercent: Int) : UpdateDownloadState
@@ -45,27 +51,35 @@ class AppUpdateManager @Inject constructor(
     companion object {
         private const val RELEASES_API =
             "https://api.github.com/repos/imvengeance238-dev/MessMet-/releases/latest"
+        private const val RELEASES_HTML_LATEST =
+            "https://github.com/imvengeance238-dev/MessMet-/releases/latest"
         private const val FALLBACK_APK_URL =
             "https://github.com/imvengeance238-dev/MessMet-/releases/latest/download/app-release.apk"
         private const val UPDATE_APK_FILENAME = "messmate_update.apk"
     }
 
-    suspend fun checkForUpdate(): AppUpdateInfo? = withContext(Dispatchers.IO) {
-        runCatching {
-            val conn = (URL(RELEASES_API).openConnection() as HttpURLConnection).apply {
+    suspend fun checkForUpdateResult(): UpdateCheckResult = withContext(Dispatchers.IO) {
+        val apiResult = runCatching {
+            val urlWithBust = "$RELEASES_API?t=${System.currentTimeMillis()}"
+            val conn = (URL(urlWithBust).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
+                useCaches = false
                 connectTimeout = 8000
                 readTimeout = 8000
                 setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+                setRequestProperty("Pragma", "no-cache")
                 setRequestProperty("User-Agent", "MessMateAI-Android")
             }
             try {
-                if (conn.responseCode !in 200..299) return@runCatching null
+                val code = conn.responseCode
+                if (code !in 200..299) error("HTTP $code")
                 val bodyStr = conn.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(bodyStr)
                 val tag = json.optString("tag_name", "").trim().removePrefix("v").removePrefix("V")
-                if (tag.isBlank() || compareSemVer(tag, BuildConfig.VERSION_NAME) <= 0) {
-                    return@runCatching null
+                if (tag.isBlank()) error("Missing tag")
+                if (compareSemVer(tag, BuildConfig.VERSION_NAME) <= 0) {
+                    return@runCatching UpdateCheckResult.UpToDate
                 }
 
                 var apkUrl = FALLBACK_APK_URL
@@ -95,12 +109,53 @@ class AppUpdateManager @Inject constructor(
                     }
                     .take(3)
                     .joinToString("\n")
-                AppUpdateInfo(latestVersion = tag, downloadUrl = apkUrl, releaseNotes = notes)
+                UpdateCheckResult.UpdateAvailable(
+                    AppUpdateInfo(latestVersion = tag, downloadUrl = apkUrl, releaseNotes = notes)
+                )
             } finally {
                 runCatching { conn.disconnect() }
             }
-        }.getOrNull()
+        }
+
+        if (apiResult.isSuccess) {
+            return@withContext apiResult.getOrThrow()
+        }
+
+        val redirectResult = runCatching {
+            val conn = (URL(RELEASES_HTML_LATEST).openConnection() as HttpURLConnection).apply {
+                requestMethod = "HEAD"
+                instanceFollowRedirects = false
+                useCaches = false
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("Cache-Control", "no-cache")
+                setRequestProperty("User-Agent", "MessMateAI-Android")
+            }
+            try {
+                val loc = conn.getHeaderField("Location").orEmpty()
+                val rawTag = loc.substringAfterLast("/tag/", "").trim()
+                val cleanVer = rawTag.removePrefix("v").removePrefix("V")
+                if (cleanVer.isBlank()) error("No release tag in redirect")
+                if (compareSemVer(cleanVer, BuildConfig.VERSION_NAME) <= 0) {
+                    UpdateCheckResult.UpToDate
+                } else {
+                    val directApk = "https://github.com/imvengeance238-dev/MessMet-/releases/download/$rawTag/app-release.apk"
+                    UpdateCheckResult.UpdateAvailable(
+                        AppUpdateInfo(latestVersion = cleanVer, downloadUrl = directApk, releaseNotes = "")
+                    )
+                }
+            } finally {
+                runCatching { conn.disconnect() }
+            }
+        }
+
+        redirectResult.getOrElse { err ->
+            UpdateCheckResult.Failed(err.localizedMessage ?: "আপডেট সার্ভারের সাথে সংযোগ হয়নি।")
+        }
     }
+
+    suspend fun checkForUpdate(): AppUpdateInfo? =
+        (checkForUpdateResult() as? UpdateCheckResult.UpdateAvailable)?.info
 
     suspend fun downloadAndInstall(update: AppUpdateInfo) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
@@ -134,6 +189,7 @@ class AppUpdateManager @Inject constructor(
 
                 val conn = (URL(update.downloadUrl).openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = true
+                    useCaches = false
                     connectTimeout = 15000
                     readTimeout = 30000
                     setRequestProperty("User-Agent", "MessMateAI-Android")
