@@ -8,13 +8,23 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
@@ -22,13 +32,19 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,6 +63,7 @@ import com.messmate.ai.ui.components.ProfileAvatar
 import com.messmate.ai.ui.components.SyncStatusBadge
 import com.messmate.ai.ui.components.shiftMonthKey
 import com.messmate.ai.ui.screens.*
+import com.messmate.ai.ui.theme.LocalGlassPalette
 import com.messmate.ai.ui.theme.LocalStrings
 import com.messmate.ai.ui.viewmodel.*
 
@@ -243,39 +260,87 @@ private fun AuthenticatedMainScaffold(
                 )
             },
             bottomBar = {
-                NavigationBar {
-                    bottomItems.forEach { (route, label, icon) ->
-                        val selected = currentRoute == route
-                        NavigationBarItem(
-                            modifier = Modifier.onGloballyPositioned { tourTargets["nav_$route"] = it.boundsInRoot() },
-                            selected = selected,
-                            onClick = {
-                                if (route == "dashboard") {
-                                    navController.popBackStack("dashboard", inclusive = false)
-                                } else {
-                                    navController.navigate(route) {
-                                        popUpTo("dashboard") { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                }
-                            },
-                            icon = {
+                val glass = LocalGlassPalette.current
+                val navHaptic = LocalHapticFeedback.current
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(28.dp),
+                        color = glass.glassSurfaceElevated.copy(alpha = 0.72f),
+                        border = BorderStroke(
+                            1.dp,
+                            Brush.verticalGradient(listOf(glass.glassBorderTop, glass.glassBorderBottom))
+                        ),
+                        shadowElevation = 0.dp,
+                        tonalElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            bottomItems.forEach { (route, label, icon) ->
+                                val selected = currentRoute == route
                                 val badgeCount = when (route) {
                                     "attendance" -> session.pendingRequestsCount
                                     "messages" -> session.unreadMessagesCount
                                     else -> 0
                                 }
-                                if (badgeCount > 0) {
-                                    BadgedBox(badge = { Badge { Text(if (badgeCount > 99) "99+" else "$badgeCount") } }) {
-                                        Icon(icon, contentDescription = label)
-                                    }
+                                val itemColor = if (selected) {
+                                    MaterialTheme.colorScheme.primary
                                 } else {
-                                    Icon(icon, contentDescription = label)
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 }
-                            },
-                            label = { Text(label) }
-                        )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .onGloballyPositioned { tourTargets["nav_$route"] = it.boundsInRoot() }
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                            else Color.Transparent
+                                        )
+                                        .clickable {
+                                            navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            if (route == "dashboard") {
+                                                navController.popBackStack("dashboard", inclusive = false)
+                                            } else {
+                                                navController.navigate(route) {
+                                                    popUpTo("dashboard") { saveState = true }
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
+                                            }
+                                        }
+                                        .padding(vertical = 7.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    if (badgeCount > 0) {
+                                        BadgedBox(badge = { Badge { Text(if (badgeCount > 99) "99+" else "$badgeCount") } }) {
+                                            Icon(icon, contentDescription = label, tint = itemColor)
+                                        }
+                                    } else {
+                                        Icon(icon, contentDescription = label, tint = itemColor)
+                                    }
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = itemColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

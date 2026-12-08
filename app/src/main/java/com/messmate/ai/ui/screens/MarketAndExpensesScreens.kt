@@ -188,19 +188,20 @@ fun MarketScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(listOf("চাল", "ডাল", "মাছ", "সবজি", "তেল", "ডিম", "পেঁয়াজ", "মুরগি")) { preset ->
-                            FilterChip(
-                                selected = itemName == preset,
-                                onClick = { itemName = preset },
-                                label = { Text(preset) }
-                            )
-                        }
-                    }
                     OutlinedTextField(
                         value = itemName, onValueChange = { itemName = it },
                         label = { Text("Item *") }, singleLine = true, modifier = Modifier.fillMaxWidth()
                     )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val quickItems = listOf("চাল", "ডাল", "মাছ", "সবজি", "তেল", "ডিম", "পেঁয়াজ", "মুরগি")
+                        items(quickItems) { suggestion ->
+                            FilterChip(
+                                selected = itemName == suggestion,
+                                onClick = { itemName = suggestion },
+                                label = { Text(suggestion, maxLines = 1) }
+                            )
+                        }
+                    }
                     if (isQuickTotalMode) {
                         OutlinedTextField(
                             value = totalAmountInput, onValueChange = { totalAmountInput = it },

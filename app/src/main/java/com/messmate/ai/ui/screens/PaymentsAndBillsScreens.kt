@@ -272,18 +272,20 @@ fun MonthlyBillsScreen(
                             text = "শেয়ার",
                             primary = false,
                             onClick = {
-                                val sb = StringBuilder()
-                                sb.append("মেস বিল সামারি ($monthKey)\n")
-                                sb.append("মিল রেট: ${formatTaka(summary.mealRate)}\n")
-                                sb.append("মোট বাজার: ${formatTaka(summary.totalMarketExpense)} | মোট মিল: ${summary.totalWeightedMeals}\n\n")
-                                summary.bills.forEach { b ->
-                                    sb.append("• ${b.memberName}: মিল ${b.weightedMeals}, বিল ${formatTaka(b.netPayable)}, জমা ${formatTaka(b.paymentsTotal)}, বাকি ${formatTaka(b.remainingBalance)}\n")
+                                val lines = buildString {
+                                    appendLine("MessMate AI — মাসিক বিল ($monthKey)")
+                                    appendLine("মিল রেট: ${if (isClosed || previewMealRate) formatTaka(summary.mealRate) else "Month-End"}")
+                                    appendLine("মোট বাজার: ${formatTaka(summary.totalMarketExpense)} | অন্যান্য: ${formatTaka(summary.totalOtherExpenses)}")
+                                    appendLine("--------------------")
+                                    summary.bills.forEach { b ->
+                                        appendLine("${b.memberName}: মিল ${b.weightedMeals} | বিল ${formatTaka(b.netPayable)} | জমা ${formatTaka(b.paymentsTotal)} | বাকি ${formatTaka(b.remainingBalance)}")
+                                    }
                                 }
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, sb.toString())
+                                    putExtra(Intent.EXTRA_TEXT, lines)
                                 }
-                                shareContext.startActivity(Intent.createChooser(sendIntent, "হিসাব শেয়ার করুন"))
+                                shareContext.startActivity(Intent.createChooser(sendIntent, "Share Monthly Bill"))
                             }
                         )
                     } else {
