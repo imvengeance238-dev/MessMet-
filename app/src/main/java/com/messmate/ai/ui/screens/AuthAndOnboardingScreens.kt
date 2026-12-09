@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -32,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.messmate.ai.domain.model.AppLanguage
+import com.messmate.ai.R
 import com.messmate.ai.domain.model.UserProfile
 import com.messmate.ai.ui.components.ErrorBannerGlass
 import com.messmate.ai.ui.components.GlassModalDialog
@@ -48,54 +51,76 @@ import kotlinx.coroutines.launch
 fun SplashScreen() {
     val s = LocalStrings.current
     val glass = LocalGlassPalette.current
+    val primary = MaterialTheme.colorScheme.primary
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+
+    val entryScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (entered) 1f else 0.82f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessLow
+        ),
+        label = "splash_entry_scale"
+    )
+    val entryAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(320),
+        label = "splash_entry_alpha"
+    )
+
     val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "splash")
     val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.06f,
+        initialValue = 0.98f,
+        targetValue = 1.05f,
         animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(950, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            animation = androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing),
             repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
         ),
         label = "pulse"
     )
+
     LiquidGlassBackdrop {
         Column(
-            modifier = Modifier.fillMaxSize().padding(32.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(32.dp)
+                .graphicsLayer(
+                    scaleX = entryScale,
+                    scaleY = entryScale,
+                    alpha = entryAlpha
+                ),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            LiquidGlassCard(elevated = true) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 30.dp, vertical = 26.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .graphicsLayer(scaleX = pulseScale, scaleY = pulseScale)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
-                            .border(1.2.dp, glass.glassBorderTop, RoundedCornerShape(22.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Outlined.RestaurantMenu,
-                            contentDescription = null,
-                            modifier = Modifier.size(36.dp),
-                            tint = MaterialTheme.colorScheme.primary
+            Box(
+                modifier = Modifier
+                    .size(104.dp)
+                    .graphicsLayer(scaleX = pulseScale, scaleY = pulseScale)
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(
+                                primary.copy(alpha = 0.28f),
+                                Color(0xFF0A242E).copy(alpha = 0.55f)
+                            )
                         )
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(s.appName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text("Syncing workspace...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(16.dp))
-                    LinearProgressIndicator(
-                        modifier = Modifier.width(150.dp).height(4.dp).clip(RoundedCornerShape(50)),
-                        color = MaterialTheme.colorScheme.primary
                     )
-                }
+                    .border(1.2.dp, glass.glassBorderTop, RoundedCornerShape(30.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                    contentDescription = s.appName,
+                    modifier = Modifier.size(92.dp)
+                )
             }
+            Spacer(modifier = Modifier.height(18.dp))
+            Text(
+                text = s.appName,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

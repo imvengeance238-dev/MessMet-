@@ -230,7 +230,7 @@ class MainViewModel @Inject constructor(
         syncManager.scheduleUpdateChecks()
         checkAppUpdate()
         viewModelScope.launch {
-            kotlinx.coroutines.delay(900)
+            kotlinx.coroutines.delay(480)
             _isHydratingSession.value = false
         }
         viewModelScope.launch {

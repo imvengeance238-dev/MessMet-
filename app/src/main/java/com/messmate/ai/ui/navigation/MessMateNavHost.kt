@@ -8,6 +8,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -98,7 +100,8 @@ fun MessMateAppRoot(
         AnimatedContent(
             targetState = session.entryDestination,
             transitionSpec = {
-                fadeIn(tween(280)) togetherWith fadeOut(tween(240))
+                (fadeIn(tween(340)) + scaleIn(initialScale = 0.96f, animationSpec = tween(360))) togetherWith
+                    (fadeOut(tween(220)) + scaleOut(targetScale = 1.04f, animationSpec = tween(220)))
             },
             label = "root_transition"
         ) { dest ->
