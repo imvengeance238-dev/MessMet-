@@ -251,7 +251,7 @@ class AccountingEngine @Inject constructor() {
 
         val otherExpenseByMember = mutableMapOf<String, BigDecimal>()
         for (expense in monthExpenses) {
-            val shares = allocateExpenseShares(expense)
+            val shares = runCatching { allocateExpenseShares(expense) }.getOrDefault(emptyMap())
             for ((uid, share) in shares) {
                 otherExpenseByMember[uid] = (otherExpenseByMember[uid] ?: BigDecimal.ZERO).add(share)
             }
