@@ -45,6 +45,7 @@ class MessRealtimeSyncManager @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var activeMessId: String? = null
     private var activeChannel: RealtimeChannel? = null
+    private var syncJob: Job? = null
     private var listenerJob: Job? = null
     private var pollJob: Job? = null
     private var seededInitialIds = false
@@ -63,14 +64,14 @@ class MessRealtimeSyncManager @Inject constructor(
 
     @Synchronized
     fun startSync(messId: String) {
-        if (activeMessId == messId && activeChannel != null) return
+        if (activeMessId == messId && (activeChannel != null || syncJob?.isActive == true || pollJob?.isActive == true)) return
         stopSync()
         activeMessId = messId
         seededInitialIds = false
         seenMessageIds.clear()
         seenPendingRequestIds.clear()
 
-        scope.launch {
+        syncJob = scope.launch {
             pullAllMessData(messId)
             subscribeRealtime(messId)
         }
@@ -343,6 +344,8 @@ class MessRealtimeSyncManager @Inject constructor(
 
     @Synchronized
     fun stopSync() {
+        syncJob?.cancel()
+        syncJob = null
         listenerJob?.cancel()
         listenerJob = null
         pollJob?.cancel()
