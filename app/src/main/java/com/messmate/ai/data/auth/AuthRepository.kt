@@ -188,7 +188,7 @@ class AuthRepository @Inject constructor(
                 phoneNumber = phoneNumber.trim(),
                 photoUrl = uploadedPhotoUrl,
                 activeMessId = existing?.activeMessId,
-                linkedProviders = existing?.linkedProviders.orEmpty(),
+                linkedProviders = currentLinkedProviders().ifEmpty { existing?.linkedProviders.orEmpty() },
                 profileCompleted = true,
                 createdAt = existing?.createdAt ?: System.currentTimeMillis(),
                 updatedAt = System.currentTimeMillis()
@@ -238,6 +238,7 @@ class AuthRepository @Inject constructor(
             supabaseDataSource.getByColumn(SupabaseTables.USERS, "uid", uid).firstOrNull()
         }.getOrNull()
 
+        val providers = currentLinkedProviders().ifEmpty { local?.linkedProviders.orEmpty() }
         val profile = if (remote != null) {
             UserProfile(
                 uid = uid,
@@ -246,7 +247,7 @@ class AuthRepository @Inject constructor(
                 phoneNumber = remote["phone_number"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                 photoUrl = remote["photo_url"]?.jsonPrimitive?.contentOrNull,
                 activeMessId = remote["active_mess_id"]?.jsonPrimitive?.contentOrNull,
-                linkedProviders = emptyList(),
+                linkedProviders = providers,
                 profileCompleted = remote["profile_completed"]?.jsonPrimitive?.booleanOrNull ?: false
             )
         } else {
@@ -257,12 +258,33 @@ class AuthRepository @Inject constructor(
                 phoneNumber = local?.phoneNumber.orEmpty(),
                 photoUrl = local?.photoUrl,
                 activeMessId = local?.activeMessId,
-                linkedProviders = emptyList(),
+                linkedProviders = providers,
                 profileCompleted = local?.profileCompleted ?: false
             )
         }
         userDao.upsertUser(profile.toEntity())
         return profile
+    }
+
+    suspend fun refreshLinkedProviders(uid: String) = withContext(Dispatchers.IO) {
+        runCatching {
+            supabase.auth.retrieveUserForCurrentSession(updateSession = true)
+        }
+        val providers = currentLinkedProviders()
+        if (providers.isNotEmpty()) {
+            val local = userDao.getUser(uid)?.toDomain() ?: return@withContext
+            if (local.linkedProviders != providers) {
+                userDao.upsertUser(local.copy(linkedProviders = providers).toEntity())
+            }
+        }
+    }
+
+    private fun currentLinkedProviders(): List<String> {
+        val user = supabase.auth.currentUserOrNull() ?: return emptyList()
+        return user.identities
+            ?.mapNotNull { it.provider?.trim()?.lowercase()?.takeIf { p -> p.isNotBlank() } }
+            ?.distinct()
+            .orEmpty()
     }
 
     private suspend fun fetchGoogleIdToken(activityContext: Context, webClientId: String): String {

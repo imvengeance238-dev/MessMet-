@@ -699,18 +699,21 @@ fun SettingsAndAdminScreen(
                     onClick = onOpenProfile
                 )
                 HorizontalDivider()
+                val providers = userProfile?.linkedProviders.orEmpty()
+                val isGoogleConnected = providers.any { it.contains("google", ignoreCase = true) }
+                val isEmailConnected = providers.any { it.equals("email", ignoreCase = true) }
                 SettingsRowItem(
-                    icon = Icons.Outlined.AccountCircle,
+                    icon = if (isGoogleConnected) Icons.Outlined.VerifiedUser else Icons.Outlined.AccountCircle,
                     title = s.linkGoogle,
-                    subtitle = if (userProfile?.linkedProviders?.contains("google.com") == true) "Connected" else "Tap to connect Google",
-                    onClick = onLinkGoogle
+                    subtitle = if (isGoogleConnected) "Connected ✓ (Locked)" else "Not connected • Tap to connect Google",
+                    onClick = if (isGoogleConnected) ({}) else onLinkGoogle
                 )
                 HorizontalDivider()
                 SettingsRowItem(
-                    icon = Icons.Outlined.Key,
-                    title = "Set / Link Password Login",
-                    subtitle = "Sign in with Email + Password using your same User ID",
-                    onClick = { showLinkEmailDialog = true }
+                    icon = if (isEmailConnected) Icons.Outlined.VerifiedUser else Icons.Outlined.Key,
+                    title = if (isEmailConnected) "Email + Password Login" else "Set / Link Password Login",
+                    subtitle = if (isEmailConnected) "Connected ✓ (${userProfile?.email.orEmpty()})" else "Not connected • Tap to set Email + Password",
+                    onClick = if (isEmailConnected) ({}) else ({ showLinkEmailDialog = true })
                 )
             }
         }
