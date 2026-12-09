@@ -234,6 +234,11 @@ class MainViewModel @Inject constructor(
             _isHydratingSession.value = false
         }
         viewModelScope.launch {
+            authRepository.observeAuthUid().filterNotNull().distinctUntilChanged().collect { uid ->
+                authRepository.refreshLinkedProviders(uid)
+            }
+        }
+        viewModelScope.launch {
             settingsDataStore.settingsFlow.first().let { s ->
                 val clamped = clampToCurrentMonth(s.activeMonthKey)
                 if (clamped != s.activeMonthKey) {
@@ -245,7 +250,7 @@ class MainViewModel @Inject constructor(
 
     fun checkAppUpdate(manual: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (!manual && now - lastAutoCheckMs < 45_000L) return
+        if (!manual && now - lastAutoCheckMs < 15_000L) return
         lastAutoCheckMs = now
         viewModelScope.launch {
             val isBangla = sessionState.value.settings.language == AppLanguage.BANGLA
@@ -308,6 +313,7 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             _isRefreshing.value = true
             try {
+                checkAppUpdate(manual = false)
                 syncManager.flushPendingNow()
                 realtimeSyncManager.refreshNow()
             } finally {

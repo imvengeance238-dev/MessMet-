@@ -53,6 +53,8 @@ class AppUpdateManager @Inject constructor(
             "https://api.github.com/repos/imvengeance238-dev/MessMet-/releases/latest"
         private const val RELEASES_HTML_LATEST =
             "https://github.com/imvengeance238-dev/MessMet-/releases/latest"
+        private const val RELEASES_ATOM_FEED =
+            "https://github.com/imvengeance238-dev/MessMet-/releases.atom"
         private const val FALLBACK_APK_URL =
             "https://github.com/imvengeance238-dev/MessMet-/releases/latest/download/app-release.apk"
         private const val UPDATE_APK_FILENAME = "messmate_update.apk"
@@ -149,7 +151,41 @@ class AppUpdateManager @Inject constructor(
             }
         }
 
-        redirectResult.getOrElse { err ->
+        if (redirectResult.isSuccess) {
+            return@withContext redirectResult.getOrThrow()
+        }
+
+        val atomResult = runCatching {
+            val conn = (URL("$RELEASES_ATOM_FEED?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                useCaches = false
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("Cache-Control", "no-cache")
+                setRequestProperty("User-Agent", "MessMateAI-Android")
+            }
+            try {
+                if (conn.responseCode !in 200..299) error("Atom HTTP ${conn.responseCode}")
+                val xml = conn.inputStream.bufferedReader().use { it.readText() }
+                val match = Regex("""<id>tag:github\.com,2008:Repository/\d+/([^<]+)</id>""").find(xml)
+                    ?: Regex("""/releases/tag/([^"'<\s]+)""").find(xml)
+                val rawTag = match?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                val cleanVer = rawTag.removePrefix("v").removePrefix("V")
+                if (cleanVer.isBlank()) error("No release tag in Atom feed")
+                if (compareSemVer(cleanVer, BuildConfig.VERSION_NAME) <= 0) {
+                    UpdateCheckResult.UpToDate
+                } else {
+                    val directApk = "https://github.com/imvengeance238-dev/MessMet-/releases/download/$rawTag/app-release.apk"
+                    UpdateCheckResult.UpdateAvailable(
+                        AppUpdateInfo(latestVersion = cleanVer, downloadUrl = directApk, releaseNotes = "")
+                    )
+                }
+            } finally {
+                runCatching { conn.disconnect() }
+            }
+        }
+
+        atomResult.getOrElse { err ->
             UpdateCheckResult.Failed(err.localizedMessage ?: "আপডেট সার্ভারের সাথে সংযোগ হয়নি।")
         }
     }

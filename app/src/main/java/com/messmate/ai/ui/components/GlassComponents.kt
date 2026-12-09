@@ -1265,17 +1265,28 @@ fun LiquidGlassPullIndicator(
                 if (isRefreshing || justFinished) {
                     drawRect(color = primary.copy(alpha = (1f - splashProgress) * 0.12f))
                 }
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            primary.copy(alpha = 0.22f * intensity),
+                            Color(0xFF38BDF8).copy(alpha = 0.08f * intensity),
+                            Color.Transparent
+                        ),
+                        startY = 0f,
+                        endY = h * 0.42f
+                    )
+                )
                 for (band in 0..2) {
                     val offsetFrac = ((sweepPos + band * 0.30f) % 1.30f) - 0.15f
                     val cy = h * offsetFrac
-                    val bandH = 120.dp.toPx()
+                    val bandH = 136.dp.toPx()
                     drawRect(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                primary.copy(alpha = 0.24f * intensity),
-                                Color.White.copy(alpha = 0.30f * intensity),
-                                primary.copy(alpha = 0.24f * intensity),
+                                primary.copy(alpha = 0.28f * intensity),
+                                Color.White.copy(alpha = 0.38f * intensity),
+                                Color(0xFF38BDF8).copy(alpha = 0.22f * intensity),
                                 Color.Transparent
                             ),
                             start = Offset(0f, cy - bandH),
