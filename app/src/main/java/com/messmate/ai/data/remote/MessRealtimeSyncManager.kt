@@ -285,7 +285,6 @@ class MessRealtimeSyncManager @Inject constructor(
     private suspend fun subscribeRealtime(messId: String) {
         runCatching {
             val ch = supabase.realtime.channel("mess_sync_$messId")
-            activeChannel = ch
 
             val changeFlow = ch.postgresChangeFlow<PostgresAction>(schema = "public")
             listenerJob = changeFlow.onEach { action ->
@@ -334,6 +333,11 @@ class MessRealtimeSyncManager @Inject constructor(
             }.launchIn(scope)
 
             ch.subscribe()
+            activeChannel = ch
+        }.onFailure {
+            listenerJob?.cancel()
+            listenerJob = null
+            activeChannel = null
         }
     }
 

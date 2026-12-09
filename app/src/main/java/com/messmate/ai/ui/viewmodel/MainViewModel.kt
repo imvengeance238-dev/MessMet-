@@ -144,10 +144,15 @@ class MainViewModel @Inject constructor(
                 hasReachedHomeOnce = false
                 AppEntryDestination.Auth
             }
-            hasReachedHomeOnce -> AppEntryDestination.Home
-            hydrating && (profile == null || mess == null) -> AppEntryDestination.Splash
-            profile == null || !profile.profileCompleted -> AppEntryDestination.ProfileCompletion
-            profile.activeMessId.isNullOrBlank() || mess == null -> AppEntryDestination.WorkspaceSetup
+            hydrating && !hasReachedHomeOnce && (profile == null || mess == null) -> AppEntryDestination.Splash
+            profile == null || !profile.profileCompleted -> {
+                hasReachedHomeOnce = false
+                AppEntryDestination.ProfileCompletion
+            }
+            profile.activeMessId.isNullOrBlank() || mess == null -> {
+                hasReachedHomeOnce = false
+                AppEntryDestination.WorkspaceSetup
+            }
             else -> {
                 hasReachedHomeOnce = true
                 AppEntryDestination.Home
