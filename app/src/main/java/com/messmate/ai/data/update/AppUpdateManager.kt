@@ -98,19 +98,7 @@ class AppUpdateManager @Inject constructor(
                     }
                 }
                 val rawNotes = json.optString("body", "").trim()
-                val notes = rawNotes.lines()
-                    .map { it.replace("**", "").replace("`", "").trim() }
-                    .filter { line ->
-                        line.isNotBlank() &&
-                            !line.contains("http://", ignoreCase = true) &&
-                            !line.contains("https://", ignoreCase = true) &&
-                            !line.contains("SHA-256", ignoreCase = true) &&
-                            !line.contains("Direct download", ignoreCase = true) &&
-                            !line.contains("Signing cert", ignoreCase = true) &&
-                            !line.startsWith("Signed release APK", ignoreCase = true)
-                    }
-                    .take(3)
-                    .joinToString("\n")
+                val notes = cleanReleaseNotes(rawNotes).ifBlank { fetchRawReleaseNotes(tag) }
                 UpdateCheckResult.UpdateAvailable(
                     AppUpdateInfo(latestVersion = tag, downloadUrl = apkUrl, releaseNotes = notes)
                 )
@@ -142,8 +130,9 @@ class AppUpdateManager @Inject constructor(
                     UpdateCheckResult.UpToDate
                 } else {
                     val directApk = "https://github.com/imvengeance238-dev/MessMet-/releases/download/$rawTag/app-release.apk"
+                    val notes = fetchRawReleaseNotes(rawTag)
                     UpdateCheckResult.UpdateAvailable(
-                        AppUpdateInfo(latestVersion = cleanVer, downloadUrl = directApk, releaseNotes = "")
+                        AppUpdateInfo(latestVersion = cleanVer, downloadUrl = directApk, releaseNotes = notes)
                     )
                 }
             } finally {
@@ -176,8 +165,10 @@ class AppUpdateManager @Inject constructor(
                     UpdateCheckResult.UpToDate
                 } else {
                     val directApk = "https://github.com/imvengeance238-dev/MessMet-/releases/download/$rawTag/app-release.apk"
+                    val atomNotes = extractAtomEntryNotes(xml)
+                    val notes = atomNotes.ifBlank { fetchRawReleaseNotes(rawTag) }
                     UpdateCheckResult.UpdateAvailable(
-                        AppUpdateInfo(latestVersion = cleanVer, downloadUrl = directApk, releaseNotes = "")
+                        AppUpdateInfo(latestVersion = cleanVer, downloadUrl = directApk, releaseNotes = notes)
                     )
                 }
             } finally {
@@ -188,6 +179,73 @@ class AppUpdateManager @Inject constructor(
         atomResult.getOrElse { err ->
             UpdateCheckResult.Failed(err.localizedMessage ?: "আপডেট সার্ভারের সাথে সংযোগ হয়নি।")
         }
+    }
+
+
+    private fun cleanReleaseNotes(raw: String): String {
+        return raw.lines()
+            .map { line ->
+                line.replace("**", "")
+                    .replace("`", "")
+                    .replace(Regex("""^#{1,6}\s*"""), "")
+                    .trim()
+            }
+            .filter { line ->
+                line.isNotBlank() &&
+                    !line.equals("Highlights", ignoreCase = true) &&
+                    !line.equals("What's Changed", ignoreCase = true) &&
+                    !line.contains("Full Changelog", ignoreCase = true) &&
+                    !line.contains("http://", ignoreCase = true) &&
+                    !line.contains("https://", ignoreCase = true) &&
+                    !line.contains("SHA-256", ignoreCase = true) &&
+                    !line.contains("Direct download", ignoreCase = true) &&
+                    !line.contains("Signing cert", ignoreCase = true) &&
+                    !line.startsWith("Signed release APK", ignoreCase = true)
+            }
+            .take(6)
+            .joinToString("\n")
+    }
+
+    private fun extractAtomEntryNotes(xml: String): String {
+        val entry = Regex("""<entry>([\s\S]*?)</entry>""").find(xml)?.groupValues?.getOrNull(1).orEmpty()
+        val content = Regex("""<content[^>]*>([\s\S]*?)</content>""").find(entry)?.groupValues?.getOrNull(1).orEmpty()
+        if (content.isBlank()) return ""
+        val decoded = content
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("</(p|li|h[1-6]|div)>", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("<li[^>]*>", RegexOption.IGNORE_CASE), "• ")
+            .replace(Regex("<[^>]+>"), "")
+        return cleanReleaseNotes(decoded)
+    }
+
+    private fun fetchRawReleaseNotes(tagOrRef: String): String {
+        val refs = listOf(tagOrRef, "main").distinct()
+        for (ref in refs) {
+            val res = runCatching {
+                val url = "https://raw.githubusercontent.com/imvengeance238-dev/MessMet-/$ref/RELEASE_NOTES.txt?t=${System.currentTimeMillis()}"
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    useCaches = false
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    setRequestProperty("User-Agent", "MessMateAI-Android")
+                }
+                try {
+                    if (conn.responseCode in 200..299) {
+                        cleanReleaseNotes(conn.inputStream.bufferedReader().use { it.readText() })
+                    } else ""
+                } finally {
+                    runCatching { conn.disconnect() }
+                }
+            }.getOrNull()
+            if (!res.isNullOrBlank()) return res
+        }
+        return ""
     }
 
     suspend fun checkForUpdate(): AppUpdateInfo? =
