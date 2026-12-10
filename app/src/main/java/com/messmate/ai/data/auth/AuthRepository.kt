@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -42,6 +43,7 @@ import javax.inject.Singleton
 sealed interface AuthResultState {
     data class Success(val profile: UserProfile) : AuthResultState
     data class Error(val message: String) : AuthResultState
+    data object Cancelled : AuthResultState
 }
 
 @Singleton
@@ -109,12 +111,16 @@ class AuthRepository @Inject constructor(
             }.fold(
                 onSuccess = { AuthResultState.Success(it) },
                 onFailure = { err ->
-                    val msg = if (err is NoCredentialException) {
-                        "No Google account available on this device, or SHA-1 does not match Google Cloud Console."
+                    if (err.isUserCancellation()) {
+                        AuthResultState.Cancelled
                     } else {
-                        err.localizedMessage ?: "Google Sign-In failed."
+                        val msg = if (err is NoCredentialException) {
+                            "No Google account available on this device, or SHA-1 does not match Google Cloud Console."
+                        } else {
+                            err.localizedMessage ?: "Google Sign-In failed."
+                        }
+                        AuthResultState.Error(msg)
                     }
-                    AuthResultState.Error(msg)
                 }
             )
         }
@@ -300,7 +306,10 @@ class AuthRepository @Inject constructor(
 
         val response = try {
             credentialManager.getCredential(activityContext, oneTapRequest)
+        } catch (e: GetCredentialCancellationException) {
+            throw e
         } catch (e: GetCredentialException) {
+            if (e.isUserCancellation()) throw e
             val signInButtonOption = GetSignInWithGoogleOption.Builder(webClientId).build()
             val fallbackRequest = GetCredentialRequest.Builder()
                 .addCredentialOption(signInButtonOption)
@@ -308,6 +317,14 @@ class AuthRepository @Inject constructor(
             credentialManager.getCredential(activityContext, fallbackRequest)
         }
         return GoogleIdTokenCredential.createFrom(response.credential.data).idToken
+    }
+
+    private fun Throwable.isUserCancellation(): Boolean {
+        if (this is GetCredentialCancellationException) return true
+        val msg = (localizedMessage ?: message).orEmpty()
+        return msg.contains("cancelled", ignoreCase = true) ||
+            msg.contains("canceled", ignoreCase = true) ||
+            msg.contains("[16]")
     }
 
     private fun resolveWebClientId(): String = context.getString(R.string.google_web_client_id)

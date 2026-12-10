@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.messmate.ai.data.auth.AuthRepository
 import com.messmate.ai.data.auth.AuthResultState
 import com.messmate.ai.data.local.SettingsDataStore
@@ -50,6 +51,7 @@ class AuthViewModel @Inject constructor(
             when (val res = authRepository.loginWithEmail(email, password)) {
                 is AuthResultState.Success -> _uiState.value = AuthUiState()
                 is AuthResultState.Error -> _uiState.value = AuthUiState(error = res.message)
+                is AuthResultState.Cancelled -> _uiState.value = AuthUiState()
             }
         }
     }
@@ -64,6 +66,7 @@ class AuthViewModel @Inject constructor(
             when (val res = authRepository.registerWithEmail(email, password)) {
                 is AuthResultState.Success -> _uiState.value = AuthUiState()
                 is AuthResultState.Error -> _uiState.value = AuthUiState(error = res.message)
+                is AuthResultState.Cancelled -> _uiState.value = AuthUiState()
             }
         }
     }
@@ -74,6 +77,7 @@ class AuthViewModel @Inject constructor(
             when (val res = authRepository.signInWithGoogle(activityContext)) {
                 is AuthResultState.Success -> _uiState.value = AuthUiState()
                 is AuthResultState.Error -> _uiState.value = AuthUiState(error = res.message)
+                is AuthResultState.Cancelled -> _uiState.value = AuthUiState()
             }
         }
     }
@@ -96,7 +100,18 @@ class AuthViewModel @Inject constructor(
             _uiState.value = AuthUiState(isLoading = true)
             authRepository.linkGoogleAccount(activityContext)
                 .onSuccess { _uiState.value = AuthUiState(infoMessage = "Google account linked successfully.") }
-                .onFailure { _uiState.value = AuthUiState(error = it.localizedMessage ?: "Account linking failed.") }
+                .onFailure { err ->
+                    val msg = (err.localizedMessage ?: err.message).orEmpty()
+                    val cancelled = err is GetCredentialCancellationException ||
+                        msg.contains("cancelled", ignoreCase = true) ||
+                        msg.contains("canceled", ignoreCase = true) ||
+                        msg.contains("[16]")
+                    _uiState.value = if (cancelled) {
+                        AuthUiState()
+                    } else {
+                        AuthUiState(error = msg.ifBlank { "Account linking failed." })
+                    }
+                }
         }
     }
 
