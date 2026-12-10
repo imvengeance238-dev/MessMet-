@@ -60,6 +60,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.composed
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlin.math.abs
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -144,6 +151,55 @@ private class LiquidGlassIndicationNode(
     }
 }
 
+
+fun Modifier.elasticLiquidTouch(enabled: Boolean = true): Modifier = composed {
+    if (!enabled || LocalReducedMotion.current) return@composed this
+    val scope = rememberCoroutineScope()
+    val scaleXAnim = remember { Animatable(1f) }
+    val scaleYAnim = remember { Animatable(1f) }
+    val dragXAnim = remember { Animatable(0f) }
+    val dragYAnim = remember { Animatable(0f) }
+
+    this
+        .pointerInput(enabled) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                scope.launch {
+                    scaleXAnim.animateTo(0.942f, spring(dampingRatio = 0.45f, stiffness = 500f))
+                }
+                scope.launch {
+                    scaleYAnim.animateTo(0.942f, spring(dampingRatio = 0.45f, stiffness = 500f))
+                }
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                    if (change == null || !change.pressed) {
+                        scope.launch { dragXAnim.animateTo(0f, spring(dampingRatio = 0.36f, stiffness = 420f)) }
+                        scope.launch { dragYAnim.animateTo(0f, spring(dampingRatio = 0.36f, stiffness = 420f)) }
+                        scope.launch { scaleXAnim.animateTo(1f, spring(dampingRatio = 0.36f, stiffness = 420f)) }
+                        scope.launch { scaleYAnim.animateTo(1f, spring(dampingRatio = 0.36f, stiffness = 420f)) }
+                        break
+                    }
+                    val delta = change.position - down.position
+                    val tx = (delta.x * 0.28f).coerceIn(-18f, 18f)
+                    val ty = (delta.y * 0.28f).coerceIn(-14f, 14f)
+                    val sx = 0.942f + abs(tx) * 0.0042f
+                    val sy = 0.942f + abs(ty) * 0.0036f
+                    scope.launch { dragXAnim.snapTo(tx) }
+                    scope.launch { dragYAnim.snapTo(ty) }
+                    scope.launch { scaleXAnim.snapTo(sx) }
+                    scope.launch { scaleYAnim.snapTo(sy) }
+                }
+            }
+        }
+        .graphicsLayer {
+            translationX = dragXAnim.value
+            translationY = dragYAnim.value
+            scaleX = scaleXAnim.value
+            scaleY = scaleYAnim.value
+        }
+}
+
 @Composable
 fun LiquidGlassBackdrop(
     modifier: Modifier = Modifier,
@@ -169,6 +225,31 @@ fun LiquidGlassBackdrop(
                 )
             )
     ) {
+        // Ambient refractive light orbs behind transparent Liquid Glass surfaces
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 40.dp, y = (-30).dp)
+                .size(220.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(Color(0xFF2DD4BF).copy(alpha = 0.16f), Color.Transparent)
+                    ),
+                    CircleShape
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = (-50).dp, y = 40.dp)
+                .size(240.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(Color(0xFF38BDF8).copy(alpha = 0.14f), Color.Transparent)
+                    ),
+                    CircleShape
+                )
+        )
         CompositionLocalProvider(LocalContentColor provides onBg) {
             Box(modifier = Modifier.fillMaxSize(), content = content)
         }
@@ -1022,6 +1103,7 @@ fun GlassPillButton(
         color = bg,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
+            .elasticLiquidTouch(enabled = enabled)
             .height(42.dp)
             .graphicsLayer {
                 scaleX = pressScale
@@ -1109,7 +1191,7 @@ fun MandatoryUpdateOverlay(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        displayNotes.take(320),
+                        displayNotes.take(600),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )

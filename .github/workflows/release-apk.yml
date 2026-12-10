@@ -242,8 +242,17 @@ jobs:
             if [ "${INPUT_PRERELEASE:-false}" = "true" ]; then
               EXTRA_FLAGS+=(--prerelease)
             fi
-            NOTES="$(printf 'Signed release APK for **%s**.\n\n- **Direct download:** %s\n- **APK SHA-256:** `%s`\n- **Signing cert SHA-256:** `%s`\n' \
-              "$RELEASE_TAG" "$DIRECT_URL" "$APK_SHA256_SUM" "$RELEASE_CERT_SHA256")"
+            HIGHLIGHTS=""
+            if [ -f "RELEASE_NOTES.txt" ]; then
+              HIGHLIGHTS="$(cat RELEASE_NOTES.txt)"
+            else
+              PREV_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+              if [ -n "$PREV_TAG" ]; then
+                HIGHLIGHTS="$(git log -n 6 --pretty=format:'• %s' "${PREV_TAG}..HEAD" 2>/dev/null || true)"
+              fi
+            fi
+            NOTES="$(printf '### Highlights\n%s\n\nSigned release APK for **%s**.\n\n- **Direct download:** %s\n- **APK SHA-256:** `%s`\n- **Signing cert SHA-256:** `%s`\n' \
+              "$HIGHLIGHTS" "$RELEASE_TAG" "$DIRECT_URL" "$APK_SHA256_SUM" "$RELEASE_CERT_SHA256")"
             gh release create "$RELEASE_TAG" "$APK_PATH" \
               --title "MessMate AI ${RELEASE_TAG}" \
               --notes "$NOTES" \

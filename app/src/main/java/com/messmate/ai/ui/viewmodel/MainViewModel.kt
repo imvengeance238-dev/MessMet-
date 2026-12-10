@@ -140,11 +140,11 @@ class MainViewModel @Inject constructor(
         val hydrating = values[8] as Boolean
 
         val destination = when {
+            hydrating && !hasReachedHomeOnce -> AppEntryDestination.Splash
             uid == null -> {
                 hasReachedHomeOnce = false
                 AppEntryDestination.Auth
             }
-            hydrating && !hasReachedHomeOnce && (profile == null || mess == null) -> AppEntryDestination.Splash
             profile == null || !profile.profileCompleted -> {
                 hasReachedHomeOnce = false
                 AppEntryDestination.ProfileCompletion
@@ -230,7 +230,7 @@ class MainViewModel @Inject constructor(
         syncManager.scheduleUpdateChecks()
         checkAppUpdate()
         viewModelScope.launch {
-            kotlinx.coroutines.delay(480)
+            kotlinx.coroutines.delay(650)
             _isHydratingSession.value = false
         }
         viewModelScope.launch {
