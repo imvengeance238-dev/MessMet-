@@ -43,6 +43,9 @@ import com.messmate.ai.ui.components.LiquidGlassBackdrop
 import com.messmate.ai.ui.components.LiquidGlassCard
 import com.messmate.ai.ui.components.elasticLiquidTouch
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.delay
@@ -134,29 +137,40 @@ fun SplashScreen() {
 @Composable
 private fun Modifier.authScatterPiece(
     scattered: Boolean,
-    offsetX: Float,
-    offsetY: Float,
+    offsetXDp: Float,
+    offsetYDp: Float,
     rotationDeg: Float = 0f,
     delayMs: Int = 0
 ): Modifier {
-    val progress by animateFloatAsState(
-        targetValue = if (scattered) 0f else 1f,
-        animationSpec = if (scattered) {
-            tween(durationMillis = 190, delayMillis = delayMs / 3)
+    val density = LocalDensity.current
+    val offsetXPx = with(density) { offsetXDp.dp.toPx() }
+    val offsetYPx = with(density) { offsetYDp.dp.toPx() }
+    val progress = remember { Animatable(if (scattered) 0f else 1f) }
+    LaunchedEffect(scattered) {
+        if (scattered) {
+            delay((delayMs * 0.35f).toLong())
+            progress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 200, easing = FastOutLinearInEasing)
+            )
         } else {
-            spring(dampingRatio = 0.66f, stiffness = 320f)
-        },
-        label = "auth_scatter"
-    )
+            delay(delayMs.toLong())
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.54f, stiffness = 260f)
+            )
+        }
+    }
     return this.graphicsLayer {
-        val inv = 1f - progress
-        translationX = offsetX * inv
-        translationY = offsetY * inv
+        val p = progress.value
+        val inv = 1f - p
+        translationX = offsetXPx * inv
+        translationY = offsetYPx * inv
         rotationZ = rotationDeg * inv
-        val sc = 0.84f + 0.16f * progress
+        val sc = 0.80f + 0.20f * p
         scaleX = sc
         scaleY = sc
-        alpha = progress.coerceIn(0f, 1f)
+        alpha = p.coerceIn(0f, 1f)
     }
 }
 
@@ -186,9 +200,9 @@ fun AuthScreen(
         if (next == mode) return
         authScope.launch {
             isScattered = true
-            delay(200)
+            delay(260)
             mode = next
-            delay(20)
+            delay(24)
             isScattered = false
         }
     }
@@ -213,12 +227,13 @@ fun AuthScreen(
         ) {
             // Top Guide + Language Pill Bar
             Row(
-                modifier = Modifier.fillMaxWidth().authScatterPiece(isScattered, 0f, -60f, 0f),
+                modifier = Modifier.fillMaxWidth().authScatterPiece(isScattered, 0f, -44f, 0f, 0),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
                     onClick = { showManualFull = true },
+                    modifier = Modifier.elasticLiquidTouch(maxDragDp = 12f),
                     shape = RoundedCornerShape(50),
                     color = glass.glassSurface,
                     border = BorderStroke(1.dp, glass.glassBorderTop)
@@ -242,6 +257,7 @@ fun AuthScreen(
                             val selected = currentLanguage == lang
                             Surface(
                                 onClick = { onLanguageChange(lang) },
+                                modifier = Modifier.elasticLiquidTouch(maxDragDp = 10f),
                                 shape = RoundedCornerShape(50),
                                 color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
                             ) {
@@ -261,8 +277,8 @@ fun AuthScreen(
             Spacer(modifier = Modifier.height(22.dp))
 
             if (mode == AuthScreenMode.FORGOT) {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = { switchAuthMode(AuthScreenMode.LOGIN) }) {
+                Row(modifier = Modifier.fillMaxWidth().authScatterPiece(isScattered, -56f, -24f, -4f, 15)) {
+                    TextButton(onClick = { switchAuthMode(AuthScreenMode.LOGIN) }, modifier = Modifier.elasticLiquidTouch(maxDragDp = 12f)) {
                         Icon(Icons.Outlined.ArrowBack, null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Back to ${s.signIn}")
@@ -271,6 +287,7 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Box(
                     modifier = Modifier
+                        .authScatterPiece(isScattered, 48f, -34f, 6f, 45)
                         .size(60.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
@@ -282,6 +299,7 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     s.forgotPassword.removeSuffix("?"),
+                    modifier = Modifier.authScatterPiece(isScattered, -52f, -18f, -2f, 75),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -289,6 +307,7 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     "Enter your registered email and we will send a password reset link.",
+                    modifier = Modifier.authScatterPiece(isScattered, 52f, -12f, 2f, 95),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -304,7 +323,7 @@ fun AuthScreen(
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                 }
-                LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth().authScatterPiece(isScattered, 0f, 120f, 0f)) {
+                LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth().authScatterPiece(isScattered, 0f, 44f, 0f, 115)) {
                     OutlinedTextField(
                         value = email,
                         onValueChange = { email = it },
@@ -313,14 +332,14 @@ fun AuthScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().authScatterPiece(isScattered, -64f, 14f, -2.5f, 145)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(
                         onClick = { onForgotPassword(email) },
                         enabled = !uiState.isLoading && email.isNotBlank(),
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().height(50.dp).elasticLiquidTouch(!uiState.isLoading).authScatterPiece(isScattered, 60f, 90f, 1.5f)
+                        modifier = Modifier.fillMaxWidth().height(50.dp).elasticLiquidTouch(!uiState.isLoading).authScatterPiece(isScattered, 64f, 34f, 2.5f, 175)
                     ) {
                         if (uiState.isLoading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         else Text("Send Reset Link", fontWeight = FontWeight.SemiBold)
@@ -332,6 +351,7 @@ fun AuthScreen(
             // Branded Hero Emblem
             Box(
                 modifier = Modifier
+                    .authScatterPiece(isScattered, -54f, -38f, -6f, 25)
                     .size(70.dp)
                     .clip(RoundedCornerShape(22.dp))
                     .background(
@@ -359,6 +379,7 @@ fun AuthScreen(
             Spacer(modifier = Modifier.height(14.dp))
             Text(
                 s.appName,
+                modifier = Modifier.authScatterPiece(isScattered, 54f, -32f, 3f, 50),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
@@ -366,6 +387,7 @@ fun AuthScreen(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 if (mode == AuthScreenMode.REGISTER) s.authSubtitleRegister else s.authSubtitleSignIn,
+                modifier = Modifier.authScatterPiece(isScattered, -48f, -18f, -2f, 75),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -384,12 +406,12 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
-            LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth().authScatterPiece(isScattered, -70f, 90f, -2f)) {
+            LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth().authScatterPiece(isScattered, 0f, 36f, 0f, 95)) {
                 // Segmented Mode Switcher
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().authScatterPiece(isScattered, 0f, -24f, 0f, 115)
                 ) {
                     Row(modifier = Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf(
@@ -402,7 +424,7 @@ fun AuthScreen(
                                 shape = RoundedCornerShape(11.dp),
                                 color = if (selected) glass.glassSurfaceElevated else Color.Transparent,
                                 shadowElevation = if (selected) 2.dp else 0.dp,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).elasticLiquidTouch(maxDragDp = 10f)
                             ) {
                                 Text(
                                     text = label,
@@ -429,7 +451,7 @@ fun AuthScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().authScatterPiece(isScattered, -68f, -12f, -2.5f, 140)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
@@ -448,12 +470,12 @@ fun AuthScreen(
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().authScatterPiece(isScattered, 68f, 12f, 2.5f, 165)
                 )
 
                 if (mode == AuthScreenMode.LOGIN) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp).authScatterPiece(isScattered, 44f, 18f, 1.5f, 185),
                         horizontalArrangement = Arrangement.End
                     ) {
                         TextButton(
@@ -478,7 +500,7 @@ fun AuthScreen(
                     onClick = { if (mode == AuthScreenMode.REGISTER) onRegister(email, password) else onLogin(email, password) },
                     enabled = !uiState.isLoading,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().height(50.dp).elasticLiquidTouch(!uiState.isLoading).authScatterPiece(isScattered, 60f, 90f, 1.5f)
+                    modifier = Modifier.fillMaxWidth().height(50.dp).elasticLiquidTouch(!uiState.isLoading).authScatterPiece(isScattered, 0f, 52f, 0f, 205)
                 ) {
                     if (uiState.isLoading) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
@@ -493,7 +515,7 @@ fun AuthScreen(
             }
 
             Spacer(modifier = Modifier.height(18.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().authScatterPiece(isScattered, 0f, 28f, 0f, 230)) {
                 HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                 Text("  or  ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
@@ -506,7 +528,7 @@ fun AuthScreen(
                 color = glass.glassSurfaceElevated,
                 border = BorderStroke(1.dp, glass.glassBorderTop),
                 shadowElevation = 3.dp,
-                modifier = Modifier.fillMaxWidth().height(52.dp).elasticLiquidTouch(!uiState.isLoading).authScatterPiece(isScattered, 0f, 140f, -1.5f)
+                modifier = Modifier.fillMaxWidth().height(52.dp).elasticLiquidTouch(!uiState.isLoading).authScatterPiece(isScattered, 0f, 72f, -2f, 255)
             ) {
                 Row(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
