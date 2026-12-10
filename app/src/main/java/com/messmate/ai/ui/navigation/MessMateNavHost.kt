@@ -72,6 +72,7 @@ import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.model.MemberRole
 import com.messmate.ai.domain.model.RefreshThemeMode
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
+import com.messmate.ai.ui.components.elasticLiquidTouch
 import com.messmate.ai.ui.components.LiquidGlassIndication
 import com.messmate.ai.ui.components.LiquidGlassPullIndicator
 import com.messmate.ai.ui.components.LiquidGlassToastBanner
@@ -426,6 +427,7 @@ private fun AuthenticatedMainScaffold(
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .elasticLiquidTouch(maxDragDp = 12f)
                                         .onGloballyPositioned { tourTargets["nav_$route"] = it.boundsInRoot() }
                                         .clip(RoundedCornerShape(22.dp))
                                         .background(

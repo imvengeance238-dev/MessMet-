@@ -62,11 +62,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlin.math.abs
+import kotlin.math.tanh
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -152,43 +154,54 @@ private class LiquidGlassIndicationNode(
 }
 
 
-fun Modifier.elasticLiquidTouch(enabled: Boolean = true): Modifier = composed {
+fun Modifier.elasticLiquidTouch(
+    enabled: Boolean = true,
+    maxDragDp: Float = 16f
+): Modifier = composed {
     if (!enabled || LocalReducedMotion.current) return@composed this
+    val density = LocalDensity.current
+    val maxPxX = with(density) { maxDragDp.dp.toPx() }
+    val maxPxY = with(density) { (maxDragDp * 0.75f).dp.toPx() }
     val scope = rememberCoroutineScope()
     val scaleXAnim = remember { Animatable(1f) }
     val scaleYAnim = remember { Animatable(1f) }
     val dragXAnim = remember { Animatable(0f) }
     val dragYAnim = remember { Animatable(0f) }
+    val rotAnim = remember { Animatable(0f) }
 
     this
-        .pointerInput(enabled) {
+        .pointerInput(enabled, maxPxX, maxPxY) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 scope.launch {
-                    scaleXAnim.animateTo(0.942f, spring(dampingRatio = 0.45f, stiffness = 500f))
+                    scaleXAnim.animateTo(0.91f, spring(dampingRatio = 0.42f, stiffness = 650f))
                 }
                 scope.launch {
-                    scaleYAnim.animateTo(0.942f, spring(dampingRatio = 0.45f, stiffness = 500f))
+                    scaleYAnim.animateTo(0.91f, spring(dampingRatio = 0.42f, stiffness = 650f))
                 }
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
-                    if (change == null || !change.pressed) {
-                        scope.launch { dragXAnim.animateTo(0f, spring(dampingRatio = 0.36f, stiffness = 420f)) }
-                        scope.launch { dragYAnim.animateTo(0f, spring(dampingRatio = 0.36f, stiffness = 420f)) }
-                        scope.launch { scaleXAnim.animateTo(1f, spring(dampingRatio = 0.36f, stiffness = 420f)) }
-                        scope.launch { scaleYAnim.animateTo(1f, spring(dampingRatio = 0.36f, stiffness = 420f)) }
+                    if (change == null || !change.pressed || event.type == PointerEventType.Release || event.type == PointerEventType.Exit) {
+                        scope.launch { dragXAnim.animateTo(0f, spring(dampingRatio = 0.30f, stiffness = 340f)) }
+                        scope.launch { dragYAnim.animateTo(0f, spring(dampingRatio = 0.30f, stiffness = 340f)) }
+                        scope.launch { scaleXAnim.animateTo(1f, spring(dampingRatio = 0.30f, stiffness = 340f)) }
+                        scope.launch { scaleYAnim.animateTo(1f, spring(dampingRatio = 0.30f, stiffness = 340f)) }
+                        scope.launch { rotAnim.animateTo(0f, spring(dampingRatio = 0.32f, stiffness = 360f)) }
                         break
                     }
                     val delta = change.position - down.position
-                    val tx = (delta.x * 0.28f).coerceIn(-18f, 18f)
-                    val ty = (delta.y * 0.28f).coerceIn(-14f, 14f)
-                    val sx = 0.942f + abs(tx) * 0.0042f
-                    val sy = 0.942f + abs(ty) * 0.0036f
+                    val tx = (maxPxX * tanh((delta.x / (maxPxX * 1.45f)).toDouble())).toFloat()
+                    val ty = (maxPxY * tanh((delta.y / (maxPxY * 1.45f)).toDouble())).toFloat()
+                    val nx = (tx / maxPxX).coerceIn(-1f, 1f)
+                    val ny = (ty / maxPxY).coerceIn(-1f, 1f)
+                    val sx = 0.93f + abs(nx) * 0.13f - abs(ny) * 0.04f
+                    val sy = 0.93f + abs(ny) * 0.13f - abs(nx) * 0.04f
                     scope.launch { dragXAnim.snapTo(tx) }
                     scope.launch { dragYAnim.snapTo(ty) }
                     scope.launch { scaleXAnim.snapTo(sx) }
                     scope.launch { scaleYAnim.snapTo(sy) }
+                    scope.launch { rotAnim.snapTo(nx * 2.4f) }
                 }
             }
         }
@@ -197,6 +210,7 @@ fun Modifier.elasticLiquidTouch(enabled: Boolean = true): Modifier = composed {
             translationY = dragYAnim.value
             scaleX = scaleXAnim.value
             scaleY = scaleYAnim.value
+            rotationZ = rotAnim.value
         }
 }
 
@@ -291,7 +305,7 @@ fun LiquidGlassCard(
         animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
         label = "cardGlassPress"
     )
-    val combinedScale = pressScale * (0.91f + 0.09f * enterProgress)
+    val combinedScale = if (onClick != null) (0.91f + 0.09f * enterProgress) else pressScale * (0.91f + 0.09f * enterProgress)
     val animatedModifier = if (reducedMotion || !animateSize) {
         modifier
     } else {
@@ -300,6 +314,7 @@ fun LiquidGlassCard(
 
     Surface(
         modifier = animatedModifier
+            .elasticLiquidTouch(enabled = onClick != null, maxDragDp = 14f)
             .graphicsLayer {
                 clip = true
                 this.shape = shape
@@ -1103,12 +1118,8 @@ fun GlassPillButton(
         color = bg,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
-            .elasticLiquidTouch(enabled = enabled)
+            .elasticLiquidTouch(enabled = enabled, maxDragDp = 16f)
             .height(42.dp)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
             Text(
