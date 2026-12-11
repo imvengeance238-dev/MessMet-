@@ -173,7 +173,12 @@ data class DashboardUiState(
     val myWeightedMeals: Double = 0.0,
     val myUnreadMessagesCount: Int = 0,
     val recentAdminMessage: String? = null,
-    val isClosed: Boolean = false
+    val isClosed: Boolean = false,
+    val myTodayRecords: List<AttendanceRecord> = emptyList(),
+    val pendingRequests: List<MealCancellationRequest> = emptyList(),
+    val bazarDutyTodayMember: String? = null,
+    val bazarDutyTodayUid: String? = null,
+    val bazarDutyTomorrowMember: String? = null
 )
 
 @HiltViewModel
@@ -190,13 +195,18 @@ class DashboardViewModel @Inject constructor(
             messRepository.observeActiveMembers(messId),
             operationsRepository.observeLiveMonthlyCalculation(messId, monthKey),
             operationsRepository.observeDateAttendance(messId, todayIso),
-            operationsRepository.observePendingRequestsCount(messId),
+            operationsRepository.observeAllMealRequests(messId),
             messagingRepository.observeMemberConversation(messId, userUid)
-        ) { activeMembers, summary, todayAttendance, pendingRequests, myConversation ->
+        ) { activeMembers, summary, todayAttendance, allRequests, myConversation ->
             val todayMeals = accountingEngine.calculateWeightedMeals(todayAttendance)
             val totalOutstanding = summary.bills.sumOf { maxOf(0.0, it.remainingBalance) }
             val myBill = summary.bills.firstOrNull { it.memberUid == userUid }
             val isClosed = summary.bills.any { it.isClosedSnapshot }
+            val pendingList = allRequests.filter { it.status == CancellationRequestStatus.PENDING }
+            val sortedMembers = activeMembers.sortedBy { it.fullName.lowercase() }
+            val dayIndex = LocalDate.now().dayOfYear
+            val todayDuty = if (sortedMembers.isNotEmpty()) sortedMembers[dayIndex % sortedMembers.size] else null
+            val tomorrowDuty = if (sortedMembers.isNotEmpty()) sortedMembers[(dayIndex + 1) % sortedMembers.size] else null
 
             DashboardUiState(
                 monthKey = monthKey,
@@ -208,12 +218,17 @@ class DashboardViewModel @Inject constructor(
                 totalOtherExpenses = summary.totalOtherExpenses,
                 totalPayments = summary.totalPayments,
                 totalOutstanding = accountingEngine.roundMoneyDouble(totalOutstanding),
-                pendingRequestsCount = pendingRequests,
+                pendingRequestsCount = pendingList.size,
                 myBill = myBill,
                 myWeightedMeals = myBill?.weightedMeals ?: 0.0,
                 myUnreadMessagesCount = myConversation?.unreadByMemberCount ?: 0,
                 recentAdminMessage = myConversation?.lastMessageText?.takeIf { it.isNotBlank() },
-                isClosed = isClosed
+                isClosed = isClosed,
+                myTodayRecords = todayAttendance.filter { it.memberUid == userUid },
+                pendingRequests = pendingList,
+                bazarDutyTodayMember = todayDuty?.fullName,
+                bazarDutyTodayUid = todayDuty?.uid,
+                bazarDutyTomorrowMember = tomorrowDuty?.fullName
             )
         }.flowOn(Dispatchers.Default)
     }

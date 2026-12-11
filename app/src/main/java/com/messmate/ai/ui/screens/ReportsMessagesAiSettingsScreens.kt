@@ -64,7 +64,7 @@ fun ReportsScreen(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (exportStatus != null) {
@@ -540,6 +540,8 @@ fun SettingsAndAdminScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onReducedMotionChange: (Boolean) -> Unit,
     onNotificationsChange: (Boolean) -> Unit,
+    onMealCutoffHourChange: (Int) -> Unit = {},
+    onAdminPaymentNumberChange: (String) -> Unit = {},
     onLinkGoogle: () -> Unit,
     onSetLinkedPassword: (String) -> Unit,
     onRemoveMember: (String) -> Unit,
@@ -552,10 +554,12 @@ fun SettingsAndAdminScreen(
     var showRenameMessDialog by remember { mutableStateOf(false) }
     var showDeleteMessConfirm by remember { mutableStateOf(false) }
     var showRefreshThemeDialog by remember { mutableStateOf(false) }
+    var showCutoffDialog by remember { mutableStateOf(false) }
+    var showPaymentNumDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Profile Header Card
@@ -667,6 +671,22 @@ fun SettingsAndAdminScreen(
                     subtitle = if (settings.language == AppLanguage.BANGLA) settings.refreshTheme.titleBn else settings.refreshTheme.titleEn,
                     onClick = { showRefreshThemeDialog = true }
                 )
+                if (isAdmin) {
+                    HorizontalDivider()
+                    SettingsRowItem(
+                        icon = Icons.Outlined.Schedule,
+                        title = if (settings.language == AppLanguage.BANGLA) "মিল রিকোয়েস্ট কাট-অফ সময়" else "Meal Request Cutoff Hour",
+                        subtitle = "${settings.mealCutoffHour}:00",
+                        onClick = { showCutoffDialog = true }
+                    )
+                    HorizontalDivider()
+                    SettingsRowItem(
+                        icon = Icons.Outlined.AccountBalanceWallet,
+                        title = if (settings.language == AppLanguage.BANGLA) "এডমিন bKash / Nagad নম্বর" else "Admin bKash / Nagad Number",
+                        subtitle = settings.adminPaymentNumber.ifBlank { if (settings.language == AppLanguage.BANGLA) "সেট করা নেই" else "Not set" },
+                        onClick = { showPaymentNumDialog = true }
+                    )
+                }
                 HorizontalDivider()
 
                 SettingsRowItem(
@@ -957,4 +977,65 @@ fun SettingsAndAdminScreen(
             }
         }
     }
+
+    if (showCutoffDialog) {
+        val isBn = settings.language == AppLanguage.BANGLA
+        GlassModalDialog(onDismissRequest = { showCutoffDialog = false }) {
+            Text(
+                if (isBn) "মিল রিকোয়েস্ট কাট-অফ সময়" else "Meal Request Cutoff Hour",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            listOf(8, 9, 10, 11, 12, 16, 18).forEach { hr ->
+                val selected = settings.mealCutoffHour == hr
+                Surface(
+                    onClick = {
+                        onMealCutoffHourChange(hr)
+                        showCutoffDialog = false
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                ) {
+                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = selected, onClick = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("$hr:00")
+                    }
+                }
+            }
+        }
+    }
+
+    if (showPaymentNumDialog) {
+        val isBn = settings.language == AppLanguage.BANGLA
+        var num by remember(settings.adminPaymentNumber) { mutableStateOf(settings.adminPaymentNumber) }
+        GlassModalDialog(onDismissRequest = { showPaymentNumDialog = false }) {
+            Text(
+                if (isBn) "এডমিন bKash / Nagad নম্বর" else "Admin bKash / Nagad Number",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = num,
+                onValueChange = { num = it },
+                label = { Text(if (isBn) "নম্বর (যেমন: 017XXXXXXXX)" else "Number (e.g. 017XXXXXXXX)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = if (isBn) "বাতিল" else "Cancel", primary = false, onClick = { showPaymentNumDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(
+                    text = if (isBn) "সেভ" else "Save",
+                    primary = true,
+                    onClick = { onAdminPaymentNumberChange(num); showPaymentNumDialog = false },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+
 }

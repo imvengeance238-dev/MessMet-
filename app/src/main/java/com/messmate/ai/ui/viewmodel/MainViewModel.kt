@@ -257,6 +257,14 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { settingsDataStore.setNotificationsEnabled(enabled) }
     }
 
+    fun setMealCutoffHour(hour: Int) {
+        viewModelScope.launch { settingsDataStore.setMealCutoffHour(hour) }
+    }
+
+    fun setAdminPaymentNumber(number: String) {
+        viewModelScope.launch { settingsDataStore.setAdminPaymentNumber(number) }
+    }
+
     init {
         OfflineNoticeBus.init(appContext)
         syncManager.scheduleUpdateChecks()

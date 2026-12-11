@@ -631,15 +631,37 @@ private fun AuthenticatedMainScaffold(
                         vm.observeDashboard(messId, userUid, monthKey)
                     }.collectAsStateWithLifecycle(initialValue = DashboardUiState(monthKey = monthKey))
 
+                    val dashAttVm: AttendanceAndRequestsViewModel = hiltViewModel()
+                    val dashMsgVm: MessagingViewModel = hiltViewModel()
                     DashboardScreen(
                         mess = session.activeMess!!,
                         isAdmin = isAdmin,
                         dashboard = dashState,
                         showHandoverReminder = session.showMonthEndHandoverReminder,
+                        mealCutoffHour = session.settings.mealCutoffHour,
                         onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
                         onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
                         onRegisterTourTarget = { k, r -> tourTargets[k] = r },
                         tourActiveTargetKey = activeTourTargetKey,
+                        onSubmitMealRequest = { d, period, reason ->
+                            dashAttVm.submitCancellationRequest(messId, userUid, userName, d, period, reason)
+                            mainViewModel.showBannerToast(if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA) "মিল রিকোয়েস্ট পাঠানো হয়েছে" else "Meal request sent")
+                        },
+                        onReviewMealRequest = { req, decision ->
+                            dashAttVm.reviewRequest(req, userUid, userName, decision)
+                        },
+                        onSendBazarReminder = { targetUid, targetName ->
+                            dashMsgVm.sendMessage(
+                                messId = messId,
+                                memberUid = targetUid,
+                                memberName = targetName,
+                                senderUid = userUid,
+                                senderName = userName,
+                                senderRole = if (isAdmin) MemberRole.ADMIN else MemberRole.MEMBER,
+                                text = "আজ আপনার বাজারের পালা 🛒 ($targetName)"
+                            )
+                            mainViewModel.showBannerToast(if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA) "$targetName-কে রিমাইন্ডার পাঠানো হয়েছে" else "Reminder sent to $targetName")
+                        },
                         onShowToast = mainViewModel::showBannerToast,
                         onNavigateRoute = { route -> navController.navigate(route) { launchSingleTop = true } }
                     )
@@ -715,6 +737,7 @@ private fun AuthenticatedMainScaffold(
                     val requests by remember(messId) { vm.observeAllRequests(messId) }.collectAsStateWithLifecycle(emptyList())
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
 
+                    val attExpVm: MarketAndExpensesViewModel = hiltViewModel()
                     AttendanceScreen(
                         selectedDateIso = dateIso,
                         members = members,
@@ -723,6 +746,22 @@ private fun AuthenticatedMainScaffold(
                         isAdmin = isAdmin,
                         currentUserUid = userUid,
                         feedback = feedback,
+                        mealCutoffHour = session.settings.mealCutoffHour,
+                        onAddGuestMeal = { targetUid, targetName, count, perRate ->
+                            attExpVm.saveOtherExpense(
+                                messId = messId,
+                                actorUid = userUid,
+                                actorName = userName,
+                                existingId = null,
+                                name = "গেস্ট মিল ($targetName × $count)",
+                                amount = count * perRate,
+                                dateIso = dateIso,
+                                method = com.messmate.ai.domain.model.ExpenseSharingMethod.INDIVIDUAL,
+                                assignedUids = listOf(targetUid),
+                                customShares = emptyMap(),
+                                notes = ""
+                            )
+                        },
                         onDateChange = vm::setSelectedDate,
                         onSetAttendance = { mUid, mName, period, st ->
                             vm.setAttendance(messId, userUid, userName, mUid, mName, dateIso, period, st)
@@ -827,6 +866,7 @@ private fun AuthenticatedMainScaffold(
                         snapshot = snapshot,
                         validationResult = validation,
                         isAdmin = isAdmin,
+                        adminPaymentNumber = session.settings.adminPaymentNumber,
                         feedback = feedback,
                         onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
                         onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
@@ -954,6 +994,8 @@ private fun AuthenticatedMainScaffold(
                         onLanguageChange = mainViewModel::setLanguage,
                         onReducedMotionChange = mainViewModel::setReducedMotion,
                         onNotificationsChange = mainViewModel::setNotificationsEnabled,
+                        onMealCutoffHourChange = mainViewModel::setMealCutoffHour,
+                        onAdminPaymentNumberChange = mainViewModel::setAdminPaymentNumber,
                         onLinkGoogle = { authViewModel.linkGoogleAccount(context) },
                         onSetLinkedPassword = authViewModel::setOrLinkPassword,
                         onRemoveMember = { targetUid -> membersVm.removeMember(messId, userUid, userName, targetUid) },
