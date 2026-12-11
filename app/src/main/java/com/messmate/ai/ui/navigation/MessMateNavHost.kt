@@ -63,7 +63,9 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.messmate.ai.util.OfflineNoticeBus
 import com.messmate.ai.ui.theme.LocalReducedMotion
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -134,11 +136,11 @@ fun MessMateAppRoot(
         if (resumeRevealTick > 0 && !reducedMotion && session.entryDestination != AppEntryDestination.Splash) {
             resumeVeilAlpha.snapTo(1f)
             resumeContentScale.snapTo(0.955f)
-            kotlinx.coroutines.coroutineScope {
-                kotlinx.coroutines.launch {
+            coroutineScope {
+                launch {
                     resumeVeilAlpha.animateTo(0f, tween(durationMillis = 420, easing = FastOutSlowInEasing))
                 }
-                kotlinx.coroutines.launch {
+                launch {
                     resumeContentScale.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 340f))
                 }
             }
