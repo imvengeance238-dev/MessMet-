@@ -9,6 +9,8 @@ import com.messmate.ai.data.remote.SupabaseDataSource
 import com.messmate.ai.data.remote.SupabaseTables
 import com.messmate.ai.data.sync.SyncManager
 import com.messmate.ai.domain.model.*
+import com.messmate.ai.util.NetworkUtils
+import com.messmate.ai.util.OfflineNoticeBus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -55,6 +57,7 @@ class MessagingAndLogsRepository @Inject constructor(
         text: String
     ): Result<ChatMessage> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             require(text.isNotBlank()) { "Message cannot be empty." }
             val conversationId = "${messId}_$memberUid"
             val now = System.currentTimeMillis()
@@ -122,6 +125,7 @@ class MessagingAndLogsRepository @Inject constructor(
         newText: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             require(newText.isNotBlank()) { "Message cannot be empty." }
             val updated = message.copy(text = newText.trim(), syncState = SyncState.PENDING)
             messagingDao.upsertMessage(updated.toEntity())
@@ -147,6 +151,7 @@ class MessagingAndLogsRepository @Inject constructor(
         messageId: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             messagingDao.deleteMessageById(messageId)
             syncManager.enqueueDelete(messId, SupabaseTables.MESSAGES, messageId)
         }

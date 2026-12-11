@@ -18,6 +18,8 @@ import com.messmate.ai.data.local.entity.toEntity
 import com.messmate.ai.data.remote.SupabaseDataSource
 import com.messmate.ai.data.remote.SupabaseTables
 import com.messmate.ai.domain.model.UserProfile
+import com.messmate.ai.util.OfflineNoticeBus
+import com.messmate.ai.util.NetworkUtils
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
@@ -40,6 +42,12 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
+sealed interface AuthSessionState {
+    data object Initializing : AuthSessionState
+    data class Authenticated(val uid: String) : AuthSessionState
+    data class Unauthenticated(val isExplicitSignOut: Boolean = false) : AuthSessionState
+}
+
 sealed interface AuthResultState {
     data class Success(val profile: UserProfile) : AuthResultState
     data class Error(val message: String) : AuthResultState
@@ -53,11 +61,32 @@ class AuthRepository @Inject constructor(
     private val userDao: UserDao,
     private val supabaseDataSource: SupabaseDataSource
 ) {
-    fun observeAuthUid(): Flow<String?> = supabase.auth.sessionStatus.map { status ->
+    fun observeAuthSessionState(): Flow<AuthSessionState> = supabase.auth.sessionStatus.map { status ->
         when (status) {
-            is SessionStatus.Authenticated -> status.session.user?.id
-            else -> supabase.auth.currentUserOrNull()?.id
+            is SessionStatus.Initializing -> AuthSessionState.Initializing
+            is SessionStatus.Authenticated -> {
+                val id = status.session.user?.id
+                if (!id.isNullOrBlank()) AuthSessionState.Authenticated(id)
+                else AuthSessionState.Unauthenticated(isExplicitSignOut = false)
+            }
+            is SessionStatus.RefreshFailure -> {
+                val id = supabase.auth.currentUserOrNull()?.id
+                if (!id.isNullOrBlank()) AuthSessionState.Authenticated(id)
+                else AuthSessionState.Unauthenticated(isExplicitSignOut = false)
+            }
+            is SessionStatus.NotAuthenticated -> {
+                val id = supabase.auth.currentUserOrNull()?.id
+                if (!status.isSignOut && !id.isNullOrBlank()) {
+                    AuthSessionState.Authenticated(id)
+                } else {
+                    AuthSessionState.Unauthenticated(isExplicitSignOut = status.isSignOut)
+                }
+            }
         }
+    }
+
+    fun observeAuthUid(): Flow<String?> = observeAuthSessionState().map { state ->
+        (state as? AuthSessionState.Authenticated)?.uid
     }
 
     fun observeUserProfile(uid: String): Flow<UserProfile?> =
@@ -65,6 +94,9 @@ class AuthRepository @Inject constructor(
 
     suspend fun registerWithEmail(email: String, password: String): AuthResultState =
         withContext(Dispatchers.IO) {
+            if (!NetworkUtils.isOnline(context)) {
+                return@withContext AuthResultState.Error(NetworkUtils.offlineLoginMessage(OfflineNoticeBus.isBangla))
+            }
             runCatching {
                 supabase.auth.signUpWith(Email) {
                     this.email = email.trim()
@@ -75,12 +107,15 @@ class AuthRepository @Inject constructor(
                 syncOrCreateProfile(user.id, user.email.orEmpty())
             }.fold(
                 onSuccess = { AuthResultState.Success(it) },
-                onFailure = { AuthResultState.Error(it.localizedMessage ?: "Registration failed.") }
+                onFailure = { AuthResultState.Error(if (NetworkUtils.isNetworkException(it)) NetworkUtils.offlineLoginMessage(OfflineNoticeBus.isBangla) else (it.localizedMessage ?: "Registration failed.")) }
             )
         }
 
     suspend fun loginWithEmail(email: String, password: String): AuthResultState =
         withContext(Dispatchers.IO) {
+            if (!NetworkUtils.isOnline(context)) {
+                return@withContext AuthResultState.Error(NetworkUtils.offlineLoginMessage(OfflineNoticeBus.isBangla))
+            }
             runCatching {
                 supabase.auth.signInWith(Email) {
                     this.email = email.trim()
@@ -90,12 +125,15 @@ class AuthRepository @Inject constructor(
                 syncOrCreateProfile(user.id, user.email.orEmpty())
             }.fold(
                 onSuccess = { AuthResultState.Success(it) },
-                onFailure = { AuthResultState.Error(it.localizedMessage ?: "Login failed.") }
+                onFailure = { AuthResultState.Error(if (NetworkUtils.isNetworkException(it)) NetworkUtils.offlineLoginMessage(OfflineNoticeBus.isBangla) else (it.localizedMessage ?: "Login failed.")) }
             )
         }
 
     suspend fun signInWithGoogle(activityContext: Context): AuthResultState =
         withContext(Dispatchers.IO) {
+            if (!NetworkUtils.isOnline(context)) {
+                return@withContext AuthResultState.Error(NetworkUtils.offlineLoginMessage(OfflineNoticeBus.isBangla))
+            }
             runCatching {
                 val webClientId = resolveWebClientId()
                 require(webClientId.isNotBlank()) {
@@ -114,10 +152,10 @@ class AuthRepository @Inject constructor(
                     if (err.isUserCancellation()) {
                         AuthResultState.Cancelled
                     } else {
-                        val msg = if (err is NoCredentialException) {
-                            "No Google account available on this device, or SHA-1 does not match Google Cloud Console."
-                        } else {
-                            err.localizedMessage ?: "Google Sign-In failed."
+                        val msg = when {
+                            NetworkUtils.isNetworkException(err) -> NetworkUtils.offlineLoginMessage(OfflineNoticeBus.isBangla)
+                            err is NoCredentialException -> "No Google account available on this device, or SHA-1 does not match Google Cloud Console."
+                            else -> err.localizedMessage ?: "Google Sign-In failed."
                         }
                         AuthResultState.Error(msg)
                     }
@@ -156,6 +194,9 @@ class AuthRepository @Inject constructor(
 
     suspend fun sendPasswordReset(email: String): Result<Unit> =
         withContext(Dispatchers.IO) {
+            if (!NetworkUtils.isOnline(context)) {
+                return@withContext Result.failure(IllegalStateException(NetworkUtils.offlineLoginMessage(OfflineNoticeBus.isBangla)))
+            }
             runCatching {
                 supabase.auth.resetPasswordForEmail(email.trim())
             }

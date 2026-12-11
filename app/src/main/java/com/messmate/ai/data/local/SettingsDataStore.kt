@@ -30,6 +30,7 @@ class SettingsDataStore @Inject constructor(
     private val activeMonthKey = stringPreferencesKey("active_month_key")
     private val hasSeenTourKey = booleanPreferencesKey("has_seen_app_tour")
     private val refreshThemeKey = stringPreferencesKey("refresh_theme")
+    private val lastSignedInUidKey = stringPreferencesKey("last_signed_in_uid")
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
         val currentMonth = YearMonth.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))
@@ -77,5 +78,16 @@ class SettingsDataStore @Inject constructor(
 
     suspend fun setRefreshTheme(mode: RefreshThemeMode) {
         context.dataStore.edit { it[refreshThemeKey] = mode.name }
+    }
+
+    val lastSignedInUidFlow: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[lastSignedInUidKey]?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun setLastSignedInUid(uid: String?) {
+        context.dataStore.edit { prefs ->
+            if (uid.isNullOrBlank()) prefs.remove(lastSignedInUidKey)
+            else prefs[lastSignedInUidKey] = uid
+        }
     }
 }
