@@ -1,39 +1,44 @@
 package com.messmate.ai.ui.screens
 
-import androidx.compose.foundation.layout.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.messmate.ai.domain.model.AttendanceStatus
+import com.messmate.ai.domain.model.CancellationRequestStatus
+import com.messmate.ai.domain.model.MealCancellationRequest
+import com.messmate.ai.domain.model.MealPeriod
 import com.messmate.ai.domain.model.Mess
 import com.messmate.ai.ui.components.*
 import com.messmate.ai.ui.theme.LocalGlassPalette
 import com.messmate.ai.ui.theme.LocalStrings
 import com.messmate.ai.ui.viewmodel.DashboardUiState
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun DashboardScreen(
@@ -41,26 +46,32 @@ fun DashboardScreen(
     isAdmin: Boolean,
     dashboard: DashboardUiState,
     showHandoverReminder: Boolean,
+    mealCutoffHour: Int = 10,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onNavigateRoute: (String) -> Unit,
+    onSubmitMealRequest: (String, MealPeriod, String) -> Unit = { _, _, _ -> },
+    onReviewMealRequest: (MealCancellationRequest, CancellationRequestStatus) -> Unit = { _, _ -> },
+    onSendBazarReminder: (String, String) -> Unit = { _, _ -> },
     onShowToast: (String) -> Unit = {},
     tourActiveTargetKey: String? = null,
     onRegisterTourTarget: (String, Rect) -> Unit = { _, _ -> }
 ) {
     val glass = LocalGlassPalette.current
     val s = LocalStrings.current
+    val isBangla = s.navHome == "হোম"
     val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
+    var showQuickRequestDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(tourActiveTargetKey, showHandoverReminder) {
         val offset = if (showHandoverReminder) 1 else 0
         val idx = when (tourActiveTargetKey) {
             "tour_month" -> 1 + offset
-            "qa_expenses" -> 2 + offset
-            "metric_members", "metric_today_meals", "metric_my_meals", "metric_my_bill" -> 3 + offset
-            "metric_meal_rate", "metric_other_expenses", "metric_my_payments", "metric_my_due" -> 4 + offset
-            "metric_payments", "metric_outstanding" -> 5 + offset
+            "qa_expenses" -> 3 + offset
+            "metric_members", "metric_today_meals", "metric_my_meals", "metric_my_bill" -> 5 + offset
+            "metric_meal_rate", "metric_other_expenses", "metric_my_payments", "metric_my_due" -> 6 + offset
+            "metric_payments", "metric_outstanding" -> 7 + offset
             "tour_settings" -> 0
             else -> null
         }
@@ -72,7 +83,7 @@ fun DashboardScreen(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "header") {
@@ -131,7 +142,10 @@ fun DashboardScreen(
                         Icon(Icons.Outlined.NotificationsActive, null, tint = glass.warning)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(s.adminHandover, style = MaterialTheme.typography.titleMedium, color = glass.warning)
-                            Text("Month-end handover reminder", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                if (isBangla) "মাস শেষে এডমিন হ্যান্ডওভার রিমাইন্ডার" else "Month-end handover reminder",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
                         }
                     }
                 }
@@ -141,11 +155,227 @@ fun DashboardScreen(
         item(key = "month_selector") {
             Box(modifier = Modifier.onGloballyPositioned { onRegisterTourTarget("tour_month", it.boundsInRoot()) }) {
                 MonthSelectorBar(
-                monthKey = dashboard.monthKey,
-                isClosed = dashboard.isClosed,
-                onPreviousMonth = onPreviousMonth,
-                onNextMonth = onNextMonth
+                    monthKey = dashboard.monthKey,
+                    isClosed = dashboard.isClosed,
+                    onPreviousMonth = onPreviousMonth,
+                    onNextMonth = onNextMonth
                 )
+            }
+        }
+
+        // My Live Balance Summary Card (for both Admin & Member)
+        dashboard.myBill?.let { myBill ->
+            item(key = "my_balance_card") {
+                val netDiff = myBill.paymentsTotal - myBill.netPayable
+                val isPositive = netDiff >= 0.0
+                LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (isBangla) "আমার চলতি ব্যালেন্স" else "My Live Balance",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = (if (isPositive) glass.positive else glass.warning).copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = (if (isPositive) "+" else "-") + formatTaka(kotlin.math.abs(netDiff)),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isPositive) glass.positive else glass.warning
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text(if (isBangla) "মোট জমা" else "Paid", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatTaka(myBill.paymentsTotal), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = glass.positive)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(if (isBangla) "আমার মিল" else "My Meals", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${dashboard.myWeightedMeals}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(if (isBangla) "সম্ভাব্য বিল" else "Est. Bill", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatTaka(myBill.netPayable), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Admin-Only Smart Meal UX:
+        // Admin sees Pending Meal Requests with 1-tap Approve/Reject; Member sees Today's Meal status + 1-tap Request
+        if (isAdmin && dashboard.pendingRequests.isNotEmpty()) {
+            item(key = "admin_pending_requests") {
+                LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (isBangla) "পেন্ডিং মিল রিকোয়েস্ট (${dashboard.pendingRequests.size})" else "Pending Meal Requests (${dashboard.pendingRequests.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = glass.warning
+                        )
+                        TextButton(onClick = { onNavigateRoute("attendance") }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                            Text(if (isBangla) "সব দেখুন" else "View All", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    dashboard.pendingRequests.take(2).forEach { req ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "${req.memberName} • ${periodLabel(req.mealPeriod, isBangla)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    "${req.dateIso}${if (req.reason.isNotBlank()) " — ${req.reason}" else ""}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = { onReviewMealRequest(req, CancellationRequestStatus.REJECTED) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Text(if (isBangla) "বাতিল" else "Reject", style = MaterialTheme.typography.labelSmall)
+                                }
+                                Button(
+                                    onClick = { onReviewMealRequest(req, CancellationRequestStatus.APPROVED) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Text(if (isBangla) "অনুমোদন" else "Approve", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (!isAdmin) {
+            item(key = "member_today_meals_request") {
+                val recMap = dashboard.myTodayRecords.associateBy { it.mealPeriod }
+                LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (isBangla) "আমার আজকের মিল" else "My Today's Meals",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (isBangla) "কাট-অফ: ${mealCutoffHour}:00" else "Cutoff: ${mealCutoffHour}:00",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MealPeriod.entries.forEach { period ->
+                            val st = recMap[period]?.status ?: AttendanceStatus.NOT_RECORDED
+                            val stText = when (st) {
+                                AttendanceStatus.PRESENT -> s.mealOn
+                                AttendanceStatus.ABSENT -> s.mealOff
+                                AttendanceStatus.NOT_RECORDED -> "—"
+                            }
+                            val stColor = when (st) {
+                                AttendanceStatus.PRESENT -> glass.positive
+                                AttendanceStatus.ABSENT -> glass.negative
+                                AttendanceStatus.NOT_RECORDED -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                color = stColor.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, stColor.copy(alpha = 0.3f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(periodLabel(period, isBangla), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(stText, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = stColor)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    GlassPillButton(
+                        text = if (isBangla) "এডমিনকে মিল রিকোয়েস্ট পাঠান" else "Request Meal Change",
+                        onClick = { showQuickRequestDialog = true },
+                        primary = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        // Bazar Duty Roster Card
+        if (!dashboard.bazarDutyTodayMember.isNullOrBlank()) {
+            item(key = "bazar_duty_roster") {
+                LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Outlined.ShoppingBag, null, tint = MaterialTheme.colorScheme.primary)
+                            Column {
+                                Text(
+                                    if (isBangla) "আজকের বাজারের পালা: ${dashboard.bazarDutyTodayMember}" else "Today's Bazar Duty: ${dashboard.bazarDutyTodayMember}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (!dashboard.bazarDutyTomorrowMember.isNullOrBlank()) {
+                                    Text(
+                                        if (isBangla) "আগামীকাল: ${dashboard.bazarDutyTomorrowMember}" else "Tomorrow: ${dashboard.bazarDutyTomorrowMember}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        if (isAdmin && !dashboard.bazarDutyTodayUid.isNullOrBlank()) {
+                            GlassPillButton(
+                                text = if (isBangla) "রিমাইন্ডার" else "Remind",
+                                primary = false,
+                                onClick = {
+                                    onSendBazarReminder(dashboard.bazarDutyTodayUid, dashboard.bazarDutyTodayMember)
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -193,7 +423,7 @@ fun DashboardScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MetricTile(
                         title = s.mealRate,
-                        value = if (dashboard.isClosed) formatTaka(dashboard.currentMealRate) else "Month-End",
+                        value = if (dashboard.isClosed) formatTaka(dashboard.currentMealRate) else if (isBangla) "মাস শেষে" else "Month-End",
                         subtitle = formatTaka(dashboard.marketExpense),
                         icon = Icons.Outlined.Calculate,
                         modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_meal_rate", it.boundsInRoot()) }
@@ -232,7 +462,7 @@ fun DashboardScreen(
                     MetricTile(
                         title = s.myMeals,
                         value = "${dashboard.myWeightedMeals}",
-                        subtitle = formatTaka(dashboard.currentMealRate),
+                        subtitle = if (dashboard.isClosed) formatTaka(dashboard.currentMealRate) else if (isBangla) "মাস শেষে" else "Month-End",
                         icon = Icons.Outlined.Restaurant,
                         modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_my_meals", it.boundsInRoot()) }
                     )
@@ -275,7 +505,7 @@ fun DashboardScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(s.adminMessages, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                dashboard.recentAdminMessage ?: "Tap to message Admin",
+                                dashboard.recentAdminMessage ?: if (isBangla) "এডমিনকে মেসেজ করতে ট্যাপ করুন" else "Tap to message Admin",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -288,6 +518,65 @@ fun DashboardScreen(
             }
         }
     }
+
+    if (showQuickRequestDialog) {
+        val todayIso = remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
+        val isLate = LocalTime.now().hour >= mealCutoffHour
+        var period by remember { mutableStateOf(MealPeriod.LUNCH) }
+        var reason by remember { mutableStateOf("") }
+        GlassModalDialog(onDismissRequest = { showQuickRequestDialog = false }) {
+            Text(
+                if (isBangla) "মিল পরিবর্তনের অনুরোধ ($todayIso)" else "Meal Request ($todayIso)",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            if (isLate) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    if (isBangla) "সতর্কতা: কাট-অফ সময় (${mealCutoffHour}:00) পার হয়েছে — এটি Late Request হিসেবে যাবে।" else "Late Request: Past cutoff (${mealCutoffHour}:00).",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = glass.warning
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MealPeriod.entries.forEach { p ->
+                    FilterChip(selected = period == p, onClick = { period = p }, label = { Text(periodLabel(p, isBangla), maxLines = 1) })
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = reason,
+                onValueChange = { reason = it },
+                label = { Text(if (isBangla) "কারণ (যেমন: বাইরে খাবো)" else "Reason") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = if (isBangla) "বাতিল" else "Cancel", primary = false, onClick = { showQuickRequestDialog = false }, modifier = Modifier.weight(1f))
+                GlassPillButton(
+                    text = if (isBangla) "পাঠান" else "Submit",
+                    primary = true,
+                    onClick = {
+                        val finalReason = if (isLate && !reason.startsWith("[Late]")) "[Late] $reason".trim() else reason
+                        onSubmitMealRequest(todayIso, period, finalReason)
+                        showQuickRequestDialog = false
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+private fun periodLabel(period: MealPeriod, isBangla: Boolean): String = if (isBangla) {
+    when (period) {
+        MealPeriod.BREAKFAST -> "সকাল"
+        MealPeriod.LUNCH -> "দুপুর"
+        MealPeriod.DINNER -> "রাত"
+    }
+} else {
+    period.displayName
 }
 
 @Composable
@@ -319,11 +608,8 @@ private fun QuickActionTile(
             if (isPressed) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f) else glass.glassBorderTop
         ),
         modifier = modifier
+            .elasticLiquidTouch(maxDragDp = 12f)
             .height(68.dp)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp),
@@ -332,7 +618,7 @@ private fun QuickActionTile(
         ) {
             Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             Spacer(modifier = Modifier.height(4.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

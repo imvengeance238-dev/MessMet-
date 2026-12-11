@@ -259,5 +259,7 @@ data class AppSettings(
     val currencySymbol: String = "৳",
     val activeMonthKey: String = "",
     val hasSeenAppTour: Boolean = false,
-    val refreshTheme: RefreshThemeMode = RefreshThemeMode.SHIMMER_WAVE
+    val refreshTheme: RefreshThemeMode = RefreshThemeMode.SHIMMER_WAVE,
+    val mealCutoffHour: Int = 10,
+    val adminPaymentNumber: String = ""
 )

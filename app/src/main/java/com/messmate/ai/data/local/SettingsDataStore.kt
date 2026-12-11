@@ -2,6 +2,7 @@ package com.messmate.ai.data.local
 
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -31,6 +32,8 @@ class SettingsDataStore @Inject constructor(
     private val hasSeenTourKey = booleanPreferencesKey("has_seen_app_tour")
     private val refreshThemeKey = stringPreferencesKey("refresh_theme")
     private val lastSignedInUidKey = stringPreferencesKey("last_signed_in_uid")
+    private val mealCutoffHourKey = intPreferencesKey("meal_cutoff_hour")
+    private val adminPaymentNumberKey = stringPreferencesKey("admin_payment_number")
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
         val currentMonth = YearMonth.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))
@@ -48,7 +51,9 @@ class SettingsDataStore @Inject constructor(
             hasSeenAppTour = prefs[hasSeenTourKey] ?: false,
             refreshTheme = runCatching {
                 RefreshThemeMode.valueOf(prefs[refreshThemeKey] ?: RefreshThemeMode.SHIMMER_WAVE.name)
-            }.getOrDefault(RefreshThemeMode.SHIMMER_WAVE)
+            }.getOrDefault(RefreshThemeMode.SHIMMER_WAVE),
+            mealCutoffHour = (prefs[mealCutoffHourKey] ?: 10).coerceIn(5, 22),
+            adminPaymentNumber = prefs[adminPaymentNumberKey].orEmpty()
         )
     }
 
@@ -82,6 +87,14 @@ class SettingsDataStore @Inject constructor(
 
     val lastSignedInUidFlow: Flow<String?> = context.dataStore.data.map { prefs ->
         prefs[lastSignedInUidKey]?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun setMealCutoffHour(hour: Int) {
+        context.dataStore.edit { it[mealCutoffHourKey] = hour.coerceIn(5, 22) }
+    }
+
+    suspend fun setAdminPaymentNumber(number: String) {
+        context.dataStore.edit { it[adminPaymentNumberKey] = number.trim() }
     }
 
     suspend fun setLastSignedInUid(uid: String?) {
