@@ -562,3 +562,4 @@ private fun shareBillReceiptCard(
         context.startActivity(Intent.createChooser(sendIntent, "Share Bill Receipt"))
     }
 }
+

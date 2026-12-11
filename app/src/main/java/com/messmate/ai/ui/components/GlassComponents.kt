@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -162,32 +163,36 @@ fun Modifier.elasticLiquidTouch(
     val density = LocalDensity.current
     val maxPxX = with(density) { maxDragDp.dp.toPx() }
     val maxPxY = with(density) { (maxDragDp * 0.75f).dp.toPx() }
-    val scope = rememberCoroutineScope()
-    val scaleXAnim = remember { Animatable(1f) }
-    val scaleYAnim = remember { Animatable(1f) }
-    val dragXAnim = remember { Animatable(0f) }
-    val dragYAnim = remember { Animatable(0f) }
-    val rotAnim = remember { Animatable(0f) }
+    var isPressed by remember { mutableStateOf(false) }
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    var targetScaleX by remember { mutableFloatStateOf(1f) }
+    var targetScaleY by remember { mutableFloatStateOf(1f) }
+    var targetRot by remember { mutableFloatStateOf(0f) }
+
+    val animX by animateFloatAsState(dragX, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.36f, stiffness = 380f), label = "elX")
+    val animY by animateFloatAsState(dragY, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.36f, stiffness = 380f), label = "elY")
+    val animSX by animateFloatAsState(targetScaleX, if (isPressed) spring(stiffness = 1800f) else spring(dampingRatio = 0.36f, stiffness = 380f), label = "elSX")
+    val animSY by animateFloatAsState(targetScaleY, if (isPressed) spring(stiffness = 1800f) else spring(dampingRatio = 0.36f, stiffness = 380f), label = "elSY")
+    val animRot by animateFloatAsState(targetRot, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.38f, stiffness = 400f), label = "elRot")
 
     this
         .pointerInput(enabled, maxPxX, maxPxY) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                scope.launch {
-                    scaleXAnim.animateTo(0.91f, spring(dampingRatio = 0.42f, stiffness = 650f))
-                }
-                scope.launch {
-                    scaleYAnim.animateTo(0.91f, spring(dampingRatio = 0.42f, stiffness = 650f))
-                }
+                isPressed = true
+                targetScaleX = 0.94f
+                targetScaleY = 0.94f
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                     if (change == null || !change.pressed || event.type == PointerEventType.Release || event.type == PointerEventType.Exit) {
-                        scope.launch { dragXAnim.animateTo(0f, spring(dampingRatio = 0.30f, stiffness = 340f)) }
-                        scope.launch { dragYAnim.animateTo(0f, spring(dampingRatio = 0.30f, stiffness = 340f)) }
-                        scope.launch { scaleXAnim.animateTo(1f, spring(dampingRatio = 0.30f, stiffness = 340f)) }
-                        scope.launch { scaleYAnim.animateTo(1f, spring(dampingRatio = 0.30f, stiffness = 340f)) }
-                        scope.launch { rotAnim.animateTo(0f, spring(dampingRatio = 0.32f, stiffness = 360f)) }
+                        isPressed = false
+                        dragX = 0f
+                        dragY = 0f
+                        targetScaleX = 1f
+                        targetScaleY = 1f
+                        targetRot = 0f
                         break
                     }
                     val delta = change.position - down.position
@@ -195,22 +200,20 @@ fun Modifier.elasticLiquidTouch(
                     val ty = (maxPxY * tanh((delta.y / (maxPxY * 1.45f)).toDouble())).toFloat()
                     val nx = (tx / maxPxX).coerceIn(-1f, 1f)
                     val ny = (ty / maxPxY).coerceIn(-1f, 1f)
-                    val sx = 0.93f + abs(nx) * 0.13f - abs(ny) * 0.04f
-                    val sy = 0.93f + abs(ny) * 0.13f - abs(nx) * 0.04f
-                    scope.launch { dragXAnim.snapTo(tx) }
-                    scope.launch { dragYAnim.snapTo(ty) }
-                    scope.launch { scaleXAnim.snapTo(sx) }
-                    scope.launch { scaleYAnim.snapTo(sy) }
-                    scope.launch { rotAnim.snapTo(nx * 2.4f) }
+                    dragX = tx
+                    dragY = ty
+                    targetScaleX = 0.94f + abs(nx) * 0.11f - abs(ny) * 0.03f
+                    targetScaleY = 0.94f + abs(ny) * 0.11f - abs(nx) * 0.03f
+                    targetRot = nx * 2.1f
                 }
             }
         }
         .graphicsLayer {
-            translationX = dragXAnim.value
-            translationY = dragYAnim.value
-            scaleX = scaleXAnim.value
-            scaleY = scaleYAnim.value
-            rotationZ = rotAnim.value
+            translationX = animX
+            translationY = animY
+            scaleX = animSX
+            scaleY = animSY
+            rotationZ = animRot
         }
 }
 
@@ -1577,3 +1580,4 @@ fun LiquidGlassPullIndicator(
         RefreshThemeMode.HEADER_MORPH -> Unit
     }
 }
+

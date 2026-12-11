@@ -369,7 +369,7 @@ private fun AuthenticatedMainScaffold(
                             }
                         }
                         if (currentRoute != "settings") {
-                            IconButton(onClick = { navController.navigate("settings") { launchSingleTop = true } }, modifier = Modifier.onGloballyPositioned { tourTargets["tour_settings"] = it.boundsInRoot() }) {
+                            IconButton(onClick = { navController.navigate("settings") { launchSingleTop = true } }, modifier = Modifier.onGloballyPositioned { if (showManualAppTour) { val b = it.boundsInRoot(); if (tourTargets["tour_settings"] != b) tourTargets["tour_settings"] = b } }) {
                                 Icon(Icons.Outlined.Settings, contentDescription = s.settingsTitle)
                             }
                         }
@@ -511,7 +511,7 @@ private fun AuthenticatedMainScaffold(
                                     modifier = Modifier
                                         .weight(1f)
                                         .elasticLiquidTouch(maxDragDp = 12f)
-                                        .onGloballyPositioned { tourTargets["nav_$route"] = it.boundsInRoot() }
+                                        .onGloballyPositioned { if (showManualAppTour) { val b = it.boundsInRoot(); if (tourTargets["nav_$route"] != b) tourTargets["nav_$route"] = b } }
                                         .clip(RoundedCornerShape(22.dp))
                                         .background(
                                             if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
@@ -636,12 +636,13 @@ private fun AuthenticatedMainScaffold(
                     DashboardScreen(
                         mess = session.activeMess!!,
                         isAdmin = isAdmin,
+                        currentUserUid = userUid,
                         dashboard = dashState,
                         showHandoverReminder = session.showMonthEndHandoverReminder,
                         mealCutoffHour = session.settings.mealCutoffHour,
                         onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
                         onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
-                        onRegisterTourTarget = { k, r -> tourTargets[k] = r },
+                        onRegisterTourTarget = { k, r -> if (showManualAppTour && tourTargets[k] != r) tourTargets[k] = r },
                         tourActiveTargetKey = activeTourTargetKey,
                         onSubmitMealRequest = { d, period, reason ->
                             dashAttVm.submitCancellationRequest(messId, userUid, userName, d, period, reason)
@@ -1021,3 +1022,4 @@ private fun AuthenticatedMainScaffold(
     }
     }
 }
+

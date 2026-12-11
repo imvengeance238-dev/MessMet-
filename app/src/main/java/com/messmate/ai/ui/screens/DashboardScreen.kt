@@ -44,6 +44,7 @@ import java.time.format.DateTimeFormatter
 fun DashboardScreen(
     mess: Mess,
     isAdmin: Boolean,
+    currentUserUid: String = "",
     dashboard: DashboardUiState,
     showHandoverReminder: Boolean,
     mealCutoffHour: Int = 10,
@@ -166,9 +167,13 @@ fun DashboardScreen(
         // My Live Balance Summary Card (for both Admin & Member)
         dashboard.myBill?.let { myBill ->
             item(key = "my_balance_card") {
-                val netDiff = myBill.paymentsTotal - myBill.netPayable
+                val totalCredit = myBill.paymentsTotal + myBill.marketPayerCredit
+                val netDiff = totalCredit - myBill.totalCharges
                 val isPositive = netDiff >= 0.0
-                LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                LiquidGlassCard(
+                    elevated = true,
+                    modifier = Modifier.fillMaxWidth().onGloballyPositioned { onRegisterTourTarget("tour_live_balance", it.boundsInRoot()) }
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -195,8 +200,15 @@ fun DashboardScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
-                            Text(if (isBangla) "মোট জমা" else "Paid", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(formatTaka(myBill.paymentsTotal), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = glass.positive)
+                            Text(if (isBangla) "মোট জমা" else "Paid + Credit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatTaka(totalCredit), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = glass.positive)
+                            if (myBill.marketPayerCredit > 0.0) {
+                                Text(
+                                    if (isBangla) "(বাজার ${formatTaka(myBill.marketPayerCredit)})" else "(Mkt ${formatTaka(myBill.marketPayerCredit)})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(if (isBangla) "আমার মিল" else "My Meals", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -204,7 +216,7 @@ fun DashboardScreen(
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(if (isBangla) "সম্ভাব্য বিল" else "Est. Bill", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(formatTaka(myBill.netPayable), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            Text(formatTaka(myBill.totalCharges), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -365,12 +377,22 @@ fun DashboardScreen(
                                 }
                             }
                         }
-                        if (isAdmin && !dashboard.bazarDutyTodayUid.isNullOrBlank()) {
+                        val bazarUid = dashboard.bazarDutyTodayUid
+                        if (!bazarUid.isNullOrBlank() && bazarUid != currentUserUid) {
+                            val isAfternoon = java.time.LocalTime.now().hour >= 14
+                            val alreadySent = if (isAfternoon) dashboard.bazarAfternoonSent else dashboard.bazarMorningSent
+                            val btnText = if (alreadySent) {
+                                if (isAfternoon) (if (isBangla) "আজকের রিমাইন্ডার পাঠানো হয়েছে" else "Sent Today")
+                                else (if (isBangla) "সকালের রিমাইন্ডার পাঠানো হয়েছে" else "Sent (AM)")
+                            } else {
+                                if (isBangla) "রিমাইন্ডার" else "Remind"
+                            }
                             GlassPillButton(
-                                text = if (isBangla) "রিমাইন্ডার" else "Remind",
+                                text = btnText,
                                 primary = false,
+                                enabled = !alreadySent,
                                 onClick = {
-                                    onSendBazarReminder(dashboard.bazarDutyTodayUid, dashboard.bazarDutyTodayMember)
+                                    onSendBazarReminder(bazarUid, dashboard.bazarDutyTodayMember ?: "")
                                 }
                             )
                         }
@@ -622,3 +644,4 @@ private fun QuickActionTile(
         }
     }
 }
+
