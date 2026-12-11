@@ -43,7 +43,7 @@ fun AttendanceScreen(
     onCopyYesterday: () -> Unit = {},
     onSubmitCancellationRequest: (String, MealPeriod, String) -> Unit,
     onReviewRequest: (MealCancellationRequest, CancellationRequestStatus) -> Unit,
-    onAddGuestMeal: (String, String, Int, Double) -> Unit = { _, _, _, _ -> },
+    onAddGuestMeal: (String, String, MealPeriod, Int) -> Unit = { _, _, _, _ -> },
     onDismissFeedback: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -170,7 +170,13 @@ fun AttendanceScreen(
                 )
             } else {
                 val recordMap = remember(dateAttendance) {
-                    dateAttendance.associateBy { "${it.memberUid}_${it.mealPeriod.name}" }
+                    dateAttendance.filter { !it.id.contains("_GUEST_") }.associateBy { "${it.memberUid}_${it.mealPeriod.name}" }
+                }
+                val guestCountMap = remember(dateAttendance) {
+                    dateAttendance
+                        .filter { it.id.contains("_GUEST_") && it.status == AttendanceStatus.PRESENT }
+                        .groupingBy { "${it.memberUid}_${it.mealPeriod.name}" }
+                        .eachCount()
                 }
                 LazyColumn(
                     contentPadding = PaddingValues(bottom = 116.dp),
@@ -207,7 +213,17 @@ fun AttendanceScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    val gCount = guestCountMap["${member.uid}_${period.name}"] ?: 0
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text("$pLabel (${period.weight})", style = MaterialTheme.typography.bodyMedium)
+                                    if (gCount > 0) {
+                                        Text(
+                                            if (isBangla) "+$gCount গেস্ট (+${gCount * period.weight} মিল)" else "+$gCount guest (+${gCount * period.weight} meal)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         AttendanceStatus.entries.forEach { option ->
                                             val label = when (option) {
@@ -357,42 +373,66 @@ fun AttendanceScreen(
     }
 
     guestTargetMember?.let { target ->
-        var countText by remember { mutableStateOf("1") }
-        var rateText by remember { mutableStateOf("60") }
+        var selectedPeriod by remember { mutableStateOf(MealPeriod.LUNCH) }
+        val currentPeriodGuests = dateAttendance.count {
+            it.memberUid == target.uid && it.mealPeriod == selectedPeriod && it.id.contains("_GUEST_") && it.status == AttendanceStatus.PRESENT
+        }
+        var guestCount by remember(target.uid, selectedPeriod) { mutableIntStateOf(if (currentPeriodGuests > 0) currentPeriodGuests else 1) }
         GlassModalDialog(onDismissRequest = { guestTargetMember = null }) {
             Text(
                 if (isBangla) "গেস্ট মিল — ${target.fullName}" else "Guest Meal — ${target.fullName}",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                if (isBangla) "গেস্ট মিল হোস্টের মোট মিলের সাথে যোগ হবে ও সাধারণ মিল রেটে হিসাব হবে।"
+                else "Guest meals add directly to host's total meals at normal meal rate.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(modifier = Modifier.height(10.dp))
-            OutlinedTextField(
-                value = countText,
-                onValueChange = { countText = it.filter { ch -> ch.isDigit() } },
-                label = { Text(if (isBangla) "কয়জন গেস্ট?" else "Guest count") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(
-                value = rateText,
-                onValueChange = { rateText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                label = { Text(if (isBangla) "প্রতি গেস্ট মিল চার্জ (৳)" else "Charge per guest meal (৳)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MealPeriod.entries.forEach { p ->
+                    val label = if (isBangla) {
+                        when (p) {
+                            MealPeriod.BREAKFAST -> "সকাল (০.৫)"
+                            MealPeriod.LUNCH -> "দুপুর (১.০)"
+                            MealPeriod.DINNER -> "রাত (০.৫)"
+                        }
+                    } else "${p.displayName} (${p.weight})"
+                    FilterChip(
+                        selected = selectedPeriod == p,
+                        onClick = { selectedPeriod = p },
+                        label = { Text(label, maxLines = 1) }
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(if (isBangla) "গেস্ট সংখ্যা:" else "Guest count:", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalIconButton(onClick = { if (guestCount > 0) guestCount-- }) {
+                        Icon(Icons.Outlined.Remove, contentDescription = "Decrease")
+                    }
+                    Text("$guestCount", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    FilledTonalIconButton(onClick = { if (guestCount < 10) guestCount++ }) {
+                        Icon(Icons.Outlined.Add, contentDescription = "Increase")
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 GlassPillButton(text = if (isBangla) "বাতিল" else "Cancel", primary = false, onClick = { guestTargetMember = null }, modifier = Modifier.weight(1f))
                 GlassPillButton(
-                    text = if (isBangla) "যোগ করুন" else "Add Guest",
+                    text = if (isBangla) "সেভ করুন" else "Save",
                     primary = true,
                     onClick = {
-                        val cnt = countText.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                        val rate = rateText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-                        onAddGuestMeal(target.uid, target.fullName, cnt, rate)
+                        onAddGuestMeal(target.uid, target.fullName, selectedPeriod, guestCount)
                         guestTargetMember = null
                     },
                     modifier = Modifier.weight(1f)

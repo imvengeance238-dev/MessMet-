@@ -338,7 +338,7 @@ fun DashboardScreen(
         // Bazar Duty Roster Card
         if (!dashboard.bazarDutyTodayMember.isNullOrBlank()) {
             item(key = "bazar_duty_roster") {
-                LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                LiquidGlassCard(modifier = Modifier.fillMaxWidth().onGloballyPositioned { onRegisterTourTarget("tour_bazar_roster", it.boundsInRoot()) }) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
