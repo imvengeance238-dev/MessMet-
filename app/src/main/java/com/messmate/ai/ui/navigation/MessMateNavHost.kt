@@ -737,7 +737,6 @@ private fun AuthenticatedMainScaffold(
                     val requests by remember(messId) { vm.observeAllRequests(messId) }.collectAsStateWithLifecycle(emptyList())
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
 
-                    val attExpVm: MarketAndExpensesViewModel = hiltViewModel()
                     AttendanceScreen(
                         selectedDateIso = dateIso,
                         members = members,
@@ -747,20 +746,8 @@ private fun AuthenticatedMainScaffold(
                         currentUserUid = userUid,
                         feedback = feedback,
                         mealCutoffHour = session.settings.mealCutoffHour,
-                        onAddGuestMeal = { targetUid, targetName, count, perRate ->
-                            attExpVm.saveOtherExpense(
-                                messId = messId,
-                                actorUid = userUid,
-                                actorName = userName,
-                                existingId = null,
-                                name = "গেস্ট মিল ($targetName × $count)",
-                                amount = count * perRate,
-                                dateIso = dateIso,
-                                method = com.messmate.ai.domain.model.ExpenseSharingMethod.INDIVIDUAL,
-                                assignedUids = listOf(targetUid),
-                                customShares = emptyMap(),
-                                notes = ""
-                            )
+                        onAddGuestMeal = { targetUid, targetName, period, count ->
+                            vm.setGuestMeals(messId, userUid, userName, targetUid, targetName, dateIso, period, count)
                         },
                         onDateChange = vm::setSelectedDate,
                         onSetAttendance = { mUid, mName, period, st ->
@@ -866,8 +853,8 @@ private fun AuthenticatedMainScaffold(
                         snapshot = snapshot,
                         validationResult = validation,
                         isAdmin = isAdmin,
-                        adminPaymentNumber = session.settings.adminPaymentNumber,
                         feedback = feedback,
+                        adminPaymentNumber = session.settings.adminPaymentNumber,
                         onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
                         onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
                         onCheckCloseValidation = { vm.checkCloseValidation(messId, monthKey) },

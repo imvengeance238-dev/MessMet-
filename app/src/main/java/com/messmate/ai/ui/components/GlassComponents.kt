@@ -871,40 +871,52 @@ fun SpotlightAppTourOverlay(
                 "শুধুমাত্র চলতি মাস এডিট করা যাবে। বিগত মাসগুলো শুধু রেকর্ড দেখার জন্য এবং ভবিষ্যতের মাস লক থাকবে।"
             ),
             TourStep(
+                "tour_live_balance", "dashboard", Icons.Outlined.AccountBalanceWallet,
+                "${baseNum + 2}. Live Balance & Requests", "${baseNum + 2}. চলতি ব্যালেন্স ও রিকোয়েস্ট",
+                "Track your live Paid + Market Credit vs. Est. Bill right on Home, plus 1-tap Meal Request (with Cutoff warning) or Admin approval.",
+                "হোমেই আপনার মোট জমা (ক্যাশ+বাজার) বনাম সম্ভাব্য বিল দেখুন, সাথে কাট-অফ টাইমসহ ১-ট্যাপ মিল রিকোয়েস্ট ও অ্যাপ্রুভাল।"
+            ),
+            TourStep(
+                "tour_bazar_roster", "dashboard", Icons.Outlined.ShoppingCart,
+                "${baseNum + 3}. Bazar Duty Roster", "${baseNum + 3}. বাজারের পালা ও রিমাইন্ডার",
+                "See whose turn it is for Bazar today and tomorrow, and send a 1-tap reminder directly in chat.",
+                "আজ ও আগামীকাল কার বাজারের পালা তা এখানে দেখায় এবং এক ট্যাপে তাকে রিমাইন্ডার পাঠানো যায়।"
+            ),
+            TourStep(
                 "qa_expenses", "dashboard", Icons.Outlined.ReceiptLong,
-                "${baseNum + 2}. Gas, Rent & Other Bills", "${baseNum + 2}. গ্যাস, ভাড়া ও অন্যান্য খরচ",
+                "${baseNum + 4}. Gas, Rent & Other Bills", "${baseNum + 4}. গ্যাস, ভাড়া ও অন্যান্য খরচ",
                 "Set monthly Gas (default ৳500), member Rent, and shared Wi-Fi or Utility bills from here.",
                 "এখান থেকে প্রতি মাসের গ্যাস বিল (ডিফল্ট ৳৫০০), রুম ভাড়া এবং বুয়া/ওয়াইফাই বিল সেট করতে পারবেন।"
             ),
             TourStep(
                 "nav_attendance", "attendance", Icons.Outlined.Restaurant,
-                "${baseNum + 3}. Meals & Off Requests", "${baseNum + 3}. প্রতিদিনের মিল ও রিকোয়েস্ট",
-                "Breakfast = 0.5, Lunch = 1.0, Dinner = 0.5. Admin marks Present in one tap; members send Meal Off requests for approval.",
-                "সকাল ০.৫, দুপুর ১.০, রাত ০.৫ মিল। অ্যাডমিন এক ট্যাপে উপস্থিতি দেবেন, মেম্বাররা মিল অফ রিকোয়েস্ট পাঠাতে পারবেন।"
+                "${baseNum + 5}. Meals, Cutoff & +Guest", "${baseNum + 5}. মিল, কাট-অফ ও +গেস্ট",
+                "Breakfast 0.5, Lunch 1.0, Dinner 0.5. Admin can copy yesterday's meals or add +Guest meals (counted at normal meal rate).",
+                "সকাল ০.৫, দুপুর ১.০, রাত ০.৫। অ্যাডমিন গতকালের মিল কপি করতে ও +গেস্ট যোগ করতে পারবেন (সাধারণ মিল রেটেই হিসাব হবে)।"
             ),
             TourStep(
                 "nav_market", "market", Icons.Outlined.ShoppingBasket,
-                "${baseNum + 4}. Market & Auto Credit", "${baseNum + 4}. বাজার ও অটো পেমেন্ট ক্রেডিট",
+                "${baseNum + 6}. Market & Auto Credit", "${baseNum + 6}. বাজার ও অটো পেমেন্ট ক্রেডিট",
                 "Choose Mess Fund if bought from collected cash, or pick a Member name if paid from their own pocket (auto-credited in Payments).",
                 "জমা ফান্ড থেকে বাজার করলে Mess Fund দিন, আর কেউ নিজের পকেট থেকে কিনলে তার নাম সিলেক্ট করুন (Payments-এ অটো ক্রেডিট হবে)।"
             ),
             TourStep(
                 "nav_bills", "bills", Icons.Outlined.Receipt,
-                "${baseNum + 5}. Monthly Bills & Close", "${baseNum + 5}. মাসিক বিল ও মাস ক্লোজ",
-                "See itemized Bills (Meals + Gas + Rent + Other − Credits) and close the month when settled.",
-                "প্রতি মেম্বারের পরিষ্কার হিসাব দেখুন এবং মাস শেষে এখান থেকেই Close Month করে হিসাব লক করুন।"
+                "${baseNum + 7}. Bills, bKash Copy & Receipt", "${baseNum + 7}. বিল, বিকাশ কপি ও রসিদ কার্ড",
+                "Copy Admin's bKash/Nagad number in 1 tap, share a visual PNG Receipt Card, and Close Month when settled.",
+                "১-ট্যাপে অ্যাডমিনের বিকাশ/নগদ নম্বর কপি করুন, রসিদ কার্ড (PNG) শেয়ার করুন ও মাস শেষে মাস ক্লোজ করুন।"
             ),
             TourStep(
                 "nav_messages", "messages", Icons.Outlined.Chat,
-                "${baseNum + 6}. Private Chat", "${baseNum + 6}. প্রাইভেট চ্যাট",
+                "${baseNum + 8}. Private Chat", "${baseNum + 8}. প্রাইভেট চ্যাট",
                 "Message the current Mess Admin privately with live read receipts (✓✓). Long-press any message for Copy/Edit/Delete.",
                 "বর্তমান মেস অ্যাডমিনের সাথে প্রাইভেট চ্যাট করুন—মেসেজ পড়া হলে সাথে সাথে ✓✓ দেখাবে। লং-প্রেস করলে Copy/Edit/Delete পাবেন।"
             ),
             TourStep(
                 "tour_settings", "dashboard", Icons.Outlined.Settings,
-                "${baseNum + 7}. Settings & Admin Handover", "${baseNum + 7}. সেটিংস ও অ্যাডমিন হ্যান্ডওভার",
-                "Switch language/theme, manage notifications, or transfer Admin role safely to another member.",
-                "ভাষা/থিম বদলানো, নোটিফিকেশন ও অন্য মেম্বারকে Admin দায়িত্ব দেওয়ার অপশন এখানে পাবেন।"
+                "${baseNum + 9}. Settings, Cutoff & Payment", "${baseNum + 9}. সেটিংস, কাট-অফ ও পেমেন্ট নম্বর",
+                "Set Meal Cutoff hour, Admin bKash/Nagad number, switch language/theme, or transfer Admin role.",
+                "মিল কাট-অফ সময়, অ্যাডমিন বিকাশ/নগদ নম্বর, ভাষা/থিম ও অ্যাডমিন হ্যান্ডওভার এখান থেকে সেট করুন।"
             )
         )
     }

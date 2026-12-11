@@ -201,8 +201,8 @@ fun MonthlyBillsScreen(
     snapshot: MonthlySnapshot?,
     validationResult: MonthlyClosingValidationResult?,
     isAdmin: Boolean,
-    adminPaymentNumber: String = "",
     feedback: String?,
+    adminPaymentNumber: String = "",
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onCheckCloseValidation: () -> Unit,
@@ -214,12 +214,11 @@ fun MonthlyBillsScreen(
     var showReopenDialog by remember { mutableStateOf(false) }
     var previewMealRate by remember { mutableStateOf(false) }
     val shareContext = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val isBangla = LocalStrings.current.navHome == "হোম"
     val isClosed = snapshot?.isClosed == true
     val canEditMonth = isCurrentMonth(monthKey)
     val glass = LocalGlassPalette.current
-    val s = LocalStrings.current
-    val isBangla = s.navHome == "হোম"
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         if (feedback != null) {
@@ -393,22 +392,22 @@ fun MonthlyBillsScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(10.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Meals (${bill.weightedMeals})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (showRate) formatTaka(bill.mealCost) else "Month-End", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text("Meals (${bill.weightedMeals})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                Text(if (showRate) formatTaka(bill.mealCost) else "Month-End", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Gas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(formatTaka(bill.gasCharge), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text("Gas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                Text(formatTaka(bill.gasCharge), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Rent", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(formatTaka(bill.rentCharge), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text("Rent", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                Text(formatTaka(bill.rentCharge), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Other", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(formatTaka(bill.otherExpenseShare), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text("Other", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                Text(formatTaka(bill.otherExpenseShare), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                             }
                         }
                         Spacer(modifier = Modifier.height(10.dp))

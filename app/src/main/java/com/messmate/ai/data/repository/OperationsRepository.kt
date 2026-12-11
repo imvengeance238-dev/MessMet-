@@ -178,6 +178,58 @@ class OperationsRepository @Inject constructor(
         }
     }
 
+    suspend fun setGuestMeals(
+        messId: String,
+        actorUid: String,
+        actorName: String,
+        memberUid: String,
+        memberName: String,
+        dateIso: String,
+        mealPeriod: MealPeriod,
+        guestCount: Int
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
+            val monthKey = dateIso.take(7)
+            ensureMonthOpen(messId, monthKey)
+            val safeCount = guestCount.coerceIn(0, 10)
+            val prefix = "${messId}_${memberUid}_${dateIso}_${mealPeriod.name}_GUEST_"
+            val existingGuestIds = attendanceDao.getDateAttendanceOnce(messId, dateIso)
+                .filter { it.id.startsWith(prefix) }
+                .mapNotNull { it.id.removePrefix(prefix).toIntOrNull() }
+            val maxIdx = maxOf(safeCount, existingGuestIds.maxOrNull() ?: 0)
+            val now = System.currentTimeMillis()
+            for (idx in 1..maxIdx) {
+                val id = "$prefix$idx"
+                val status = if (idx <= safeCount) AttendanceStatus.PRESENT else AttendanceStatus.ABSENT
+                val record = AttendanceRecord(
+                    id = id,
+                    messId = messId,
+                    memberUid = memberUid,
+                    dateIso = dateIso,
+                    mealPeriod = mealPeriod,
+                    status = status,
+                    updatedByUid = actorUid,
+                    updatedAt = now + idx,
+                    version = now + idx,
+                    syncState = SyncState.PENDING
+                )
+                attendanceDao.upsertAttendance(record.toEntity())
+                syncManager.enqueueUpsert(
+                    messId, SupabaseTables.ATTENDANCE, id,
+                    mapOf(
+                        "id" to id, "mess_id" to messId, "member_uid" to memberUid,
+                        "date_iso" to dateIso, "meal_period" to mealPeriod.name,
+                        "status" to status.name, "updated_by_uid" to actorUid,
+                        "version" to (now + idx)
+                    ),
+                    0L
+                )
+            }
+            logAudit(messId, actorUid, actorName, "ATTENDANCE", "GUEST_MEAL", "${prefix}$safeCount", "$memberName guest ${mealPeriod.displayName} on $dateIso -> $safeCount")
+        }
+    }
+
     suspend fun copyYesterdayAttendance(
         messId: String,
         actorUid: String,
@@ -190,7 +242,7 @@ class OperationsRepository @Inject constructor(
             ensureMonthOpen(messId, monthKey)
             val yesterdayIso = java.time.LocalDate.parse(targetDateIso).minusDays(1).toString()
             val yesterdayRecords = attendanceDao.getDateAttendanceOnce(messId, yesterdayIso)
-                .filter { it.status == AttendanceStatus.PRESENT.name || it.status == AttendanceStatus.ABSENT.name }
+                .filter { !it.id.contains("_GUEST_") && (it.status == AttendanceStatus.PRESENT.name || it.status == AttendanceStatus.ABSENT.name) }
             var copiedCount = 0
             yesterdayRecords.forEach { prev ->
                 val period = runCatching { MealPeriod.valueOf(prev.mealPeriod) }.getOrNull() ?: return@forEach

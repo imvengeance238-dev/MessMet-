@@ -357,6 +357,20 @@ class AttendanceAndRequestsViewModel @Inject constructor(
         }
     }
 
+    fun setGuestMeals(
+        messId: String, actorUid: String, actorName: String,
+        memberUid: String, memberName: String, dateIso: String,
+        mealPeriod: MealPeriod, guestCount: Int
+    ) {
+        viewModelScope.launch {
+            operationsRepository.setGuestMeals(messId, actorUid, actorName, memberUid, memberName, dateIso, mealPeriod, guestCount)
+                .onSuccess {
+                    _feedback.value = "$memberName-এর গেস্ট মিল আপডেট হয়েছে ($guestCount জন)"
+                }
+                .onFailure { _feedback.value = it.localizedMessage }
+        }
+    }
+
     fun copyYesterdayAttendance(messId: String, actorUid: String, actorName: String, targetDateIso: String) {
         viewModelScope.launch {
             operationsRepository.copyYesterdayAttendance(messId, actorUid, actorName, targetDateIso)
