@@ -10,6 +10,8 @@ import com.messmate.ai.domain.engine.AccountingEngine
 import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.engine.MonthlyClosingValidationResult
 import com.messmate.ai.domain.model.*
+import com.messmate.ai.util.NetworkUtils
+import com.messmate.ai.util.OfflineNoticeBus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -144,6 +146,7 @@ class OperationsRepository @Inject constructor(
         status: AttendanceStatus
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             val monthKey = dateIso.take(7)
             ensureMonthOpen(messId, monthKey)
             val id = "${messId}_${memberUid}_${dateIso}_${mealPeriod.name}"
@@ -182,6 +185,7 @@ class OperationsRepository @Inject constructor(
         targetDateIso: String
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             val monthKey = targetDateIso.take(7)
             ensureMonthOpen(messId, monthKey)
             val yesterdayIso = java.time.LocalDate.parse(targetDateIso).minusDays(1).toString()
@@ -217,6 +221,7 @@ class OperationsRepository @Inject constructor(
         reason: String
     ): Result<MealCancellationRequest> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             ensureMonthOpen(messId, dateIso.take(7))
             val now = System.currentTimeMillis()
             val req = MealCancellationRequest(
@@ -265,6 +270,7 @@ class OperationsRepository @Inject constructor(
         decision: CancellationRequestStatus
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             require(decision == CancellationRequestStatus.APPROVED || decision == CancellationRequestStatus.REJECTED || decision == CancellationRequestStatus.CANCELLED)
             ensureMonthOpen(request.messId, request.monthKey)
             val now = System.currentTimeMillis()
@@ -336,6 +342,7 @@ class OperationsRepository @Inject constructor(
         notes: String
     ): Result<MarketPurchase> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             require(itemName.isNotBlank()) { "Item name is required." }
             require(paidByUid.isNotBlank()) { "Payer is required." }
             val monthKey = purchaseDateIso.take(7)
@@ -383,6 +390,7 @@ class OperationsRepository @Inject constructor(
     suspend fun deleteMarketPurchase(messId: String, actorUid: String, actorName: String, purchase: MarketPurchase): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
                 ensureMonthOpen(messId, purchase.monthKey)
                 marketDao.deletePurchaseById(purchase.id)
                 syncManager.enqueueDelete(messId, SupabaseTables.MARKET_PURCHASES, purchase.id)
@@ -398,6 +406,7 @@ class OperationsRepository @Inject constructor(
         amount: Double
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             require(amount >= 0.0) { "Gas charge cannot be negative." }
             ensureMonthOpen(messId, monthKey)
             val now = System.currentTimeMillis()
@@ -437,6 +446,7 @@ class OperationsRepository @Inject constructor(
         notes: String = ""
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             require(rentAmount >= 0.0) { "Rent cannot be negative." }
             ensureMonthOpen(messId, monthKey)
             val now = System.currentTimeMillis()
@@ -482,6 +492,7 @@ class OperationsRepository @Inject constructor(
         notes: String
     ): Result<OtherExpense> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             require(expenseName.isNotBlank()) { "Expense name is required." }
             val monthKey = dateIso.take(7)
             ensureMonthOpen(messId, monthKey)
@@ -539,6 +550,7 @@ class OperationsRepository @Inject constructor(
         notes: String
     ): Result<Payment> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             require(amount > 0.0) { "Payment amount must be greater than zero." }
             val monthKey = paymentDateIso.take(7)
             ensureMonthOpen(messId, monthKey)
@@ -601,6 +613,7 @@ class OperationsRepository @Inject constructor(
     suspend fun closeMonth(messId: String, monthKey: String, adminUid: String, adminName: String): Result<MonthlySnapshot> =
         withContext(Dispatchers.IO) {
             runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
                 val validation = validateMonthClosing(messId, monthKey)
                 require(validation.canClose) { validation.blockers.joinToString("\n") }
 
@@ -672,6 +685,7 @@ class OperationsRepository @Inject constructor(
         reason: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             require(reason.isNotBlank()) { "Adjustment reason is required to reopen a closed month." }
             val existing = billingDao.observeMonthSnapshot(messId, monthKey).first()?.toDomain()
                 ?: error("Snapshot not found for $monthKey.")

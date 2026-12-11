@@ -3,6 +3,9 @@ package com.messmate.ai.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.messmate.ai.data.auth.AuthRepository
+import com.messmate.ai.util.OfflineNoticeBus
+import com.messmate.ai.util.NetworkUtils
+import com.messmate.ai.data.auth.AuthSessionState
 import com.messmate.ai.data.local.SettingsDataStore
 import com.messmate.ai.data.local.dao.MealRequestDao
 import com.messmate.ai.data.local.dao.MessagingDao
@@ -72,6 +75,7 @@ class MainViewModel @Inject constructor(
 
     private var lastLiveServiceKey: String? = null
     private val _isHydratingSession = MutableStateFlow(true)
+    private val _isSettlingUserData = MutableStateFlow(true)
     @Volatile private var hasReachedHomeOnce = false
     private var lastAutoCheckMs = 0L
 
@@ -85,7 +89,24 @@ class MainViewModel @Inject constructor(
     private val _updateCheckMessage = MutableStateFlow<String?>(null)
     val updateCheckMessage: StateFlow<String?> = _updateCheckMessage.asStateFlow()
 
-    private val profileFlow: Flow<UserProfile?> = authRepository.observeAuthUid().flatMapLatest { uid ->
+    private val effectiveUidFlow: Flow<Pair<Boolean, String?>> = combine(
+        authRepository.observeAuthSessionState(),
+        settingsDataStore.lastSignedInUidFlow
+    ) { authState, cachedUid ->
+        when (authState) {
+            is AuthSessionState.Initializing -> true to cachedUid
+            is AuthSessionState.Authenticated -> false to authState.uid
+            is AuthSessionState.Unauthenticated -> {
+                if (!authState.isExplicitSignOut && !cachedUid.isNullOrBlank() && !NetworkUtils.isOnline(appContext)) {
+                    false to cachedUid
+                } else {
+                    false to null
+                }
+            }
+        }
+    }.distinctUntilChanged()
+
+    private val profileFlow: Flow<UserProfile?> = effectiveUidFlow.flatMapLatest { (_, uid) ->
         if (uid == null) flowOf(null) else authRepository.observeUserProfile(uid)
     }
 
@@ -118,7 +139,7 @@ class MainViewModel @Inject constructor(
     }
 
     val sessionState: StateFlow<SessionUiState> = combine(
-        authRepository.observeAuthUid(),
+        effectiveUidFlow,
         profileFlow,
         messFlow,
         memberFlow,
@@ -126,9 +147,13 @@ class MainViewModel @Inject constructor(
         syncManager.syncStatus,
         pendingReqCountFlow,
         unreadMsgsFlow,
-        _isHydratingSession
+        _isHydratingSession,
+        _isSettlingUserData
     ) { values ->
-        val uid = values[0] as String?
+        @Suppress("UNCHECKED_CAST")
+        val uidPair = values[0] as Pair<Boolean, String?>
+        val authInitializing = uidPair.first
+        val uid = uidPair.second
         val profile = values[1] as UserProfile?
         val mess = values[2] as Mess?
         val member = values[3] as Member?
@@ -138,9 +163,15 @@ class MainViewModel @Inject constructor(
         @Suppress("UNCHECKED_CAST")
         val unreadMsgs = values[7] as List<ChatMessageEntity>
         val hydrating = values[8] as Boolean
+        val settlingUserData = values[9] as Boolean
+
+        OfflineNoticeBus.isBangla = (settings.language == AppLanguage.BANGLA)
+
+        val waitingForCachedRoomData = uid != null && settlingUserData &&
+            (profile == null || (!profile.activeMessId.isNullOrBlank() && mess == null))
 
         val destination = when {
-            hydrating && !hasReachedHomeOnce -> AppEntryDestination.Splash
+            (hydrating || authInitializing || waitingForCachedRoomData) && !hasReachedHomeOnce -> AppEntryDestination.Splash
             uid == null -> {
                 hasReachedHomeOnce = false
                 AppEntryDestination.Auth
@@ -227,6 +258,7 @@ class MainViewModel @Inject constructor(
     }
 
     init {
+        OfflineNoticeBus.init(appContext)
         syncManager.scheduleUpdateChecks()
         checkAppUpdate()
         viewModelScope.launch {
@@ -234,8 +266,18 @@ class MainViewModel @Inject constructor(
             _isHydratingSession.value = false
         }
         viewModelScope.launch {
-            authRepository.observeAuthUid().filterNotNull().distinctUntilChanged().collect { uid ->
-                authRepository.refreshLinkedProviders(uid)
+            effectiveUidFlow.map { it.second }.distinctUntilChanged().collect { uid ->
+                if (uid != null) {
+                    _isSettlingUserData.value = true
+                    launch {
+                        kotlinx.coroutines.delay(1100)
+                        _isSettlingUserData.value = false
+                    }
+                    settingsDataStore.setLastSignedInUid(uid)
+                    authRepository.refreshLinkedProviders(uid)
+                } else {
+                    _isSettlingUserData.value = false
+                }
             }
         }
         viewModelScope.launch {
@@ -354,7 +396,10 @@ class MainViewModel @Inject constructor(
 
     fun signOut() {
         realtimeSyncManager.stopSync()
-        viewModelScope.launch { authRepository.signOut() }
+        viewModelScope.launch {
+            settingsDataStore.setLastSignedInUid(null)
+            authRepository.signOut()
+        }
     }
 
     override fun onCleared() {

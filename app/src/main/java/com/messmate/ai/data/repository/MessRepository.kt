@@ -15,6 +15,8 @@ import com.messmate.ai.data.remote.SupabaseTables
 import com.messmate.ai.data.sync.SyncManager
 import com.messmate.ai.domain.engine.RoleManager
 import com.messmate.ai.domain.model.*
+import com.messmate.ai.util.NetworkUtils
+import com.messmate.ai.util.OfflineNoticeBus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -78,6 +80,7 @@ class MessRepository @Inject constructor(
         creatorProfile: UserProfile
     ): Result<Mess> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             require(messName.isNotBlank()) { "Mess name is required." }
             val now = System.currentTimeMillis()
             val messId = UUID.randomUUID().toString()
@@ -138,6 +141,7 @@ class MessRepository @Inject constructor(
         userProfile: UserProfile
     ): Result<Mess> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             val row = supabaseDataSource.joinMessByInviteCodeRpc(inviteCode)
             val messId = row["id"]?.jsonPrimitive?.contentOrNull ?: error("Invalid mess response.")
             val mess = Mess(
@@ -180,6 +184,7 @@ class MessRepository @Inject constructor(
         status: MembershipStatus = MembershipStatus.ACTIVE
     ): Result<Member> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             require(fullName.isNotBlank()) { "Member name is required." }
             require(phoneNumber.isNotBlank()) { "Phone number is required." }
 
@@ -220,6 +225,7 @@ class MessRepository @Inject constructor(
         newStatus: MembershipStatus
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             val mess = messDao.getMess(messId)?.toDomain() ?: error("Mess not found.")
             require(mess.currentAdminUid == actorUid) { "Only Admin can change member status." }
             require(targetUid != mess.currentAdminUid || newStatus == MembershipStatus.ACTIVE) {
@@ -245,6 +251,7 @@ class MessRepository @Inject constructor(
     suspend fun renameMess(messId: String, actorUid: String, actorName: String, newName: String): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
                 require(newName.isNotBlank()) { "Mess name cannot be empty." }
                 val mess = messDao.getMess(messId)?.toDomain() ?: error("Mess not found.")
                 require(mess.currentAdminUid == actorUid) { "Only Admin can rename the mess." }
@@ -267,6 +274,7 @@ class MessRepository @Inject constructor(
         targetUid: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             val mess = messDao.getMess(messId)?.toDomain() ?: error("Mess not found.")
             require(mess.currentAdminUid == actorUid) { "Only Admin can remove members." }
             require(targetUid != mess.currentAdminUid) { "Cannot remove the current Admin." }
@@ -279,6 +287,7 @@ class MessRepository @Inject constructor(
 
     suspend fun leaveMess(messId: String, uid: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             val mess = messDao.getMess(messId)?.toDomain() ?: error("Mess not found.")
             require(mess.currentAdminUid != uid) { "Transfer Admin role or delete the mess before leaving." }
             memberDao.deleteMember(messId, uid)
@@ -290,6 +299,7 @@ class MessRepository @Inject constructor(
 
     suspend fun deleteMessWorkspace(messId: String, adminUid: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             val mess = messDao.getMess(messId)?.toDomain() ?: error("Mess not found.")
             require(mess.currentAdminUid == adminUid) { "Only the current Admin can delete this mess." }
             memberDao.deleteMembersByMess(messId)
@@ -305,6 +315,7 @@ class MessRepository @Inject constructor(
         targetMemberUid: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             val mess = messDao.getMess(messId)?.toDomain() ?: error("Mess not found.")
             val currentAdmin = memberDao.getMember(messId, currentAdminUid)?.toDomain() ?: error("Current Admin not found.")
             val targetMember = memberDao.getMember(messId, targetMemberUid)?.toDomain() ?: error("Target member not found.")

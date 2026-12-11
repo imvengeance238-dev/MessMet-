@@ -63,6 +63,14 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import com.messmate.ai.util.OfflineNoticeBus
+import com.messmate.ai.ui.theme.LocalReducedMotion
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -95,9 +103,64 @@ fun MessMateAppRoot(
     val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
     val pendingUpdate by mainViewModel.pendingUpdate.collectAsStateWithLifecycle()
     val updateDownloadState by mainViewModel.updateDownloadState.collectAsStateWithLifecycle()
+    val offlineNotice by OfflineNoticeBus.notice.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val reducedMotion = LocalReducedMotion.current
+
+    var wasInBackground by remember { mutableStateOf(false) }
+    var resumeRevealTick by remember { mutableIntStateOf(0) }
+    val resumeVeilAlpha = remember { Animatable(0f) }
+    val resumeContentScale = remember { Animatable(1f) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> wasInBackground = true
+                Lifecycle.Event.ON_START -> {
+                    if (wasInBackground) {
+                        wasInBackground = false
+                        resumeRevealTick++
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(resumeRevealTick) {
+        if (resumeRevealTick > 0 && !reducedMotion && session.entryDestination != AppEntryDestination.Splash) {
+            resumeVeilAlpha.snapTo(1f)
+            resumeContentScale.snapTo(0.955f)
+            kotlinx.coroutines.coroutineScope {
+                kotlinx.coroutines.launch {
+                    resumeVeilAlpha.animateTo(0f, tween(durationMillis = 420, easing = FastOutSlowInEasing))
+                }
+                kotlinx.coroutines.launch {
+                    resumeContentScale.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 340f))
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(offlineNotice) {
+        if (!offlineNotice.isNullOrBlank()) {
+            delay(2800)
+            OfflineNoticeBus.clear()
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = resumeContentScale.value
+                    scaleY = resumeContentScale.value
+                }
+        ) {
         AnimatedContent(
             targetState = session.entryDestination,
             transitionSpec = {
@@ -156,6 +219,24 @@ fun MessMateAppRoot(
                 }
             }
         }
+        }
+        if (resumeVeilAlpha.value > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = resumeVeilAlpha.value }
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF2DD4BF).copy(alpha = 0.24f),
+                                Color(0xFF0A1D24).copy(alpha = 0.52f),
+                                Color(0xFF061116).copy(alpha = 0.76f)
+                            )
+                        )
+                    )
+            )
+        }
+        LiquidGlassToastBanner(message = offlineNotice)
         pendingUpdate?.let { update ->
             BackHandler(enabled = true) {}
             MandatoryUpdateOverlay(
