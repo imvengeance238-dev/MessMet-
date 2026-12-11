@@ -15,6 +15,8 @@ import com.messmate.ai.util.OfflineNoticeBus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -132,7 +134,7 @@ class OperationsRepository @Inject constructor(
                     isClosedSnapshot = false
                 )
             }
-        }
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
     }
 
     suspend fun setAttendance(
@@ -807,3 +809,4 @@ class OperationsRepository @Inject constructor(
         auditDao.upsertAuditLog(log.toEntity())
     }
 }
+

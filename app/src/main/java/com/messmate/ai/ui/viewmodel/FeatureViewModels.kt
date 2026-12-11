@@ -18,6 +18,7 @@ import com.messmate.ai.util.CsvExporter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -178,10 +179,13 @@ data class DashboardUiState(
     val pendingRequests: List<MealCancellationRequest> = emptyList(),
     val bazarDutyTodayMember: String? = null,
     val bazarDutyTodayUid: String? = null,
-    val bazarDutyTomorrowMember: String? = null
+    val bazarDutyTomorrowMember: String? = null,
+    val bazarMorningSent: Boolean = false,
+    val bazarAfternoonSent: Boolean = false
 )
 
 @HiltViewModel
+@OptIn(FlowPreview::class)
 class DashboardViewModel @Inject constructor(
     private val messRepository: MessRepository,
     private val operationsRepository: OperationsRepository,
@@ -191,19 +195,39 @@ class DashboardViewModel @Inject constructor(
 
     fun observeDashboard(messId: String, userUid: String, monthKey: String): Flow<DashboardUiState> {
         val todayIso = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
-        return combine(
+        val rawFlows = combine(
             messRepository.observeActiveMembers(messId),
             operationsRepository.observeLiveMonthlyCalculation(messId, monthKey),
             operationsRepository.observeDateAttendance(messId, todayIso),
             operationsRepository.observeAllMealRequests(messId),
             messagingRepository.observeMemberConversation(messId, userUid)
-        ) { activeMembers, summary, todayAttendance, allRequests, myConversation ->
+        ) { a, b, c, d, e -> listOf(a, b, c, d, e) }
+        return combine(rawFlows, messagingRepository.observeBazarReminderMessages(messId)) { arr, reminderMsgs ->
+            @Suppress("UNCHECKED_CAST")
+            val activeMembers = arr[0] as List<Member>
+            val summary = arr[1] as MonthlyCalculationSummary
+            @Suppress("UNCHECKED_CAST")
+            val todayAttendance = arr[2] as List<AttendanceRecord>
+            @Suppress("UNCHECKED_CAST")
+            val allRequests = arr[3] as List<MealCancellationRequest>
+            val myConversation = arr[4] as Conversation?
+            val todayZone = java.time.ZoneId.systemDefault()
+            val todayLocal = LocalDate.now(todayZone)
+            val todayReminders = reminderMsgs.filter {
+                java.time.Instant.ofEpochMilli(it.sentAt).atZone(todayZone).toLocalDate() == todayLocal
+            }
+            val morningSent = todayReminders.any {
+                java.time.Instant.ofEpochMilli(it.sentAt).atZone(todayZone).hour < 14
+            }
+            val afternoonSent = todayReminders.any {
+                java.time.Instant.ofEpochMilli(it.sentAt).atZone(todayZone).hour >= 14
+            }
             val todayMeals = accountingEngine.calculateWeightedMeals(todayAttendance)
             val totalOutstanding = summary.bills.sumOf { maxOf(0.0, it.remainingBalance) }
             val myBill = summary.bills.firstOrNull { it.memberUid == userUid }
             val isClosed = summary.bills.any { it.isClosedSnapshot }
             val pendingList = allRequests.filter { it.status == CancellationRequestStatus.PENDING }
-            val sortedMembers = activeMembers.sortedBy { it.fullName.lowercase() }
+            val sortedMembers = activeMembers.sortedWith(compareBy({ it.fullName.lowercase() }, { it.uid }))
             val dayIndex = LocalDate.now().dayOfYear
             val todayDuty = if (sortedMembers.isNotEmpty()) sortedMembers[dayIndex % sortedMembers.size] else null
             val tomorrowDuty = if (sortedMembers.isNotEmpty()) sortedMembers[(dayIndex + 1) % sortedMembers.size] else null
@@ -228,9 +252,11 @@ class DashboardViewModel @Inject constructor(
                 pendingRequests = pendingList,
                 bazarDutyTodayMember = todayDuty?.fullName,
                 bazarDutyTodayUid = todayDuty?.uid,
-                bazarDutyTomorrowMember = tomorrowDuty?.fullName
+                bazarDutyTomorrowMember = tomorrowDuty?.fullName,
+                bazarMorningSent = morningSent,
+                bazarAfternoonSent = afternoonSent
             )
-        }.flowOn(Dispatchers.Default)
+        }.debounce(60).distinctUntilChanged().flowOn(Dispatchers.Default)
     }
 }
 
@@ -751,3 +777,4 @@ class ReportsViewModel @Inject constructor(
 
     fun clearStatus() { _exportStatus.value = null }
 }
+

@@ -34,6 +34,9 @@ class MessagingAndLogsRepository @Inject constructor(
     fun observeMemberConversation(messId: String, memberUid: String): Flow<Conversation?> =
         messagingDao.observeMemberConversation(messId, memberUid).map { it?.toDomain() }
 
+    fun observeBazarReminderMessages(messId: String): Flow<List<ChatMessage>> =
+        messagingDao.observeBazarReminderMessages(messId).map { list -> list.map { it.toDomain() } }
+
     fun observeMessages(conversationId: String): Flow<List<ChatMessage>> =
         messagingDao.observeMessages(conversationId).map { it.map { e -> e.toDomain() } }
 
@@ -189,3 +192,4 @@ class MessagingAndLogsRepository @Inject constructor(
         )
     }
 }
+

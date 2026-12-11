@@ -226,6 +226,9 @@ interface MessagingDao {
     @Query("SELECT * FROM messages WHERE messId = :messId AND senderUid != :myUid AND isRead = 0")
     fun observeUnreadIncomingMessages(messId: String, myUid: String): Flow<List<ChatMessageEntity>>
 
+    @Query("SELECT * FROM messages WHERE messId = :messId AND text LIKE 'আজ আপনার বাজারের পালা%'")
+    fun observeBazarReminderMessages(messId: String): Flow<List<ChatMessageEntity>>
+
     @Query("SELECT id FROM messages WHERE messId = :messId AND isRead = 1")
     suspend fun getReadMessageIds(messId: String): List<String>
 
@@ -280,3 +283,4 @@ interface PendingSyncDao {
     @Query("DELETE FROM pending_sync_operations WHERE operationId = :operationId")
     suspend fun deleteOperation(operationId: String)
 }
+
