@@ -9,6 +9,19 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.messmate.ai.data.auth.AuthRepository
 import com.messmate.ai.data.auth.AuthResultState
 import com.messmate.ai.data.local.SettingsDataStore
+import com.messmate.ai.data.remote.AiChatMessageDto
+import com.messmate.ai.data.remote.AiContextDto
+import com.messmate.ai.data.remote.AiMemberDto
+import com.messmate.ai.data.remote.AiWorkerResponse
+import com.messmate.ai.data.remote.BanglaAiClient
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.util.UUID
 import com.messmate.ai.data.repository.MessRepository
 import com.messmate.ai.data.repository.MessagingAndLogsRepository
 import com.messmate.ai.data.repository.OperationsRepository
@@ -601,113 +614,404 @@ class MessagingViewModel @Inject constructor(
     }
 }
 
-// ---------------- OFFLINE AI PARSER ----------------
+// ---------------- BANGLA AI CHATBOT ----------------
+
+data class AiChatBubble(
+    val id: String = UUID.randomUUID().toString(),
+    val isUser: Boolean,
+    val text: String,
+    val isToolStatus: Boolean = false
+)
+
+data class PendingAiToolCall(
+    val tool: String,
+    val args: JsonObject,
+    val confirmText: String
+)
+
+data class BanglaAiUiState(
+    val sessionId: String = UUID.randomUUID().toString(),
+    val messages: List<AiChatBubble> = emptyList(),
+    val pendingToolCall: PendingAiToolCall? = null,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null
+)
 
 @HiltViewModel
 class AiParserViewModel @Inject constructor(
-    private val parser: OfflineBanglaCommandParser,
+    private val banglaAiClient: BanglaAiClient,
     private val messRepository: MessRepository,
-    private val operationsRepository: OperationsRepository
+    private val operationsRepository: OperationsRepository,
+    private val settingsDataStore: SettingsDataStore,
+    private val accountingEngine: AccountingEngine
 ) : ViewModel() {
 
-    private val _commandInput = MutableStateFlow("")
-    val commandInput: StateFlow<String> = _commandInput.asStateFlow()
+    private val _uiState = MutableStateFlow(BanglaAiUiState())
+    val uiState: StateFlow<BanglaAiUiState> = _uiState.asStateFlow()
 
-    private val _parsedResult = MutableStateFlow<ParsedCommandResult?>(null)
-    val parsedResult: StateFlow<ParsedCommandResult?> = _parsedResult.asStateFlow()
+    private val apiHistory = mutableListOf<AiChatMessageDto>()
+    private var lastContext: AiContextDto? = null
+    private var lastIsAdmin: Boolean = false
+    private var lastMembers: List<Member> = emptyList()
 
-    private val _executionFeedback = MutableStateFlow<String?>(null)
-    val executionFeedback: StateFlow<String?> = _executionFeedback.asStateFlow()
+    fun startNewChat() {
+        apiHistory.clear()
+        _uiState.value = BanglaAiUiState(sessionId = UUID.randomUUID().toString())
+    }
 
-    fun updateInput(text: String) { _commandInput.value = text }
+    fun dismissError() {
+        _uiState.update { it.copy(errorMessage = null) }
+    }
 
-    fun parseCommand(messId: String) {
+    fun sendMessage(
+        userText: String,
+        messId: String,
+        userUid: String,
+        userName: String,
+        isAdmin: Boolean,
+        activeMonth: String,
+        language: AppLanguage,
+        members: List<Member>
+    ) {
+        val clean = userText.trim()
+        if (clean.isBlank() || _uiState.value.isLoading) return
+
+        lastIsAdmin = isAdmin
+        lastMembers = members
+
+        val ctx = AiContextDto(
+            userId = userUid,
+            userName = userName,
+            role = if (isAdmin) "ADMIN" else "MEMBER",
+            messId = messId,
+            activeMonth = activeMonth,
+            today = LocalDate.now().toString(),
+            language = language.name,
+            sessionId = _uiState.value.sessionId,
+            members = members.filter { it.status == MembershipStatus.ACTIVE }.map {
+                AiMemberDto(id = it.uid, name = it.fullName, role = it.role.name)
+            }
+        )
+        lastContext = ctx
+
+        apiHistory.add(AiChatMessageDto(role = "user", content = clean))
+        _uiState.update {
+            it.copy(
+                messages = it.messages + AiChatBubble(isUser = true, text = clean),
+                isLoading = true,
+                errorMessage = null,
+                pendingToolCall = null
+            )
+        }
+
         viewModelScope.launch {
-            val members = messRepository.observeActiveMembers(messId).first()
-            _parsedResult.value = parser.parse(_commandInput.value, members)
+            callWorker(ctx, messId, userUid, userName, isAdmin, members)
         }
     }
 
-    fun confirmAndExecute(messId: String, adminUid: String, adminName: String, members: List<Member>) {
-        val result = _parsedResult.value ?: return
-        if (!result.isValid) return
+    fun confirmPendingTool(
+        messId: String,
+        userUid: String,
+        userName: String,
+        isAdmin: Boolean,
+        members: List<Member>
+    ) {
+        val pending = _uiState.value.pendingToolCall ?: return
+        val ctx = lastContext ?: return
+        _uiState.update { it.copy(pendingToolCall = null, isLoading = true) }
 
         viewModelScope.launch {
-            when (result.commandType) {
-                ParsedCommandType.MARKET_PURCHASE -> {
-                    val payerUid = result.matchedMemberUid ?: adminUid
-                    val qty = result.quantity ?: 1.0
-                    val total = result.totalPrice ?: 0.0
-                    val unitPrice = if (qty > 0.0) total / qty else total
-                    operationsRepository.saveMarketPurchase(
-                        messId = messId,
-                        actorUid = adminUid,
-                        actorName = adminName,
-                        existingId = null,
-                        purchaseDateIso = result.dateIso,
-                        itemName = result.itemName ?: "Daily Market",
-                        quantity = qty,
-                        unit = result.unit ?: "lot",
-                        unitPrice = unitPrice,
-                        paidByUid = payerUid,
-                        notes = "Added via Offline AI Parser"
-                    ).onSuccess {
-                        _executionFeedback.value = "Market purchase '${it.itemName}' (৳${it.totalPrice}) saved."
-                        _parsedResult.value = null
-                        _commandInput.value = ""
-                    }.onFailure { _executionFeedback.value = it.localizedMessage }
-                }
+            val resultText = executeToolSafely(
+                tool = pending.tool,
+                args = pending.args,
+                messId = messId,
+                userUid = userUid,
+                userName = userName,
+                isAdmin = isAdmin,
+                members = members
+            )
+            apiHistory.add(AiChatMessageDto(role = "user", content = resultText))
+            callWorker(ctx, messId, userUid, userName, isAdmin, members)
+        }
+    }
 
-                ParsedCommandType.PAYMENT -> {
-                    val targetUid = result.matchedMemberUid ?: return@launch
-                    val targetName = result.matchedMemberName ?: members.firstOrNull { it.uid == targetUid }?.fullName ?: "Member"
-                    operationsRepository.savePayment(
-                        messId = messId,
-                        actorUid = adminUid,
-                        actorName = adminName,
-                        existingId = null,
-                        memberUid = targetUid,
-                        memberName = targetName,
-                        amount = result.totalPrice ?: 0.0,
-                        paymentDateIso = result.dateIso,
-                        paymentMethod = PaymentMethod.CASH,
-                        reference = "AI Parser",
-                        notes = result.rawCommand
-                    ).onSuccess {
-                        _executionFeedback.value = "Payment ৳${it.amount} for $targetName recorded."
-                        _parsedResult.value = null
-                        _commandInput.value = ""
-                    }.onFailure { _executionFeedback.value = it.localizedMessage }
-                }
+    fun cancelPendingTool() {
+        val pending = _uiState.value.pendingToolCall ?: return
+        val ctx = lastContext ?: return
+        _uiState.update { it.copy(pendingToolCall = null, isLoading = true) }
 
-                ParsedCommandType.EXPENSE -> {
-                    val activeUids = members.map { it.uid }
-                    operationsRepository.saveOtherExpense(
-                        messId = messId,
-                        actorUid = adminUid,
-                        actorName = adminName,
-                        existingId = null,
-                        expenseName = result.itemName ?: "Other Expense",
-                        amount = result.totalPrice ?: 0.0,
-                        dateIso = result.dateIso,
-                        sharingMethod = ExpenseSharingMethod.EQUAL,
-                        assignedMemberUids = activeUids,
-                        customShares = emptyMap(),
-                        notes = "Added via Offline AI Parser"
-                    ).onSuccess {
-                        _executionFeedback.value = "Expense '${it.expenseName}' (৳${it.amount}) saved."
-                        _parsedResult.value = null
-                        _commandInput.value = ""
-                    }.onFailure { _executionFeedback.value = it.localizedMessage }
-                }
+        viewModelScope.launch {
+            val cancelMsg = "[TOOL_RESULT tool=\"${pending.tool}\" status=\"cancelled\"] User cancelled this action."
+            apiHistory.add(AiChatMessageDto(role = "user", content = cancelMsg))
+            callWorker(ctx, ctx.messId, ctx.userId, ctx.userName, lastIsAdmin, lastMembers)
+        }
+    }
 
-                ParsedCommandType.UNKNOWN -> Unit
+    private suspend fun callWorker(
+        ctx: AiContextDto,
+        messId: String,
+        userUid: String,
+        userName: String,
+        isAdmin: Boolean,
+        members: List<Member>
+    ) {
+        val result = banglaAiClient.sendChat(apiHistory.toList(), ctx)
+        result.onSuccess { response ->
+            when (response) {
+                is AiWorkerResponse.Message -> {
+                    apiHistory.add(AiChatMessageDto(role = "assistant", content = response.text))
+                    _uiState.update {
+                        it.copy(
+                            messages = it.messages + AiChatBubble(isUser = false, text = response.text),
+                            isLoading = false
+                        )
+                    }
+                }
+                is AiWorkerResponse.ToolCall -> {
+                    if (response.tool == "analyze_meals") {
+                        val analysisResult = executeToolSafely(
+                            tool = response.tool,
+                            args = response.args,
+                            messId = messId,
+                            userUid = userUid,
+                            userName = userName,
+                            isAdmin = isAdmin,
+                            members = members
+                        )
+                        apiHistory.add(AiChatMessageDto(role = "user", content = analysisResult))
+                        callWorker(ctx, messId, userUid, userName, isAdmin, members)
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                pendingToolCall = PendingAiToolCall(
+                                    tool = response.tool,
+                                    args = response.args,
+                                    confirmText = response.confirmText
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }.onFailure { err ->
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    errorMessage = err.localizedMessage ?: "AI সার্ভারে সংযোগ করা যায়নি।"
+                )
             }
         }
     }
 
-    fun dismissPreview() { _parsedResult.value = null }
-    fun clearFeedback() { _executionFeedback.value = null }
+    private suspend fun executeToolSafely(
+        tool: String,
+        args: JsonObject,
+        messId: String,
+        userUid: String,
+        userName: String,
+        isAdmin: Boolean,
+        members: List<Member>
+    ): String {
+        return when (tool) {
+            "add_bazar" -> {
+                val date = args["date"]?.jsonPrimitive?.contentOrNull ?: LocalDate.now().toString()
+                val paidBy = args["paidBy"]?.jsonPrimitive?.contentOrNull ?: ""
+                val payer = members.firstOrNull { it.uid == paidBy }
+                    ?: return "[TOOL_RESULT tool=\"add_bazar\" status=\"error\"] Invalid paidBy memberId."
+                val items = args["items"]?.jsonArray ?: emptyList()
+                if (items.isEmpty()) {
+                    return "[TOOL_RESULT tool=\"add_bazar\" status=\"error\"] No items provided."
+                }
+                var savedCount = 0
+                var totalAmount = 0.0
+                for (el in items) {
+                    val obj = el.jsonObject
+                    val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: "Bazar Item"
+                    val qty = obj["quantity"]?.jsonPrimitive?.doubleOrNull ?: 1.0
+                    val unit = obj["unit"]?.jsonPrimitive?.contentOrNull ?: "pc"
+                    val unitPrice = obj["unitPrice"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                    val res = operationsRepository.saveMarketPurchase(
+                        messId = messId,
+                        actorUid = userUid,
+                        actorName = userName,
+                        existingId = null,
+                        purchaseDateIso = date,
+                        itemName = name,
+                        quantity = qty,
+                        unit = unit,
+                        unitPrice = unitPrice,
+                        paidByUid = payer.uid,
+                        notes = "Added via Bangla AI"
+                    )
+                    if (res.isSuccess) {
+                        savedCount++
+                        totalAmount += res.getOrNull()?.totalPrice ?: (qty * unitPrice)
+                    } else {
+                        return "[TOOL_RESULT tool=\"add_bazar\" status=\"error\"] ${res.exceptionOrNull()?.message}"
+                    }
+                }
+                "[TOOL_RESULT tool=\"add_bazar\" status=\"success\"] Saved $savedCount item(s) totaling ৳${"%.2f".format(totalAmount)} under ${payer.fullName} on $date."
+            }
+
+            "set_meal" -> {
+                if (!isAdmin) {
+                    return "[TOOL_RESULT tool=\"set_meal\" status=\"error\"] Permission denied: Only Mess Admin can toggle meals. Suggest send_meal_off_request instead."
+                }
+                val targetUid = args["memberId"]?.jsonPrimitive?.contentOrNull ?: ""
+                val target = members.firstOrNull { it.uid == targetUid }
+                    ?: return "[TOOL_RESULT tool=\"set_meal\" status=\"error\"] Member not found."
+                val date = args["date"]?.jsonPrimitive?.contentOrNull ?: LocalDate.now().toString()
+                val mealStr = args["meal"]?.jsonPrimitive?.contentOrNull ?: "LUNCH"
+                val meal = runCatching { MealPeriod.valueOf(mealStr.uppercase()) }.getOrNull()
+                    ?: return "[TOOL_RESULT tool=\"set_meal\" status=\"error\"] Invalid meal period: $mealStr"
+                val on = args["on"]?.jsonPrimitive?.booleanOrNull ?: true
+                val status = if (on) AttendanceStatus.PRESENT else AttendanceStatus.ABSENT
+                val res = operationsRepository.setAttendance(
+                    messId = messId,
+                    actorUid = userUid,
+                    actorName = userName,
+                    memberUid = target.uid,
+                    memberName = target.fullName,
+                    dateIso = date,
+                    mealPeriod = meal,
+                    status = status
+                )
+                if (res.isSuccess) {
+                    "[TOOL_RESULT tool=\"set_meal\" status=\"success\"] ${target.fullName}'s ${meal.name} on $date set to ${status.name}."
+                } else {
+                    "[TOOL_RESULT tool=\"set_meal\" status=\"error\"] ${res.exceptionOrNull()?.message}"
+                }
+            }
+
+            "send_meal_off_request" -> {
+                val fromStr = args["fromDate"]?.jsonPrimitive?.contentOrNull ?: LocalDate.now().toString()
+                val toStr = args["toDate"]?.jsonPrimitive?.contentOrNull ?: fromStr
+                val reason = args["reason"]?.jsonPrimitive?.contentOrNull ?: "Requested via Bangla AI"
+                val mealsArr = args["meals"]?.jsonArray?.mapNotNull { el ->
+                    runCatching { MealPeriod.valueOf((el.jsonPrimitive.contentOrNull ?: "").uppercase()) }.getOrNull()
+                } ?: emptyList()
+                if (mealsArr.isEmpty()) {
+                    return "[TOOL_RESULT tool=\"send_meal_off_request\" status=\"error\"] No valid meals specified."
+                }
+                val start = runCatching { LocalDate.parse(fromStr) }.getOrElse { LocalDate.now() }
+                val end = runCatching { LocalDate.parse(toStr) }.getOrElse { start }
+                var d = start
+                var count = 0
+                while (!d.isAfter(end) && count < 42) {
+                    for (m in mealsArr) {
+                        val res = operationsRepository.submitMealCancellationRequest(
+                            messId = messId,
+                            memberUid = userUid,
+                            memberName = userName,
+                            dateIso = d.toString(),
+                            mealPeriod = m,
+                            reason = reason
+                        )
+                        if (res.isSuccess) count++
+                    }
+                    d = d.plusDays(1)
+                }
+                "[TOOL_RESULT tool=\"send_meal_off_request\" status=\"success\"] Sent $count meal cancellation request(s) to Admin ($fromStr to $toStr)."
+            }
+
+            "add_payment" -> {
+                if (!isAdmin) {
+                    return "[TOOL_RESULT tool=\"add_payment\" status=\"error\"] Permission denied: Only Mess Admin can record payments."
+                }
+                val targetUid = args["memberId"]?.jsonPrimitive?.contentOrNull ?: ""
+                val target = members.firstOrNull { it.uid == targetUid }
+                    ?: return "[TOOL_RESULT tool=\"add_payment\" status=\"error\"] Member not found."
+                val amount = args["amount"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                if (amount <= 0.0) {
+                    return "[TOOL_RESULT tool=\"add_payment\" status=\"error\"] Amount must be positive."
+                }
+                val methodStr = args["paymentMethod"]?.jsonPrimitive?.contentOrNull ?: "CASH"
+                val method = runCatching { PaymentMethod.valueOf(methodStr.uppercase()) }
+                    .getOrDefault(PaymentMethod.CASH)
+                val note = args["note"]?.jsonPrimitive?.contentOrNull ?: "Added via Bangla AI"
+                val res = operationsRepository.savePayment(
+                    messId = messId,
+                    actorUid = userUid,
+                    actorName = userName,
+                    existingId = null,
+                    memberUid = target.uid,
+                    memberName = target.fullName,
+                    amount = amount,
+                    paymentDateIso = LocalDate.now().toString(),
+                    paymentMethod = method,
+                    reference = "Bangla AI",
+                    notes = note
+                )
+                if (res.isSuccess) {
+                    "[TOOL_RESULT tool=\"add_payment\" status=\"success\"] Recorded ৳${"%.2f".format(amount)} (${method.name}) payment for ${target.fullName}."
+                } else {
+                    "[TOOL_RESULT tool=\"add_payment\" status=\"error\"] ${res.exceptionOrNull()?.message}"
+                }
+            }
+
+            "change_setting" -> {
+                val key = args["key"]?.jsonPrimitive?.contentOrNull ?: ""
+                val value = args["value"]?.jsonPrimitive?.contentOrNull ?: ""
+                when (key) {
+                    "theme" -> {
+                        val mode = runCatching { ThemeMode.valueOf(value.uppercase()) }.getOrNull()
+                            ?: return "[TOOL_RESULT tool=\"change_setting\" status=\"error\"] Invalid theme value."
+                        settingsDataStore.setThemeMode(mode)
+                        "[TOOL_RESULT tool=\"change_setting\" status=\"success\"] Theme changed to ${mode.name}."
+                    }
+                    "language" -> {
+                        val lang = runCatching { AppLanguage.valueOf(value.uppercase()) }.getOrNull()
+                            ?: return "[TOOL_RESULT tool=\"change_setting\" status=\"error\"] Invalid language value."
+                        settingsDataStore.setLanguage(lang)
+                        "[TOOL_RESULT tool=\"change_setting\" status=\"success\"] Language changed to ${lang.name}."
+                    }
+                    "pull_refresh_animation" -> {
+                        val anim = runCatching { RefreshThemeMode.valueOf(value.uppercase()) }.getOrNull()
+                            ?: return "[TOOL_RESULT tool=\"change_setting\" status=\"error\"] Invalid animation value."
+                        settingsDataStore.setRefreshTheme(anim)
+                        "[TOOL_RESULT tool=\"change_setting\" status=\"success\"] Refresh animation changed to ${anim.name}."
+                    }
+                    else -> "[TOOL_RESULT tool=\"change_setting\" status=\"error\"] Unknown setting key: $key"
+                }
+            }
+
+            "analyze_meals" -> {
+                val fromStr = args["from"]?.jsonPrimitive?.contentOrNull ?: LocalDate.now().withDayOfMonth(1).toString()
+                val toStr = args["to"]?.jsonPrimitive?.contentOrNull ?: LocalDate.now().toString()
+                val targetUid = args["memberId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                val monthKey = fromStr.take(7)
+
+                val attendance = operationsRepository.observeMonthAttendance(messId, monthKey).first()
+                    .filter { it.dateIso in fromStr..toStr && it.status == AttendanceStatus.PRESENT }
+                val purchases = operationsRepository.observeMonthPurchases(messId, monthKey).first()
+                    .filter { it.purchaseDateIso in fromStr..toStr }
+                val totalMarket = purchases.sumOf { it.totalPrice }
+                val totalMessWeightedMeals = attendance.sumOf { it.mealPeriod.weight }
+                val mealRate = if (totalMessWeightedMeals > 0.0) totalMarket / totalMessWeightedMeals else 0.0
+
+                if (targetUid != null) {
+                    val memberName = members.firstOrNull { it.uid == targetUid }?.fullName ?: targetUid
+                    val memberAtt = attendance.filter { it.memberUid == targetUid }
+                    val bCount = memberAtt.count { it.mealPeriod == MealPeriod.BREAKFAST }
+                    val lCount = memberAtt.count { it.mealPeriod == MealPeriod.LUNCH }
+                    val dCount = memberAtt.count { it.mealPeriod == MealPeriod.DINNER }
+                    val weighted = memberAtt.sumOf { it.mealPeriod.weight }
+                    val memberPaidMarket = purchases.filter { it.paidByUid == targetUid }.sumOf { it.totalPrice }
+                    val estMealCost = weighted * mealRate
+                    "[TOOL_RESULT tool=\"analyze_meals\" status=\"success\"] Range $fromStr to $toStr for $memberName: weightedMeals=$weighted (breakfast=$bCount, lunch=$lCount, dinner=$dCount), messTotalMeals=$totalMessWeightedMeals, messMarket=৳${"%.2f".format(totalMarket)}, estMealRate=৳${"%.2f".format(mealRate)}, estMealCost=৳${"%.2f".format(estMealCost)}, memberBazarPaid=৳${"%.2f".format(memberPaidMarket)}."
+                } else {
+                    val perMember = members.filter { it.status == MembershipStatus.ACTIVE }.joinToString("; ") { m ->
+                        val w = attendance.filter { it.memberUid == m.uid }.sumOf { it.mealPeriod.weight }
+                        "${m.fullName}: $w meals"
+                    }
+                    "[TOOL_RESULT tool=\"analyze_meals\" status=\"success\"] Range $fromStr to $toStr (Whole Mess): totalWeightedMeals=$totalMessWeightedMeals, totalMarket=৳${"%.2f".format(totalMarket)}, estMealRate=৳${"%.2f".format(mealRate)}. Breakdown: $perMember"
+                }
+            }
+
+            else -> "[TOOL_RESULT tool=\"$tool\" status=\"error\"] Unknown tool."
+        }
+    }
 }
 
 // ---------------- REPORTS & CSV EXPORT ----------------
@@ -777,4 +1081,3 @@ class ReportsViewModel @Inject constructor(
 
     fun clearStatus() { _exportStatus.value = null }
 }
-
