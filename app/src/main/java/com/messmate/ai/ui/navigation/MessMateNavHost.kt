@@ -940,21 +940,36 @@ private fun AuthenticatedMainScaffold(
                 composable("ai_parser") {
                     val vm: AiParserViewModel = hiltViewModel()
                     val membersVm: MembersViewModel = hiltViewModel()
-                    val input by vm.commandInput.collectAsStateWithLifecycle()
-                    val parsed by vm.parsedResult.collectAsStateWithLifecycle()
-                    val feedback by vm.executionFeedback.collectAsStateWithLifecycle()
+                    val aiUiState by vm.uiState.collectAsStateWithLifecycle()
                     val members by remember(messId) { membersVm.observeAllMembers(messId) }.collectAsStateWithLifecycle(emptyList())
 
                     AiCommandParserScreen(
                         isAdmin = isAdmin,
-                        commandInput = input,
-                        parsedResult = parsed,
-                        feedback = feedback,
-                        onInputChange = vm::updateInput,
-                        onParse = { vm.parseCommand(messId) },
-                        onConfirmExecute = { vm.confirmAndExecute(messId, userUid, userName, members) },
-                        onDismissPreview = vm::dismissPreview,
-                        onDismissFeedback = vm::clearFeedback
+                        uiState = aiUiState,
+                        onSendMessage = { msg ->
+                            vm.sendMessage(
+                                userText = msg,
+                                messId = messId,
+                                userUid = userUid,
+                                userName = userName,
+                                isAdmin = isAdmin,
+                                activeMonth = monthKey,
+                                language = session.settings.language,
+                                members = members
+                            )
+                        },
+                        onConfirmTool = {
+                            vm.confirmPendingTool(
+                                messId = messId,
+                                userUid = userUid,
+                                userName = userName,
+                                isAdmin = isAdmin,
+                                members = members
+                            )
+                        },
+                        onCancelTool = vm::cancelPendingTool,
+                        onNewChat = vm::startNewChat,
+                        onDismissError = vm::dismissError
                     )
                 }
 
@@ -1022,4 +1037,3 @@ private fun AuthenticatedMainScaffold(
     }
     }
 }
-

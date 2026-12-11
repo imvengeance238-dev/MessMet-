@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.engine.ParsedCommandResult
 import com.messmate.ai.domain.model.*
+import com.messmate.ai.ui.viewmodel.BanglaAiUiState
 import com.messmate.ai.ui.components.EmptyStateGlass
 import com.messmate.ai.ui.components.GlassModalDialog
 import com.messmate.ai.ui.components.GlassPillButton
@@ -423,98 +424,254 @@ fun PrivateMessagesScreen(
 @Composable
 fun AiCommandParserScreen(
     isAdmin: Boolean,
-    commandInput: String,
-    parsedResult: ParsedCommandResult?,
-    feedback: String?,
-    onInputChange: (String) -> Unit,
-    onParse: () -> Unit,
-    onConfirmExecute: () -> Unit,
-    onDismissPreview: () -> Unit,
-    onDismissFeedback: () -> Unit
+    uiState: BanglaAiUiState,
+    onSendMessage: (String) -> Unit,
+    onConfirmTool: () -> Unit,
+    onCancelTool: () -> Unit,
+    onNewChat: () -> Unit,
+    onDismissError: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!isAdmin) {
-            ErrorBannerGlass("Offline AI Command Parser is restricted to the current Admin.")
-            return@Column
-        }
-        if (feedback != null) {
-            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(feedback, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onDismissFeedback) { Text("OK") }
-                }
-            }
-        }
+    var inputText by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
 
+    LaunchedEffect(uiState.messages.size, uiState.pendingToolCall) {
+        val totalItems = uiState.messages.size + if (uiState.pendingToolCall != null) 1 else 0
+        if (totalItems > 0) {
+            listState.animateScrollToItem(totalItems - 1)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Offline Bangla AI Parser", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = LocalGlassPalette.current.warning.copy(alpha = 0.16f)
-                ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "বাংলা এআই",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = LocalGlassPalette.current.positive.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                "LIVE AI",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = LocalGlassPalette.current.positive
+                            )
+                        }
+                    }
                     Text(
-                        "BETA",
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = LocalGlassPalette.current.warning
+                        if (isAdmin) "বাজার, মিল, জমা বা হিসাব—সব কথা বলেই করুন।"
+                        else "মিল রিকোয়েস্ট, হিসাব বিশ্লেষণ ও সেটিংস বাংলায় বলুন।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
-            Text("Works 100% offline. Always asks for Admin confirmation before saving.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(modifier = Modifier.height(10.dp))
-
-            OutlinedTextField(
-                value = commandInput,
-                onValueChange = onInputChange,
-                label = { Text("Enter Bangla or English command") },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AssistChip(onClick = { onInputChange("আজ ২ কেজি আলু ৮০ টাকা") }, label = { Text("২ কেজি আলু") })
-                AssistChip(onClick = { onInputChange("৫০০ টাকার বাজার যোগ করো") }, label = { Text("৫০০৳ বাজার") })
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Button(onClick = onParse, enabled = commandInput.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Outlined.AutoAwesome, null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Analyze Command Offline")
+                OutlinedButton(
+                    onClick = onNewChat,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("নতুন চ্যাট", style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
 
-        if (parsedResult != null) {
-            LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                Text("Confirmation Preview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(6.dp))
-                Text("Type: ${parsedResult.commandType.name}")
-                Text("Date: ${parsedResult.dateIso}")
-                parsedResult.itemName?.let { Text("Item / Expense: $it") }
-                if (parsedResult.quantity != null) Text("Quantity: ${parsedResult.quantity} ${parsedResult.unit ?: ""}")
-                parsedResult.totalPrice?.let { Text("Amount: ${formatTaka(it)}", fontWeight = FontWeight.Bold) }
-                parsedResult.matchedMemberName?.let { Text("Member: $it") }
-                if (parsedResult.confidenceNotes.isNotBlank()) {
-                    Text(parsedResult.confidenceNotes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (uiState.errorMessage != null) {
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        uiState.errorMessage,
+                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    TextButton(onClick = onDismissError) { Text("ঠিক আছে") }
                 }
+            }
+        }
 
-                if (parsedResult.validationErrors.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    parsedResult.validationErrors.forEach { err ->
-                        Text("• $err", color = MaterialTheme.colorScheme.error)
+        if (uiState.messages.isEmpty()) {
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "উদাহরণ হিসেবে নিচের যেকোনো একটিতে ট্যাপ করুন:",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                val suggestions = remember(isAdmin) {
+                    if (isAdmin) {
+                        listOf(
+                            "আজকে ১ কেজি আলু ৬০ টাকায় কিনছি আমার নামে",
+                            "এই মাসে আমার কয়টা মিল হয়েছে?",
+                            "কাল দুপুরের মিল বন্ধের রিকোয়েস্ট পাঠাও",
+                            "ডার্ক থিম চালু করো"
+                        )
+                    } else {
+                        listOf(
+                            "এই মাসে আমার কয়টা মিল হয়েছে?",
+                            "কাল দুপুরের মিল বন্ধের রিকোয়েস্ট পাঠাও",
+                            "আজকের বাজার কে করেছে বা মোট খরচ কত?",
+                            "ডার্ক থিম চালু করো"
+                        )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onDismissPreview, modifier = Modifier.weight(1f)) { Text("Cancel") }
-                    Button(
-                        onClick = onConfirmExecute,
-                        enabled = parsedResult.isValid,
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Confirm & Save") }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    suggestions.forEach { sample ->
+                        OutlinedButton(
+                            onClick = { onSendMessage(sample) },
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                sample,
+                                modifier = Modifier.fillMaxWidth(),
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
+            }
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(uiState.messages, key = { it.id }) { msg ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (msg.isUser) Arrangement.End else Arrangement.Start
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(
+                            topStart = 16.dp,
+                            topEnd = 16.dp,
+                            bottomStart = if (msg.isUser) 16.dp else 4.dp,
+                            bottomEnd = if (msg.isUser) 4.dp else 16.dp
+                        ),
+                        color = if (msg.isUser) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (msg.isUser) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                        ),
+                        modifier = Modifier.widthIn(max = 310.dp)
+                    ) {
+                        Text(
+                            text = msg.text,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            }
+
+            if (uiState.pendingToolCall != null) {
+                item(key = "pending_confirm") {
+                    LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "কাজটি নিশ্চিত করুন",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            uiState.pendingToolCall.confirmText,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = onCancelTool,
+                                modifier = Modifier.weight(1f),
+                                enabled = !uiState.isLoading
+                            ) {
+                                Text("বাতিল")
+                            }
+                            Button(
+                                onClick = onConfirmTool,
+                                modifier = Modifier.weight(1f),
+                                enabled = !uiState.isLoading
+                            ) {
+                                Text("হ্যাঁ, নিশ্চিত করুন")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (uiState.isLoading) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 4.dp)
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text(
+                    "বাংলা এআই চিন্তা করছে...",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = inputText,
+                onValueChange = { inputText = it },
+                placeholder = { Text("বাংলায় লিখুন...") },
+                modifier = Modifier.weight(1f),
+                maxLines = 3,
+                enabled = !uiState.isLoading && uiState.pendingToolCall == null
+            )
+            IconButton(
+                onClick = {
+                    val toSend = inputText.trim()
+                    if (toSend.isNotEmpty()) {
+                        inputText = ""
+                        onSendMessage(toSend)
+                    }
+                },
+                enabled = inputText.isNotBlank() && !uiState.isLoading && uiState.pendingToolCall == null
+            ) {
+                Icon(Icons.Outlined.Send, contentDescription = "Send")
             }
         }
     }
