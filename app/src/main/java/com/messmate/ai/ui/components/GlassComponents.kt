@@ -40,6 +40,8 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.currentCompositeKeyHash
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +52,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -275,6 +276,8 @@ fun LiquidGlassBackdrop(
     }
 }
 
+val LocalAnimatedCardKeys = staticCompositionLocalOf<MutableSet<Int>?> { null }
+
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
@@ -293,9 +296,16 @@ fun LiquidGlassCard(
         colors = listOf(glass.glassBorderTop, glass.glassBorderBottom)
     )
 
-    var appeared by rememberSaveable { mutableStateOf(!animateEntrance || reducedMotion) }
-    LaunchedEffect(animateEntrance, reducedMotion) {
-        if (animateEntrance && !reducedMotion) appeared = true
+    val animatedKeys = LocalAnimatedCardKeys.current
+    val cardHash = currentCompositeKeyHash
+    var appeared by remember {
+        mutableStateOf(!animateEntrance || reducedMotion || (animatedKeys?.contains(cardHash) == true))
+    }
+    LaunchedEffect(animateEntrance, reducedMotion, cardHash) {
+        if (animateEntrance && !reducedMotion && !appeared) {
+            appeared = true
+            animatedKeys?.add(cardHash)
+        }
     }
     val enterProgress by animateFloatAsState(
         targetValue = if (appeared || !animateEntrance || reducedMotion) 1f else 0f,
