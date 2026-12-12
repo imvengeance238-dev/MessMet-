@@ -1,5 +1,4 @@
 MessMate AI v2.0.25
-- Added 4 selectable Glassy Navigation Bar animations (Spotlight Pill, Beam Cone, Floating Orb, Liquid Hill)
-- Restored silky 560ms GPU-accelerated card rise animation on every scroll up/down with zero stutter
-- Hoisted tab ViewModels for zero-flash tab switching + 120Hz display refresh rate
-- Hard Admin-vs-Member Bangla AI barrier & persistent notification deduplication
+- Upgraded all 4 Glassy Navigation Bar animations (Liquid Drop Morph, Light Beam Cone, Floating Notch Orb, Light Ribbon Dome) to 120 FPS GPU Canvas
+- Zero-flash tab switching & one-time per-screen card rise animations
+- Admin-vs-Member Bangla AI barrier & persistent notification deduplication
