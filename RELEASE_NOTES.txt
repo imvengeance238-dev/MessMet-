@@ -1,4 +1,5 @@
-MessMate AI v2.0.22
-- Fixed Bangla AI keyboard hiding input box (now lifts cleanly above keyboard)
-- Redesigned Bangla AI chat UI to match Liquid Glass Messages
-- Fixed multi-card bounce and sluggish scrolling/transitions across the app
+MessMate AI v2.0.23
+- Unlocked 90Hz/120Hz high refresh rate display mode for ultra-smooth UI
+- Restored silky one-time card rise-on-scroll & tactile liquid touch (fixed multiple-bounce)
+- Fixed duplicate Meal Request & Chat notifications between FCM and realtime sync
+- Updated Admin Bangla AI suggestions to toggle meals directly instead of self-requesting

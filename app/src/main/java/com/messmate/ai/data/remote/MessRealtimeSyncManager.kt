@@ -299,6 +299,8 @@ class MessRealtimeSyncManager @Inject constructor(
                             else -> null
                         }
                         if (notificationsEnabled && table == SupabaseTables.MESSAGES) {
+                            val msgId = record.str("id")
+                            val isNewMsg = msgId.isBlank() || seenMessageIds.add(msgId)
                             val senderUid = record.str("sender_uid")
                             val senderName = record.str("sender_name")
                             val text = record.str("text")
@@ -306,7 +308,7 @@ class MessRealtimeSyncManager @Inject constructor(
                             val myUid = currentUserUid
                             val isAdmin = myUid != null && myUid == currentAdminUid
                             val threadMemberUid = convId.removePrefix("${messId}_")
-                            if (myUid != null && senderUid != myUid && (isAdmin || threadMemberUid == myUid)) {
+                            if (isNewMsg && myUid != null && senderUid != myUid && (isAdmin || threadMemberUid == myUid)) {
                                 notificationHelper.showChatNotification(
                                     id = record.str("id").hashCode(),
                                     senderName = senderName,
@@ -316,9 +318,11 @@ class MessRealtimeSyncManager @Inject constructor(
                                 )
                             }
                         } else if (notificationsEnabled && table == SupabaseTables.MEAL_REQUESTS) {
+                            val reqId = record.str("id")
+                            val isNewReq = reqId.isBlank() || seenPendingRequestIds.add(reqId)
                             val myUid = currentUserUid
                             val isAdmin = myUid != null && myUid == currentAdminUid
-                            if (isAdmin && record.str("member_uid") != myUid) {
+                            if (isNewReq && isAdmin && record.str("member_uid") != myUid) {
                                 notificationHelper.showNotification(
                                     record.str("id").hashCode(),
                                     "New Meal Off Request",

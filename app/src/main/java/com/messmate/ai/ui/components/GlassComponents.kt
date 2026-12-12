@@ -2,6 +2,7 @@ package com.messmate.ai.ui.components
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -46,8 +47,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -159,17 +162,31 @@ fun Modifier.elasticLiquidTouch(
     maxDragDp: Float = 16f
 ): Modifier = composed {
     if (!enabled || LocalReducedMotion.current) return@composed this
+    val density = LocalDensity.current
     val touchSlop = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
+    val maxPx = with(density) { (maxDragDp * 0.5f).dp.toPx() }
     var isPressed by remember { mutableStateOf(false) }
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
 
     val animScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.972f else 1f,
-        animationSpec = if (isPressed) spring(stiffness = 1400f) else spring(dampingRatio = 0.82f, stiffness = 560f),
+        targetValue = if (isPressed) 0.964f else 1f,
+        animationSpec = if (isPressed) spring(stiffness = 1600f) else spring(dampingRatio = 0.68f, stiffness = 560f),
         label = "elScale"
+    )
+    val animX by animateFloatAsState(
+        targetValue = dragX,
+        animationSpec = if (isPressed) spring(stiffness = 1800f) else spring(dampingRatio = 0.68f, stiffness = 520f),
+        label = "elX"
+    )
+    val animY by animateFloatAsState(
+        targetValue = dragY,
+        animationSpec = if (isPressed) spring(stiffness = 1800f) else spring(dampingRatio = 0.68f, stiffness = 520f),
+        label = "elY"
     )
 
     this
-        .pointerInput(enabled, touchSlop) {
+        .pointerInput(enabled, touchSlop, maxPx) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 isPressed = true
@@ -178,17 +195,25 @@ fun Modifier.elasticLiquidTouch(
                     val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                     if (change == null || !change.pressed || event.type == PointerEventType.Release || event.type == PointerEventType.Exit) {
                         isPressed = false
+                        dragX = 0f
+                        dragY = 0f
                         break
                     }
                     val delta = change.position - down.position
-                    if (delta.getDistance() > touchSlop) {
+                    if (delta.getDistance() > touchSlop * 2.2f) {
                         isPressed = false
+                        dragX = 0f
+                        dragY = 0f
                         break
                     }
+                    dragX = (maxPx * tanh((delta.x / (maxPx * 2f)).toDouble())).toFloat()
+                    dragY = (maxPx * tanh((delta.y / (maxPx * 2f)).toDouble())).toFloat()
                 }
             }
         }
         .graphicsLayer {
+            translationX = animX
+            translationY = animY
             scaleX = animScale
             scaleY = animScale
         }
@@ -255,7 +280,7 @@ fun LiquidGlassCard(
     modifier: Modifier = Modifier,
     elevated: Boolean = false,
     animateSize: Boolean = false,
-    animateEntrance: Boolean = false,
+    animateEntrance: Boolean = true,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -268,13 +293,13 @@ fun LiquidGlassCard(
         colors = listOf(glass.glassBorderTop, glass.glassBorderBottom)
     )
 
-    var appeared by remember { mutableStateOf(!animateEntrance || reducedMotion) }
+    var appeared by rememberSaveable { mutableStateOf(!animateEntrance || reducedMotion) }
     LaunchedEffect(animateEntrance, reducedMotion) {
         if (animateEntrance && !reducedMotion) appeared = true
     }
     val enterProgress by animateFloatAsState(
         targetValue = if (appeared || !animateEntrance || reducedMotion) 1f else 0f,
-        animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 360, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
         label = "cardGlassEnter"
     )
 
@@ -300,7 +325,7 @@ fun LiquidGlassCard(
                 this.shape = shape
                 scaleX = combinedScale
                 scaleY = combinedScale
-                translationY = (1f - enterProgress) * 72f
+                translationY = (1f - enterProgress) * 42f
                 alpha = 0.38f + 0.62f * enterProgress
             }
             .then(
