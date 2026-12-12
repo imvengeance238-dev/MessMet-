@@ -245,10 +245,10 @@ data class AuditLog(
 )
 
 enum class NavbarThemeMode(val titleBn: String, val titleEn: String, val descBn: String) {
-    SPOTLIGHT_PILL("স্লাইডিং স্পটলাইট", "Sliding Spotlight", "সক্রিয় ট্যাবের পেছনে গ্লোয়িং পিল স্লাইড হবে"),
-    BEAM_CONE("বিম স্পটলাইট", "Light Beam Cone", "ওপরের লাইট বার থেকে আইকনের ওপর আলো পড়বে"),
-    FLOATING_ORB("ভাসমান অর্ব", "Floating Notch Orb", "সক্রিয় আইকন গ্লাস নচের ভেতর ওপরে ভেসে উঠবে"),
-    LIQUID_HILL("লিকুইড হিল", "Liquid Hill", "ট্যাপ করলে গ্লাস বারটি ঢেউয়ের মতো ওপরে ফুলে উঠবে")
+    SPOTLIGHT_PILL("লিকুইড ড্রপ বাবল", "Liquid Drop Morph", "এক ট্যাব থেকে অন্য ট্যাবে পানির ফোঁটার মতো বাবল গ্লাইড করবে"),
+    BEAM_CONE("বিম স্পটলাইট", "Light Beam Cone", "ওপরের লাইট বার থেকে আইকনের ওপর নরম আলো পড়বে"),
+    FLOATING_ORB("ভাসমান অর্ব ও নচ", "Floating Notch Orb", "গ্লাস নচের ওপর ভাসমান বল স্মুথভাবে মুভ করবে"),
+    LIQUID_HILL("লাইট রিবন ডোম", "Light Ribbon Dome", "নিচের উজ্জ্বল আলোর রিবনটি সক্রিয় ট্যাবে ঢেউয়ের মতো উঠবে")
 }
 
 enum class RefreshThemeMode(val titleBn: String, val titleEn: String, val descBn: String) {

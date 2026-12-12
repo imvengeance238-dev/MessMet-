@@ -517,89 +517,123 @@ private fun AuthenticatedMainScaffold(
                                 val tabW = w / bottomItems.size.toFloat()
                                 val cx = (animIdx + 0.5f) * tabW
                                 val r = 30.dp.toPx()
+                                val travel = kotlin.math.abs(animIdx - highlightedIdx.toFloat()).coerceIn(0f, 1.4f)
 
                                 when (navTheme) {
                                     NavbarThemeMode.SPOTLIGHT_PILL -> {
+                                        // Base frosted glass pill
                                         drawRoundRect(
-                                            color = glass.glassSurfaceElevated.copy(alpha = 0.72f),
-                                            cornerRadius = CornerRadius(r, r)
-                                        )
-                                        drawRoundRect(
-                                            brush = Brush.radialGradient(
-                                                colors = listOf(primaryCol.copy(alpha = 0.30f), Color.Transparent),
-                                                center = Offset(cx, h * 0.45f),
-                                                radius = tabW * 0.9f
-                                            ),
+                                            color = glass.glassSurfaceElevated.copy(alpha = 0.78f),
                                             cornerRadius = CornerRadius(r, r)
                                         )
                                         drawRoundRect(
                                             brush = Brush.verticalGradient(
-                                                listOf(Color.White.copy(alpha = 0.35f), primaryCol.copy(alpha = 0.22f), Color.White.copy(alpha = 0.12f))
+                                                listOf(Color.White.copy(alpha = 0.34f), primaryCol.copy(alpha = 0.18f), Color.White.copy(alpha = 0.10f))
                                             ),
                                             cornerRadius = CornerRadius(r, r),
-                                            style = Stroke(width = 1.2.dp.toPx())
+                                            style = Stroke(width = 1.1.dp.toPx())
                                         )
-                                        // Top rim glow over active tab
-                                        drawLine(
-                                            brush = Brush.horizontalGradient(
-                                                listOf(Color.Transparent, Color.White.copy(alpha = 0.85f), Color.Transparent),
-                                                startX = cx - tabW * 0.38f,
-                                                endX = cx + tabW * 0.38f
+                                        // Liquid water-drop bubble that lifts, stretches mid-flight, and squishes into target tab
+                                        val lift = kotlin.math.sin(kotlin.math.min(1f, travel) * kotlin.math.PI).toFloat() * 9.dp.toPx()
+                                        val pillW = (tabW * (0.76f + travel * 0.24f)).coerceAtLeast(52.dp.toPx())
+                                        val pillH = (h - 10.dp.toPx()) * (1f - kotlin.math.min(1f, travel) * 0.14f)
+                                        val left = (cx - pillW / 2f).coerceIn(4.dp.toPx(), (w - pillW - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
+                                        val top = ((h - pillH) / 2f - lift)
+                                        val br = CornerRadius(pillH / 2f, pillH / 2f)
+
+                                        // Soft outer glow
+                                        drawRoundRect(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(primaryCol.copy(alpha = 0.36f), Color.Transparent),
+                                                center = Offset(cx, top + pillH / 2f),
+                                                radius = pillW * 0.85f
                                             ),
-                                            start = Offset(cx - tabW * 0.38f, 1.dp.toPx()),
-                                            end = Offset(cx + tabW * 0.38f, 1.dp.toPx()),
-                                            strokeWidth = 2.5.dp.toPx(),
-                                            cap = StrokeCap.Round
+                                            topLeft = Offset(left - 6.dp.toPx(), top - 6.dp.toPx()),
+                                            size = androidx.compose.ui.geometry.Size(pillW + 12.dp.toPx(), pillH + 12.dp.toPx()),
+                                            cornerRadius = CornerRadius(pillH, pillH)
+                                        )
+                                        // Liquid bubble body
+                                        drawRoundRect(
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    primaryCol.copy(alpha = 0.32f),
+                                                    primaryCol.copy(alpha = 0.18f)
+                                                ),
+                                                startY = top,
+                                                endY = top + pillH
+                                            ),
+                                            topLeft = Offset(left, top),
+                                            size = androidx.compose.ui.geometry.Size(pillW, pillH),
+                                            cornerRadius = br
+                                        )
+                                        // Specular water-drop rim
+                                        drawRoundRect(
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(Color.White.copy(alpha = 0.58f), primaryCol.copy(alpha = 0.40f))
+                                            ),
+                                            topLeft = Offset(left, top),
+                                            size = androidx.compose.ui.geometry.Size(pillW, pillH),
+                                            cornerRadius = br,
+                                            style = Stroke(width = 1.2.dp.toPx())
                                         )
                                     }
                                     NavbarThemeMode.BEAM_CONE -> {
                                         drawRoundRect(
-                                            color = glass.glassSurfaceElevated.copy(alpha = 0.74f),
+                                            color = glass.glassSurfaceElevated.copy(alpha = 0.78f),
                                             cornerRadius = CornerRadius(r, r)
                                         )
                                         val beamPath = Path().apply {
-                                            moveTo(cx - 16.dp.toPx(), 2.dp.toPx())
-                                            lineTo(cx + 16.dp.toPx(), 2.dp.toPx())
-                                            lineTo(cx + 34.dp.toPx(), h)
-                                            lineTo(cx - 34.dp.toPx(), h)
+                                            moveTo(cx - 15.dp.toPx(), 2.dp.toPx())
+                                            lineTo(cx + 15.dp.toPx(), 2.dp.toPx())
+                                            lineTo(cx + 38.dp.toPx(), h - 2.dp.toPx())
+                                            lineTo(cx - 38.dp.toPx(), h - 2.dp.toPx())
                                             close()
                                         }
                                         drawPath(
                                             path = beamPath,
                                             brush = Brush.verticalGradient(
                                                 colors = listOf(
-                                                    primaryCol.copy(alpha = 0.42f),
-                                                    primaryCol.copy(alpha = 0.12f),
+                                                    Color(0xFF5EEAD4).copy(alpha = 0.48f),
+                                                    primaryCol.copy(alpha = 0.16f),
                                                     Color.Transparent
                                                 )
                                             )
                                         )
                                         drawRoundRect(
                                             brush = Brush.verticalGradient(
-                                                listOf(Color.White.copy(alpha = 0.34f), primaryCol.copy(alpha = 0.20f), Color.White.copy(alpha = 0.10f))
+                                                listOf(Color.White.copy(alpha = 0.32f), primaryCol.copy(alpha = 0.18f), Color.White.copy(alpha = 0.10f))
                                             ),
                                             cornerRadius = CornerRadius(r, r),
-                                            style = Stroke(width = 1.2.dp.toPx())
+                                            style = Stroke(width = 1.1.dp.toPx())
+                                        )
+                                        // Glowing cyan emitter bar at top
+                                        drawLine(
+                                            color = Color(0xFF5EEAD4).copy(alpha = 0.45f),
+                                            start = Offset(cx - 18.dp.toPx(), 2.dp.toPx()),
+                                            end = Offset(cx + 18.dp.toPx(), 2.dp.toPx()),
+                                            strokeWidth = 6.dp.toPx(),
+                                            cap = StrokeCap.Round
                                         )
                                         drawLine(
-                                            color = Color.White.copy(alpha = 0.95f),
-                                            start = Offset(cx - 16.dp.toPx(), 1.5.dp.toPx()),
-                                            end = Offset(cx + 16.dp.toPx(), 1.5.dp.toPx()),
-                                            strokeWidth = 3.2.dp.toPx(),
+                                            color = Color(0xFFCCFBF1),
+                                            start = Offset(cx - 14.dp.toPx(), 2.dp.toPx()),
+                                            end = Offset(cx + 14.dp.toPx(), 2.dp.toPx()),
+                                            strokeWidth = 2.8.dp.toPx(),
                                             cap = StrokeCap.Round
                                         )
                                     }
                                     NavbarThemeMode.FLOATING_ORB -> {
                                         val dipW = 34.dp.toPx()
-                                        val dipD = 18.dp.toPx()
+                                        val dipD = 22.dp.toPx()
+                                        val cornerSafe = 16.dp.toPx()
+                                        val leftStart = (cx - dipW).coerceAtLeast(cornerSafe)
+                                        val rightEnd = (cx + dipW).coerceAtMost(w - cornerSafe)
                                         val path = Path().apply {
                                             moveTo(r, 0f)
-                                            val leftStart = (cx - dipW).coerceAtLeast(r)
-                                            val rightEnd = (cx + dipW).coerceAtMost(w - r)
-                                            lineTo(leftStart, 0f)
-                                            cubicTo(cx - dipW * 0.5f, 0f, cx - dipW * 0.45f, dipD, cx, dipD)
-                                            cubicTo(cx + dipW * 0.45f, dipD, cx + dipW * 0.5f, 0f, rightEnd, 0f)
-                                            lineTo(w - r, 0f)
+                                            if (leftStart > r) lineTo(leftStart, 0f)
+                                            cubicTo(cx - dipW * 0.52f, 0f, cx - dipW * 0.44f, dipD, cx, dipD)
+                                            cubicTo(cx + dipW * 0.44f, dipD, cx + dipW * 0.52f, 0f, rightEnd, 0f)
+                                            if (rightEnd < w - r) lineTo(w - r, 0f)
                                             quadraticTo(w, 0f, w, r)
                                             lineTo(w, h - r)
                                             quadraticTo(w, h, w - r, h)
@@ -609,7 +643,7 @@ private fun AuthenticatedMainScaffold(
                                             quadraticTo(0f, 0f, r, 0f)
                                             close()
                                         }
-                                        drawPath(path, color = glass.glassSurfaceElevated.copy(alpha = 0.78f))
+                                        drawPath(path, color = glass.glassSurfaceElevated.copy(alpha = 0.80f))
                                         drawPath(
                                             path,
                                             brush = Brush.verticalGradient(
@@ -617,12 +651,20 @@ private fun AuthenticatedMainScaffold(
                                             ),
                                             style = Stroke(width = 1.2.dp.toPx())
                                         )
-                                        // Floating glowing orb
                                         val orbR = 20.dp.toPx()
                                         val orbCenter = Offset(cx, -2.dp.toPx())
                                         drawCircle(
                                             brush = Brush.radialGradient(
-                                                colors = listOf(primaryCol.copy(alpha = 0.55f), glass.glassSurfaceElevated.copy(alpha = 0.92f)),
+                                                colors = listOf(primaryCol.copy(alpha = 0.38f), Color.Transparent),
+                                                center = orbCenter,
+                                                radius = orbR * 1.45f
+                                            ),
+                                            radius = orbR * 1.45f,
+                                            center = orbCenter
+                                        )
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(primaryCol.copy(alpha = 0.58f), glass.glassSurfaceElevated.copy(alpha = 0.94f)),
                                                 center = orbCenter,
                                                 radius = orbR
                                             ),
@@ -630,47 +672,67 @@ private fun AuthenticatedMainScaffold(
                                             center = orbCenter
                                         )
                                         drawCircle(
-                                            color = Color.White.copy(alpha = 0.55f),
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(Color.White.copy(alpha = 0.72f), Color(0xFF5EEAD4).copy(alpha = 0.45f))
+                                            ),
                                             radius = orbR,
                                             center = orbCenter,
-                                            style = Stroke(width = 1.3.dp.toPx())
+                                            style = Stroke(width = 1.4.dp.toPx())
                                         )
                                     }
                                     NavbarThemeMode.LIQUID_HILL -> {
-                                        val hillW = 40.dp.toPx()
-                                        val hillH = 14.dp.toPx()
-                                        val path = Path().apply {
-                                            moveTo(r, 0f)
-                                            val leftStart = (cx - hillW).coerceAtLeast(r)
-                                            val rightEnd = (cx + hillW).coerceAtMost(w - r)
-                                            lineTo(leftStart, 0f)
-                                            cubicTo(cx - hillW * 0.48f, 0f, cx - hillW * 0.42f, -hillH, cx, -hillH)
-                                            cubicTo(cx + hillW * 0.42f, -hillH, cx + hillW * 0.48f, 0f, rightEnd, 0f)
-                                            lineTo(w - r, 0f)
-                                            quadraticTo(w, 0f, w, r)
-                                            lineTo(w, h - r)
-                                            quadraticTo(w, h, w - r, h)
-                                            lineTo(r, h)
-                                            quadraticTo(0f, h, 0f, h - r)
-                                            lineTo(0f, r)
-                                            quadraticTo(0f, 0f, r, 0f)
+                                        // Base clean glass pill
+                                        drawRoundRect(
+                                            color = glass.glassSurfaceElevated.copy(alpha = 0.78f),
+                                            cornerRadius = CornerRadius(r, r)
+                                        )
+                                        drawRoundRect(
+                                            brush = Brush.verticalGradient(
+                                                listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.10f))
+                                            ),
+                                            cornerRadius = CornerRadius(r, r),
+                                            style = Stroke(width = 1.1.dp.toPx())
+                                        )
+                                        // Glowing bottom light ribbon curving UPWARD into a dome around active tab
+                                        val domeW = 42.dp.toPx()
+                                        val baseY = h - 2.dp.toPx()
+                                        val peakY = 5.dp.toPx()
+                                        val leftStart = (cx - domeW).coerceAtLeast(r * 0.5f)
+                                        val rightEnd = (cx + domeW).coerceAtMost(w - r * 0.5f)
+                                        val ribbonPath = Path().apply {
+                                            moveTo(r * 0.65f, baseY)
+                                            lineTo(leftStart, baseY)
+                                            cubicTo(cx - domeW * 0.48f, baseY, cx - domeW * 0.42f, peakY, cx, peakY)
+                                            cubicTo(cx + domeW * 0.42f, peakY, cx + domeW * 0.48f, baseY, rightEnd, baseY)
+                                            lineTo(w - r * 0.65f, baseY)
+                                        }
+                                        val fillPath = Path().apply {
+                                            addPath(ribbonPath)
+                                            lineTo(w - r * 0.65f, h)
+                                            lineTo(r * 0.65f, h)
                                             close()
                                         }
-                                        drawPath(path, color = glass.glassSurfaceElevated.copy(alpha = 0.78f))
                                         drawPath(
-                                            path,
+                                            path = fillPath,
                                             brush = Brush.radialGradient(
-                                                colors = listOf(primaryCol.copy(alpha = 0.34f), Color.Transparent),
-                                                center = Offset(cx, h * 0.35f),
-                                                radius = tabW * 0.95f
+                                                colors = listOf(Color(0xFF5EEAD4).copy(alpha = 0.32f), Color.Transparent),
+                                                center = Offset(cx, h * 0.65f),
+                                                radius = domeW * 1.15f
                                             )
                                         )
                                         drawPath(
-                                            path,
-                                            brush = Brush.verticalGradient(
-                                                listOf(Color.White.copy(alpha = 0.40f), primaryCol.copy(alpha = 0.22f), Color.White.copy(alpha = 0.12f))
+                                            path = ribbonPath,
+                                            color = Color(0xFF2DD4BF).copy(alpha = 0.35f),
+                                            style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
+                                        )
+                                        drawPath(
+                                            path = ribbonPath,
+                                            brush = Brush.horizontalGradient(
+                                                colors = listOf(Color(0xFF2DD4BF), Color(0xFF99F6E4), Color(0xFF2DD4BF)),
+                                                startX = cx - domeW,
+                                                endX = cx + domeW
                                             ),
-                                            style = Stroke(width = 1.2.dp.toPx())
+                                            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
                                         )
                                     }
                                 }
@@ -709,10 +771,7 @@ private fun AuthenticatedMainScaffold(
                                         .weight(1f)
                                         .onGloballyPositioned { if (showManualAppTour) { val b = it.boundsInRoot(); if (tourTargets["nav_$route"] != b) tourTargets["nav_$route"] = b } }
                                         .clip(RoundedCornerShape(22.dp))
-                                        .background(
-                                            if (selected && navTheme == NavbarThemeMode.SPOTLIGHT_PILL) primaryCol.copy(alpha = 0.18f)
-                                            else Color.Transparent
-                                        )
+
                                         .clickable {
                                             navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             navigateToTab(route)
@@ -721,7 +780,7 @@ private fun AuthenticatedMainScaffold(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
-                                    Box(modifier = Modifier.offset { IntOffset(0, (liftPx * density).roundToInt()) }) {
+                                    Box(modifier = Modifier.graphicsLayer { translationY = liftPx * density }) {
                                         if (badgeCount > 0) {
                                             BadgedBox(badge = { Badge { Text(if (badgeCount > 99) "99+" else "$badgeCount") } }) {
                                                 Icon(icon, contentDescription = label, tint = itemColor)
