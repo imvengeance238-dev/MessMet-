@@ -63,6 +63,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.IntOffset
+import com.messmate.ai.domain.model.NavbarThemeMode
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,7 +94,6 @@ import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.model.MemberRole
 import com.messmate.ai.domain.model.RefreshThemeMode
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
-import com.messmate.ai.ui.components.LocalAnimatedCardKeys
 import com.messmate.ai.ui.components.elasticLiquidTouch
 import com.messmate.ai.ui.components.LiquidGlassIndication
 import com.messmate.ai.ui.components.LiquidGlassPullIndicator
@@ -450,28 +458,26 @@ private fun AuthenticatedMainScaffold(
                     }
                 }
 
+                val highlightedIdx = if (isDraggingBar) {
+                    (dragOffsetPx / (barWidthPx / bottomItems.size.toFloat())).toInt().coerceIn(0, bottomItems.lastIndex)
+                } else activeIdx
+                val animIdx by animateFloatAsState(
+                    targetValue = highlightedIdx.toFloat(),
+                    animationSpec = spring(dampingRatio = 0.74f, stiffness = 310f),
+                    label = "nav_anim_idx"
+                )
+                val navTheme = session.settings.navbarTheme
+                val primaryCol = MaterialTheme.colorScheme.primary
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .padding(top = if (navTheme == NavbarThemeMode.FLOATING_ORB || navTheme == NavbarThemeMode.LIQUID_HILL) 14.dp else 0.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(30.dp),
-                        color = glass.glassSurfaceElevated.copy(alpha = 0.38f),
-                        border = BorderStroke(
-                            1.2.dp,
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.42f),
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                    Color.White.copy(alpha = 0.14f)
-                                )
-                            )
-                        ),
-                        shadowElevation = 14.dp,
-                        tonalElevation = 0.dp,
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .onSizeChanged { barWidthPx = it.width.coerceAtLeast(1) }
@@ -505,26 +511,171 @@ private fun AuthenticatedMainScaffold(
                                     }
                                 )
                             }
-                    ) {
-                        val highlightedIdx = if (isDraggingBar) {
-                            (dragOffsetPx / (barWidthPx / bottomItems.size.toFloat())).toInt().coerceIn(0, bottomItems.lastIndex)
-                        } else activeIdx
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .drawBehind {
-                                    drawRoundRect(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.White.copy(alpha = 0.20f),
-                                                Color.Transparent,
-                                                Color(0xFF2DD4BF).copy(alpha = 0.12f)
+                            .drawBehind {
+                                val w = size.width
+                                val h = size.height
+                                val tabW = w / bottomItems.size.toFloat()
+                                val cx = (animIdx + 0.5f) * tabW
+                                val r = 30.dp.toPx()
+
+                                when (navTheme) {
+                                    NavbarThemeMode.SPOTLIGHT_PILL -> {
+                                        drawRoundRect(
+                                            color = glass.glassSurfaceElevated.copy(alpha = 0.72f),
+                                            cornerRadius = CornerRadius(r, r)
+                                        )
+                                        drawRoundRect(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(primaryCol.copy(alpha = 0.30f), Color.Transparent),
+                                                center = Offset(cx, h * 0.45f),
+                                                radius = tabW * 0.9f
+                                            ),
+                                            cornerRadius = CornerRadius(r, r)
+                                        )
+                                        drawRoundRect(
+                                            brush = Brush.verticalGradient(
+                                                listOf(Color.White.copy(alpha = 0.35f), primaryCol.copy(alpha = 0.22f), Color.White.copy(alpha = 0.12f))
+                                            ),
+                                            cornerRadius = CornerRadius(r, r),
+                                            style = Stroke(width = 1.2.dp.toPx())
+                                        )
+                                        // Top rim glow over active tab
+                                        drawLine(
+                                            brush = Brush.horizontalGradient(
+                                                listOf(Color.Transparent, Color.White.copy(alpha = 0.85f), Color.Transparent),
+                                                startX = cx - tabW * 0.38f,
+                                                endX = cx + tabW * 0.38f
+                                            ),
+                                            start = Offset(cx - tabW * 0.38f, 1.dp.toPx()),
+                                            end = Offset(cx + tabW * 0.38f, 1.dp.toPx()),
+                                            strokeWidth = 2.5.dp.toPx(),
+                                            cap = StrokeCap.Round
+                                        )
+                                    }
+                                    NavbarThemeMode.BEAM_CONE -> {
+                                        drawRoundRect(
+                                            color = glass.glassSurfaceElevated.copy(alpha = 0.74f),
+                                            cornerRadius = CornerRadius(r, r)
+                                        )
+                                        val beamPath = Path().apply {
+                                            moveTo(cx - 16.dp.toPx(), 2.dp.toPx())
+                                            lineTo(cx + 16.dp.toPx(), 2.dp.toPx())
+                                            lineTo(cx + 34.dp.toPx(), h)
+                                            lineTo(cx - 34.dp.toPx(), h)
+                                            close()
+                                        }
+                                        drawPath(
+                                            path = beamPath,
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    primaryCol.copy(alpha = 0.42f),
+                                                    primaryCol.copy(alpha = 0.12f),
+                                                    Color.Transparent
+                                                )
                                             )
-                                        ),
-                                        cornerRadius = CornerRadius(30.dp.toPx(), 30.dp.toPx())
-                                    )
+                                        )
+                                        drawRoundRect(
+                                            brush = Brush.verticalGradient(
+                                                listOf(Color.White.copy(alpha = 0.34f), primaryCol.copy(alpha = 0.20f), Color.White.copy(alpha = 0.10f))
+                                            ),
+                                            cornerRadius = CornerRadius(r, r),
+                                            style = Stroke(width = 1.2.dp.toPx())
+                                        )
+                                        drawLine(
+                                            color = Color.White.copy(alpha = 0.95f),
+                                            start = Offset(cx - 16.dp.toPx(), 1.5.dp.toPx()),
+                                            end = Offset(cx + 16.dp.toPx(), 1.5.dp.toPx()),
+                                            strokeWidth = 3.2.dp.toPx(),
+                                            cap = StrokeCap.Round
+                                        )
+                                    }
+                                    NavbarThemeMode.FLOATING_ORB -> {
+                                        val dipW = 34.dp.toPx()
+                                        val dipD = 18.dp.toPx()
+                                        val path = Path().apply {
+                                            moveTo(r, 0f)
+                                            val leftStart = (cx - dipW).coerceAtLeast(r)
+                                            val rightEnd = (cx + dipW).coerceAtMost(w - r)
+                                            lineTo(leftStart, 0f)
+                                            cubicTo(cx - dipW * 0.5f, 0f, cx - dipW * 0.45f, dipD, cx, dipD)
+                                            cubicTo(cx + dipW * 0.45f, dipD, cx + dipW * 0.5f, 0f, rightEnd, 0f)
+                                            lineTo(w - r, 0f)
+                                            quadraticTo(w, 0f, w, r)
+                                            lineTo(w, h - r)
+                                            quadraticTo(w, h, w - r, h)
+                                            lineTo(r, h)
+                                            quadraticTo(0f, h, 0f, h - r)
+                                            lineTo(0f, r)
+                                            quadraticTo(0f, 0f, r, 0f)
+                                            close()
+                                        }
+                                        drawPath(path, color = glass.glassSurfaceElevated.copy(alpha = 0.78f))
+                                        drawPath(
+                                            path,
+                                            brush = Brush.verticalGradient(
+                                                listOf(Color.White.copy(alpha = 0.36f), primaryCol.copy(alpha = 0.22f), Color.White.copy(alpha = 0.12f))
+                                            ),
+                                            style = Stroke(width = 1.2.dp.toPx())
+                                        )
+                                        // Floating glowing orb
+                                        val orbR = 20.dp.toPx()
+                                        val orbCenter = Offset(cx, -2.dp.toPx())
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(primaryCol.copy(alpha = 0.55f), glass.glassSurfaceElevated.copy(alpha = 0.92f)),
+                                                center = orbCenter,
+                                                radius = orbR
+                                            ),
+                                            radius = orbR,
+                                            center = orbCenter
+                                        )
+                                        drawCircle(
+                                            color = Color.White.copy(alpha = 0.55f),
+                                            radius = orbR,
+                                            center = orbCenter,
+                                            style = Stroke(width = 1.3.dp.toPx())
+                                        )
+                                    }
+                                    NavbarThemeMode.LIQUID_HILL -> {
+                                        val hillW = 40.dp.toPx()
+                                        val hillH = 14.dp.toPx()
+                                        val path = Path().apply {
+                                            moveTo(r, 0f)
+                                            val leftStart = (cx - hillW).coerceAtLeast(r)
+                                            val rightEnd = (cx + hillW).coerceAtMost(w - r)
+                                            lineTo(leftStart, 0f)
+                                            cubicTo(cx - hillW * 0.48f, 0f, cx - hillW * 0.42f, -hillH, cx, -hillH)
+                                            cubicTo(cx + hillW * 0.42f, -hillH, cx + hillW * 0.48f, 0f, rightEnd, 0f)
+                                            lineTo(w - r, 0f)
+                                            quadraticTo(w, 0f, w, r)
+                                            lineTo(w, h - r)
+                                            quadraticTo(w, h, w - r, h)
+                                            lineTo(r, h)
+                                            quadraticTo(0f, h, 0f, h - r)
+                                            lineTo(0f, r)
+                                            quadraticTo(0f, 0f, r, 0f)
+                                            close()
+                                        }
+                                        drawPath(path, color = glass.glassSurfaceElevated.copy(alpha = 0.78f))
+                                        drawPath(
+                                            path,
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(primaryCol.copy(alpha = 0.34f), Color.Transparent),
+                                                center = Offset(cx, h * 0.35f),
+                                                radius = tabW * 0.95f
+                                            )
+                                        )
+                                        drawPath(
+                                            path,
+                                            brush = Brush.verticalGradient(
+                                                listOf(Color.White.copy(alpha = 0.40f), primaryCol.copy(alpha = 0.22f), Color.White.copy(alpha = 0.12f))
+                                            ),
+                                            style = Stroke(width = 1.2.dp.toPx())
+                                        )
+                                    }
                                 }
-                        ) {
+                            }
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -540,18 +691,26 @@ private fun AuthenticatedMainScaffold(
                                     else -> 0
                                 }
                                 val itemColor = if (selected) {
-                                    MaterialTheme.colorScheme.primary
+                                    if (navTheme == NavbarThemeMode.FLOATING_ORB || navTheme == NavbarThemeMode.BEAM_CONE) Color.White else primaryCol
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 }
+                                val liftPx by animateFloatAsState(
+                                    targetValue = when {
+                                        selected && navTheme == NavbarThemeMode.FLOATING_ORB -> -11f
+                                        selected && navTheme == NavbarThemeMode.LIQUID_HILL -> -5f
+                                        else -> 0f
+                                    },
+                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
+                                    label = "nav_lift"
+                                )
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .elasticLiquidTouch(maxDragDp = 12f)
                                         .onGloballyPositioned { if (showManualAppTour) { val b = it.boundsInRoot(); if (tourTargets["nav_$route"] != b) tourTargets["nav_$route"] = b } }
                                         .clip(RoundedCornerShape(22.dp))
                                         .background(
-                                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                            if (selected && navTheme == NavbarThemeMode.SPOTLIGHT_PILL) primaryCol.copy(alpha = 0.18f)
                                             else Color.Transparent
                                         )
                                         .clickable {
@@ -562,23 +721,24 @@ private fun AuthenticatedMainScaffold(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
-                                    if (badgeCount > 0) {
-                                        BadgedBox(badge = { Badge { Text(if (badgeCount > 99) "99+" else "$badgeCount") } }) {
+                                    Box(modifier = Modifier.offset { IntOffset(0, (liftPx * density).roundToInt()) }) {
+                                        if (badgeCount > 0) {
+                                            BadgedBox(badge = { Badge { Text(if (badgeCount > 99) "99+" else "$badgeCount") } }) {
+                                                Icon(icon, contentDescription = label, tint = itemColor)
+                                            }
+                                        } else {
                                             Icon(icon, contentDescription = label, tint = itemColor)
                                         }
-                                    } else {
-                                        Icon(icon, contentDescription = label, tint = itemColor)
                                     }
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = itemColor,
+                                        color = if (selected) primaryCol else MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
-                        }
                         }
                     }
                 }
@@ -659,8 +819,6 @@ private fun AuthenticatedMainScaffold(
                 }
             ) {
                 composable("dashboard") {
-                    val cardKeys = remember { HashSet<Int>() }
-                    CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
                     val dashState = hotDashState
                     val dashAttVm = sharedAttVm
                     val dashMsgVm = sharedMsgVm
@@ -697,7 +855,6 @@ private fun AuthenticatedMainScaffold(
                         onShowToast = mainViewModel::showBannerToast,
                         onNavigateRoute = { route -> navController.navigate(route) { launchSingleTop = true } }
                     )
-                    }
                 }
 
                 composable("profile") {
@@ -796,8 +953,6 @@ private fun AuthenticatedMainScaffold(
                 }
 
                 composable("market") {
-                    val cardKeys = remember { HashSet<Int>() }
-                    CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
                     val vm = sharedMarketVm
                     val purchases = hotMarketPurchases
                     val members = hotAllMembers
@@ -817,7 +972,6 @@ private fun AuthenticatedMainScaffold(
                         onDeletePurchase = { vm.deletePurchase(messId, userUid, userName, it) },
                         onDismissFeedback = vm::clearFeedback
                     )
-                    }
                 }
 
                 composable("expenses") {
@@ -873,8 +1027,6 @@ private fun AuthenticatedMainScaffold(
                 }
 
                 composable("bills") {
-                    val cardKeys = remember { HashSet<Int>() }
-                    CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
                     val vm = sharedBillsVm
                     val summary = hotBillsSummary
                     val snapshot = hotBillsSnapshot
@@ -897,12 +1049,9 @@ private fun AuthenticatedMainScaffold(
                         onDismissValidation = vm::clearValidation,
                         onDismissFeedback = vm::clearFeedback
                     )
-                    }
                 }
 
                 composable("messages") {
-                    val cardKeys = remember { HashSet<Int>() }
-                    CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
                     val vm = sharedMsgVm
                     val members = hotAllMembers
                     val conversations = hotAdminInbox
@@ -938,7 +1087,6 @@ private fun AuthenticatedMainScaffold(
                         onEditMessage = { msg, newText -> vm.editMessage(messId, msg, newText) },
                         onDeleteMessage = { msgId -> vm.deleteMessage(messId, msgId) }
                     )
-                    }
                 }
 
                 composable("reports") {
@@ -1031,6 +1179,7 @@ private fun AuthenticatedMainScaffold(
                         onDeleteMess = mainViewModel::deleteCurrentMess,
                         onThemeChange = mainViewModel::setThemeMode,
                         onRefreshThemeChange = mainViewModel::setRefreshTheme,
+                        onNavbarThemeChange = mainViewModel::setNavbarTheme,
                         onLanguageChange = mainViewModel::setLanguage,
                         onReducedMotionChange = mainViewModel::setReducedMotion,
                         onNotificationsChange = mainViewModel::setNotificationsEnabled,

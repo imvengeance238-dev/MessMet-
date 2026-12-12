@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.messmate.ai.domain.model.AppLanguage
 import com.messmate.ai.domain.model.AppSettings
+import com.messmate.ai.domain.model.NavbarThemeMode
 import com.messmate.ai.domain.model.RefreshThemeMode
 import com.messmate.ai.domain.model.ThemeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,6 +32,7 @@ class SettingsDataStore @Inject constructor(
     private val activeMonthKey = stringPreferencesKey("active_month_key")
     private val hasSeenTourKey = booleanPreferencesKey("has_seen_app_tour")
     private val refreshThemeKey = stringPreferencesKey("refresh_theme")
+    private val navbarThemeKey = stringPreferencesKey("navbar_theme")
     private val lastSignedInUidKey = stringPreferencesKey("last_signed_in_uid")
     private val mealCutoffHourKey = intPreferencesKey("meal_cutoff_hour")
     private val adminPaymentNumberKey = stringPreferencesKey("admin_payment_number")
@@ -52,6 +54,9 @@ class SettingsDataStore @Inject constructor(
             refreshTheme = runCatching {
                 RefreshThemeMode.valueOf(prefs[refreshThemeKey] ?: RefreshThemeMode.SHIMMER_WAVE.name)
             }.getOrDefault(RefreshThemeMode.SHIMMER_WAVE),
+            navbarTheme = runCatching {
+                NavbarThemeMode.valueOf(prefs[navbarThemeKey] ?: NavbarThemeMode.SPOTLIGHT_PILL.name)
+            }.getOrDefault(NavbarThemeMode.SPOTLIGHT_PILL),
             mealCutoffHour = (prefs[mealCutoffHourKey] ?: 10).coerceIn(5, 22),
             adminPaymentNumber = prefs[adminPaymentNumberKey].orEmpty()
         )
@@ -83,6 +88,10 @@ class SettingsDataStore @Inject constructor(
 
     suspend fun setRefreshTheme(mode: RefreshThemeMode) {
         context.dataStore.edit { it[refreshThemeKey] = mode.name }
+    }
+
+    suspend fun setNavbarTheme(mode: NavbarThemeMode) {
+        context.dataStore.edit { it[navbarThemeKey] = mode.name }
     }
 
     val lastSignedInUidFlow: Flow<String?> = context.dataStore.data.map { prefs ->

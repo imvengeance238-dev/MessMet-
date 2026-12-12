@@ -1,5 +1,5 @@
-MessMate AI v2.0.24
-- Fixed 0.0 / ৳0.00 flash on tab switching by hoisting shared tab ViewModels
-- One-time per-screen card rise animation via LocalAnimatedCardKeys (no repeat bounce on scroll)
-- Hard Admin-vs-Member barrier in Bangla AI (Admins toggle meals directly, never self-request)
-- 90Hz/120Hz display refresh rate & persistent notification deduplication
+MessMate AI v2.0.25
+- Added 4 selectable Glassy Navigation Bar animations (Spotlight Pill, Beam Cone, Floating Orb, Liquid Hill)
+- Restored silky 560ms GPU-accelerated card rise animation on every scroll up/down with zero stutter
+- Hoisted tab ViewModels for zero-flash tab switching + 120Hz display refresh rate
+- Hard Admin-vs-Member Bangla AI barrier & persistent notification deduplication
