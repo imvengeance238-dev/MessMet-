@@ -159,21 +159,42 @@ class MessController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _loadUserAndMess() async {
+  Future<void> _loadUserAndMess({bool awaitData = true}) async {
     if (authUser == null) return;
-    final users = await _sb.from('users').select().eq('uid', authUser!.id).limit(1);
+    final users = await _sb
+        .from('users')
+        .select()
+        .eq('uid', authUser!.id)
+        .limit(1)
+        .timeout(const Duration(seconds: 12));
     if (users.isNotEmpty) {
       userProfile = Map<String, dynamic>.from(users.first);
     } else {
       userProfile = null;
     }
-    final memRows = await _sb.from('members').select().eq('uid', authUser!.id).eq('status', 'ACTIVE').limit(1);
+    final memRows = await _sb
+        .from('members')
+        .select()
+        .eq('uid', authUser!.id)
+        .eq('status', 'ACTIVE')
+        .limit(1)
+        .timeout(const Duration(seconds: 12));
     if (memRows.isNotEmpty) {
       final messId = memRows.first['mess_id'];
-      final messRows = await _sb.from('messes').select().eq('id', messId).limit(1);
+      final messRows = await _sb
+          .from('messes')
+          .select()
+          .eq('id', messId)
+          .limit(1)
+          .timeout(const Duration(seconds: 12));
       if (messRows.isNotEmpty) {
         mess = Map<String, dynamic>.from(messRows.first);
-        await loadMessData();
+        if (awaitData) {
+          await loadMessData();
+        } else {
+          // Enter HomeShell immediately and sync tables in background
+          Future.microtask(() => loadMessData());
+        }
       }
     } else {
       mess = null;
@@ -197,7 +218,7 @@ class MessController extends ChangeNotifier {
         _sb.from('monthly_snapshots').select().eq('mess_id', messId),
         _sb.from('meal_requests').select().eq('mess_id', messId).order('created_at', ascending: false),
         _sb.from('messages').select().eq('mess_id', messId).order('sent_at', ascending: true),
-      ]);
+      ]).timeout(const Duration(seconds: 15));
 
       members = List<Map<String, dynamic>>.from(results[0] as List);
       members.sort((a, b) {
@@ -246,24 +267,32 @@ class MessController extends ChangeNotifier {
   }
 
   Future<void> signInEmail(String email, String password, bool isRegister) async {
+    if (email.trim().isEmpty || password.isEmpty) {
+      showToast('ইমেইল ও পাসওয়ার্ড লিখুন');
+      return;
+    }
     busy = true;
     notifyListeners();
     try {
       if (isRegister) {
-        final res = await _sb.auth.signUp(email: email.trim(), password: password);
+        final res = await _sb.auth
+            .signUp(email: email.trim(), password: password)
+            .timeout(const Duration(seconds: 15));
         authUser = res.user;
         if (authUser == null) {
           showToast('ইমেইল ভেরিফিকেশন লিংক পাঠানো হয়েছে');
         }
       } else {
-        final res = await _sb.auth.signInWithPassword(email: email.trim(), password: password);
+        final res = await _sb.auth
+            .signInWithPassword(email: email.trim(), password: password)
+            .timeout(const Duration(seconds: 15));
         authUser = res.user;
       }
-      if (authUser != null) await _loadUserAndMess();
+      if (authUser != null) await _loadUserAndMess(awaitData: false);
     } on AuthException catch (e) {
       showToast(e.message);
     } catch (e) {
-      showToast('লগইন করা যায়নি');
+      showToast('লগইন ব্যর্থ হয়েছে: $e');
     } finally {
       busy = false;
       notifyListeners();
@@ -274,25 +303,32 @@ class MessController extends ChangeNotifier {
     busy = true;
     notifyListeners();
     try {
-      final gsi = GoogleSignIn(serverClientId: kGoogleWebClientId);
-      final account = await gsi.signIn();
+      final gsi = GoogleSignIn(
+        serverClientId: kGoogleWebClientId,
+        scopes: const ['email', 'profile'],
+      );
+      final account = await gsi.signIn().timeout(const Duration(seconds: 30));
       if (account == null) {
         busy = false;
         notifyListeners();
         return;
       }
-      final gAuth = await account.authentication;
+      final gAuth = await account.authentication.timeout(const Duration(seconds: 15));
       final idToken = gAuth.idToken;
-      if (idToken == null) throw Exception('Missing Google ID token');
-      final res = await _sb.auth.signInWithIdToken(
-        provider: OAuthProvider.google,
-        idToken: idToken,
-        accessToken: gAuth.accessToken,
-      );
+      if (idToken == null) throw Exception('Google ID token পাওয়া যায়নি');
+      final res = await _sb.auth
+          .signInWithIdToken(
+            provider: OAuthProvider.google,
+            idToken: idToken,
+            accessToken: gAuth.accessToken,
+          )
+          .timeout(const Duration(seconds: 15));
       authUser = res.user;
-      if (authUser != null) await _loadUserAndMess();
+      if (authUser != null) await _loadUserAndMess(awaitData: false);
+    } on AuthException catch (e) {
+      showToast(e.message);
     } catch (e) {
-      showToast('Google Sign-In ব্যর্থ হয়েছে');
+      showToast('Google Sign-In ব্যর্থ হয়েছে: $e');
     } finally {
       busy = false;
       notifyListeners();

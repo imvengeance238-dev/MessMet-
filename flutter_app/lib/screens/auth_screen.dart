@@ -69,42 +69,84 @@ class _AuthAndOnboardingScreenState extends State<AuthAndOnboardingScreen> {
                   if (!c.isLoggedIn) ...[
                     LiquidGlassCard(
                       elevated: true,
+                      borderRadius: 26,
+                      padding: const EdgeInsets.all(20),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           TextField(
                             controller: emailCtrl,
                             keyboardType: TextInputType.emailAddress,
-                            decoration: const InputDecoration(labelText: 'ইমেইল', border: OutlineInputBorder()),
+                            enabled: !c.busy,
+                            decoration: InputDecoration(
+                              labelText: 'ইমেইল',
+                              prefixIcon: const Icon(Icons.email_outlined, size: 20),
+                              filled: true,
+                              fillColor: Colors.white.withOpacity(Theme.of(context).brightness == Brightness.dark ? 0.07 : 0.45),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide(color: Colors.white.withOpacity(0.18)),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide(color: Colors.white.withOpacity(0.18)),
+                              ),
+                            ),
                           ),
                           const SizedBox(height: 12),
                           TextField(
                             controller: passCtrl,
                             obscureText: true,
-                            decoration: const InputDecoration(labelText: 'পাসওয়ার্ড', border: OutlineInputBorder()),
+                            enabled: !c.busy,
+                            decoration: InputDecoration(
+                              labelText: 'পাসওয়ার্ড',
+                              prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+                              filled: true,
+                              fillColor: Colors.white.withOpacity(Theme.of(context).brightness == Brightness.dark ? 0.07 : 0.45),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide(color: Colors.white.withOpacity(0.18)),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide(color: Colors.white.withOpacity(0.18)),
+                              ),
+                            ),
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 18),
                           FilledButton(
                             onPressed: c.busy ? null : () => c.signInEmail(emailCtrl.text, passCtrl.text, isRegister),
                             style: FilledButton.styleFrom(
                               backgroundColor: LiquidGlassColors.accentDeep,
                               padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                             ),
-                            child: Text(isRegister ? 'অ্যাকাউন্ট তৈরি করুন' : 'লগইন করুন'),
+                            child: c.busy
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                                  )
+                                : Text(
+                                    isRegister ? 'অ্যাকাউন্ট তৈরি করুন' : 'লগইন করুন',
+                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                                  ),
                           ),
                           const SizedBox(height: 10),
                           OutlinedButton.icon(
                             onPressed: c.busy ? null : c.signInWithGoogle,
-                            icon: const Icon(Icons.g_mobiledata_rounded, size: 24),
-                            label: const Text('Google দিয়ে লগইন'),
+                            icon: const Icon(Icons.g_mobiledata_rounded, size: 26),
+                            label: const Text('Google দিয়ে লগইন', style: TextStyle(fontWeight: FontWeight.w600)),
                             style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white.withOpacity(Theme.of(context).brightness == Brightness.dark ? 0.06 : 0.35),
+                              side: BorderSide(color: Colors.white.withOpacity(0.24)),
                               padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                             ),
                           ),
+                          const SizedBox(height: 4),
                           TextButton(
-                            onPressed: () => setState(() => isRegister = !isRegister),
+                            onPressed: c.busy ? null : () => setState(() => isRegister = !isRegister),
                             child: Text(isRegister ? 'আগে থেকেই অ্যাকাউন্ট আছে? লগইন' : 'নতুন অ্যাকাউন্ট তৈরি করুন'),
                           ),
                         ],

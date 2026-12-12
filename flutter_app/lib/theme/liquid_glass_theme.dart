@@ -2,13 +2,13 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 class LiquidGlassColors {
-  // Deep Neutral Charcoal Dark (Apple-style neutral dark, zero teal mud)
-  static const Color darkBgTop = Color(0xFF141416);
-  static const Color darkBgBottom = Color(0xFF1C1C1E);
-  static const Color darkGlass = Color(0xCC242428);
-  static const Color darkGlassElevated = Color(0xD92C2C30);
-  static const Color darkBorderTop = Color(0x3DFFFFFF);
-  static const Color darkBorderBottom = Color(0x12FFFFFF);
+  // Deep Neutral Charcoal Dark + True Translucent 3D Frosted Glass
+  static const Color darkBgTop = Color(0xFF0E0F12);
+  static const Color darkBgBottom = Color(0xFF18191D);
+  static const Color darkGlass = Color(0x1AFFFFFF);
+  static const Color darkGlassElevated = Color(0x26FFFFFF);
+  static const Color darkBorderTop = Color(0x66FFFFFF);
+  static const Color darkBorderBottom = Color(0x1AFFFFFF);
 
   // Clean Frosted Light
   static const Color lightBgTop = Color(0xFFF2F4F7);
@@ -125,7 +125,7 @@ class LiquidGlassScaffold extends StatelessWidget {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    LiquidGlassColors.accent.withOpacity(isDark ? 0.08 : 0.14),
+                    LiquidGlassColors.accent.withOpacity(isDark ? 0.24 : 0.22),
                     Colors.transparent,
                   ],
                 ),
@@ -142,7 +142,7 @@ class LiquidGlassScaffold extends StatelessWidget {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    const Color(0xFF38BDF8).withOpacity(isDark ? 0.06 : 0.10),
+                    const Color(0xFF38BDF8).withOpacity(isDark ? 0.18 : 0.16),
                     Colors.transparent,
                   ],
                 ),
@@ -290,7 +290,7 @@ class _LiquidGlassCardState extends State<LiquidGlassCard> with SingleTickerProv
         child: ClipRRect(
           borderRadius: radius,
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: radius,

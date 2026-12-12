@@ -197,6 +197,7 @@ jobs:
               m_txt = m_txt.replace("<application", '    <uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
           m_txt = re.sub(r'android:label="[^"]*"', 'android:label="MessMate AI"', m_txt)
           manifest.write_text(m_txt, encoding="utf-8")
+          assert "android.permission.INTERNET" in manifest.read_text(encoding="utf-8")
 
           g_kts = pathlib.Path("android/app/build.gradle.kts")
           g_grv = pathlib.Path("android/app/build.gradle")
@@ -247,14 +248,16 @@ jobs:
               g_grv.write_text(txt, encoding="utf-8")
           PY
 
-            flutter pub get
-            flutter analyze --no-fatal-infos
             set +e
-            flutter build apk --release --build-name="$VER" --build-number="$VCODE" 2>&1 | tee /tmp/flutter-release.log
+            {
+              flutter pub get &&
+              flutter analyze --no-fatal-infos &&
+              flutter build apk --release --build-name="$VER" --build-number="$VCODE"
+            } 2>&1 | tee /tmp/flutter-release.log
             rc=${PIPESTATUS[0]}
             set -e
             if [ "$rc" -ne 0 ]; then
-              ERR_MSG=$(tail -n 60 /tmp/flutter-release.log | python3 -c 'import sys; print(sys.stdin.read().replace("%","%25").replace("\r","").replace("\n","%0A"))')
+              ERR_MSG=$(grep -vE '^\s*info\s+•' /tmp/flutter-release.log | tail -n 60 | python3 -c 'import sys; print(sys.stdin.read().replace("%","%25").replace("\r","").replace("\n","%0A"))')
               echo "::error::$ERR_MSG"
               exit "$rc"
             fi
