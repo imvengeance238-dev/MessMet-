@@ -69,7 +69,7 @@ class _MessMateFlutterAppState extends State<MessMateFlutterApp> {
 
 class _RootRouter extends StatelessWidget {
   final MessController controller;
-  const _RootRouter({required this.controller});
+  const _RootRouter({super.key, required this.controller});
 
   @override
   Widget build(BuildContext context) {
