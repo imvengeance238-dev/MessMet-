@@ -1,5 +1,5 @@
-MessMate AI v2.0.23
-- Unlocked 90Hz/120Hz high refresh rate display mode for ultra-smooth UI
-- Restored silky one-time card rise-on-scroll & tactile liquid touch (fixed multiple-bounce)
-- Fixed duplicate Meal Request & Chat notifications between FCM and realtime sync
-- Updated Admin Bangla AI suggestions to toggle meals directly instead of self-requesting
+MessMate AI v2.0.24
+- Fixed 0.0 / ৳0.00 flash on tab switching by hoisting shared tab ViewModels
+- One-time per-screen card rise animation via LocalAnimatedCardKeys (no repeat bounce on scroll)
+- Hard Admin-vs-Member barrier in Bangla AI (Admins toggle meals directly, never self-request)
+- 90Hz/120Hz display refresh rate & persistent notification deduplication

@@ -85,6 +85,7 @@ import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.model.MemberRole
 import com.messmate.ai.domain.model.RefreshThemeMode
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
+import com.messmate.ai.ui.components.LocalAnimatedCardKeys
 import com.messmate.ai.ui.components.elasticLiquidTouch
 import com.messmate.ai.ui.components.LiquidGlassIndication
 import com.messmate.ai.ui.components.LiquidGlassPullIndicator
@@ -306,6 +307,37 @@ private fun AuthenticatedMainScaffold(
             mainViewModel.clearUpdateCheckMessage()
         }
     }
+
+    val sharedDashVm: DashboardViewModel = hiltViewModel()
+    val sharedAttVm: AttendanceAndRequestsViewModel = hiltViewModel()
+    val sharedMarketVm: MarketAndExpensesViewModel = hiltViewModel()
+    val sharedBillsVm: PaymentsAndBillingViewModel = hiltViewModel()
+    val sharedMsgVm: MessagingViewModel = hiltViewModel()
+
+    val hotDashState by remember(messId, userUid, monthKey) {
+        sharedDashVm.observeDashboard(messId, userUid, monthKey)
+    }.collectAsStateWithLifecycle(initialValue = DashboardUiState(monthKey = monthKey))
+    val hotMarketPurchases by remember(messId, monthKey) {
+        sharedMarketVm.observePurchases(messId, monthKey)
+    }.collectAsStateWithLifecycle(emptyList())
+    val hotAllMembers by remember(messId) {
+        sharedMarketVm.observeMembers(messId)
+    }.collectAsStateWithLifecycle(emptyList())
+    val hotBillsSummary by remember(messId, monthKey) {
+        sharedBillsVm.observeCalculation(messId, monthKey)
+    }.collectAsStateWithLifecycle(MonthlyCalculationSummary(monthKey, 0.0, 0.0, 0.0, 500.0, 0.0, 0.0, emptyList()))
+    val hotBillsSnapshot by remember(messId, monthKey) {
+        sharedBillsVm.observeSnapshot(messId, monthKey)
+    }.collectAsStateWithLifecycle(null)
+    val hotAdminInbox by remember(messId) {
+        sharedMsgVm.observeAdminInbox(messId)
+    }.collectAsStateWithLifecycle(emptyList())
+    val hotAllRequests by remember(messId) {
+        sharedAttVm.observeAllRequests(messId)
+    }.collectAsStateWithLifecycle(emptyList())
+    val hotMemberRequests by remember(messId, userUid) {
+        sharedAttVm.observeMemberRequests(messId, userUid)
+    }.collectAsStateWithLifecycle(emptyList())
 
     val topLevelRoutes = setOf("dashboard", "attendance", "market", "bills", "messages")
     val isTopLevel = currentRoute in topLevelRoutes
@@ -627,13 +659,11 @@ private fun AuthenticatedMainScaffold(
                 }
             ) {
                 composable("dashboard") {
-                    val vm: DashboardViewModel = hiltViewModel()
-                    val dashState by remember(messId, userUid, monthKey) {
-                        vm.observeDashboard(messId, userUid, monthKey)
-                    }.collectAsStateWithLifecycle(initialValue = DashboardUiState(monthKey = monthKey))
-
-                    val dashAttVm: AttendanceAndRequestsViewModel = hiltViewModel()
-                    val dashMsgVm: MessagingViewModel = hiltViewModel()
+                    val cardKeys = remember { HashSet<Int>() }
+                    CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
+                    val dashState = hotDashState
+                    val dashAttVm = sharedAttVm
+                    val dashMsgVm = sharedMsgVm
                     DashboardScreen(
                         mess = session.activeMess!!,
                         isAdmin = isAdmin,
@@ -667,6 +697,7 @@ private fun AuthenticatedMainScaffold(
                         onShowToast = mainViewModel::showBannerToast,
                         onNavigateRoute = { route -> navController.navigate(route) { launchSingleTop = true } }
                     )
+                    }
                 }
 
                 composable("profile") {
@@ -765,9 +796,11 @@ private fun AuthenticatedMainScaffold(
                 }
 
                 composable("market") {
-                    val vm: MarketAndExpensesViewModel = hiltViewModel()
-                    val purchases by remember(messId, monthKey) { vm.observePurchases(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
-                    val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val cardKeys = remember { HashSet<Int>() }
+                    CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
+                    val vm = sharedMarketVm
+                    val purchases = hotMarketPurchases
+                    val members = hotAllMembers
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
 
                     MarketScreen(
@@ -784,6 +817,7 @@ private fun AuthenticatedMainScaffold(
                         onDeletePurchase = { vm.deletePurchase(messId, userUid, userName, it) },
                         onDismissFeedback = vm::clearFeedback
                     )
+                    }
                 }
 
                 composable("expenses") {
@@ -839,13 +873,11 @@ private fun AuthenticatedMainScaffold(
                 }
 
                 composable("bills") {
-                    val vm: PaymentsAndBillingViewModel = hiltViewModel()
-                    val summary by remember(messId, monthKey) {
-                        vm.observeCalculation(messId, monthKey)
-                    }.collectAsStateWithLifecycle(
-                        MonthlyCalculationSummary(monthKey, 0.0, 0.0, 0.0, 500.0, 0.0, 0.0, emptyList())
-                    )
-                    val snapshot by remember(messId, monthKey) { vm.observeSnapshot(messId, monthKey) }.collectAsStateWithLifecycle(null)
+                    val cardKeys = remember { HashSet<Int>() }
+                    CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
+                    val vm = sharedBillsVm
+                    val summary = hotBillsSummary
+                    val snapshot = hotBillsSnapshot
                     val validation by vm.closingValidation.collectAsStateWithLifecycle()
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
 
@@ -865,12 +897,15 @@ private fun AuthenticatedMainScaffold(
                         onDismissValidation = vm::clearValidation,
                         onDismissFeedback = vm::clearFeedback
                     )
+                    }
                 }
 
                 composable("messages") {
-                    val vm: MessagingViewModel = hiltViewModel()
-                    val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
-                    val conversations by remember(messId) { vm.observeAdminInbox(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val cardKeys = remember { HashSet<Int>() }
+                    CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
+                    val vm = sharedMsgVm
+                    val members = hotAllMembers
+                    val conversations = hotAdminInbox
                     var selectedMemberUid by remember { mutableStateOf<String?>(null) }
                     val threadMemberUid = if (isAdmin) selectedMemberUid else userUid
                     val messages by remember(messId, threadMemberUid) {
@@ -903,6 +938,7 @@ private fun AuthenticatedMainScaffold(
                         onEditMessage = { msg, newText -> vm.editMessage(messId, msg, newText) },
                         onDeleteMessage = { msgId -> vm.deleteMessage(messId, msgId) }
                     )
+                    }
                 }
 
                 composable("reports") {
