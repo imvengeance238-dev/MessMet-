@@ -41,11 +41,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -207,11 +207,18 @@ jobs:
               txt = re.sub(r'targetSdk\s*=\s*[^\n]+', 'targetSdk = 35', txt)
               signing_block = '''    signingConfigs {
                   create("release") {
-                      storeFile = file(System.getenv("KEYSTORE_PATH"))
-                      storePassword = System.getenv("KEYSTORE_PASSWORD")
-                      keyAlias = System.getenv("KEY_ALIAS")
-                      keyPassword = System.getenv("KEY_PASSWORD")
-                      storeType = System.getenv("KEYSTORE_TYPE")?.ifBlank { "JKS" } ?: "JKS"
+                      val ksPath = System.getenv("KEYSTORE_PATH")?.trim()
+                      val ksPass = System.getenv("KEYSTORE_PASSWORD")
+                      val ksAlias = System.getenv("KEY_ALIAS")?.trim()
+                      val ksKeyPass = System.getenv("KEY_PASSWORD")
+                      val ksType = System.getenv("KEYSTORE_TYPE")?.trim()?.takeIf { it.isNotEmpty() } ?: "JKS"
+                      if (!ksPath.isNullOrEmpty()) {
+                          storeFile = file(ksPath)
+                      }
+                      storePassword = ksPass
+                      keyAlias = ksAlias
+                      keyPassword = ksKeyPass
+                      storeType = ksType
                   }
               }
               buildTypes {'''
@@ -242,7 +249,15 @@ jobs:
 
             flutter pub get
             flutter analyze --no-fatal-infos
-            flutter build apk --release --build-name="$VER" --build-number="$VCODE"
+            set +e
+            flutter build apk --release --build-name="$VER" --build-number="$VCODE" 2>&1 | tee /tmp/flutter-release.log
+            rc=${PIPESTATUS[0]}
+            set -e
+            if [ "$rc" -ne 0 ]; then
+              ERR_MSG=$(tail -n 60 /tmp/flutter-release.log | python3 -c 'import sys; print(sys.stdin.read().replace("%","%25").replace("\r","").replace("\n","%0A"))')
+              echo "::error::$ERR_MSG"
+              exit "$rc"
+            fi
             cd ..
             mkdir -p app/build/outputs/apk/release
             cp flutter_app/build/app/outputs/flutter-apk/app-release.apk app/build/outputs/apk/release/app-release.apk
