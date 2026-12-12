@@ -1,4 +1,6 @@
-MessMate AI v2.0.27
-- Restored clean normal bottom navigation bar (removed navbar drag/bubble animations)
-- Kept smooth 90Hz/120Hz page transitions, zero-flash tab switching, and classic Liquid Glass cards
-- Hard Admin-vs-Member barrier in Bangla AI & persistent notification deduplication
+MessMate AI v2.0.27 (Flutter Impeller + 3D Liquid Glass)
+• Full Flutter migration (Step 1 + Step 2) with Impeller 120Hz smooth rendering
+• Deep neutral charcoal dark theme (#141416 / #1C1C1E) with real-time BackdropFilter Liquid Glass
+• Pointer-tracking 3D tilt, specular rim light sheen, Hero-morphing popups, and one-time card rise
+• Keyboard-safe Bangla AI & Messages pill input bar (never hidden behind keyboard)
+• Bangla AI Admin barrier: Admins toggle meals directly via set_meal without self-requests

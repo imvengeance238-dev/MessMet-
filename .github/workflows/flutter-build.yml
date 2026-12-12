@@ -1,0 +1,73 @@
+name: Flutter Android build
+
+on:
+  push:
+    branches: ["main", "arena/**"]
+    paths:
+      - "flutter_app/**"
+      - ".github/workflows/flutter-build.yml"
+      - ".github/workflows/release-apk.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "flutter_app/**"
+      - ".github/workflows/flutter-build.yml"
+      - ".github/workflows/release-apk.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Analyze and build Flutter debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.3"
+          channel: "stable"
+          cache: true
+
+      - name: Verify flutter_app analyze and debug APK build
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd flutter_app
+          flutter create --platforms android --org com.messmate --project-name messmate_ai .
+          rm -f test/widget_test.dart
+          if [ -f "../app/google-services.json" ]; then
+            cp ../app/google-services.json android/app/google-services.json
+          fi
+          python3 - <<'PY'
+          import pathlib, re
+          g_kts = pathlib.Path("android/app/build.gradle.kts")
+          if g_kts.exists():
+              txt = g_kts.read_text(encoding="utf-8")
+              txt = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.messmate.ai"', txt)
+              txt = re.sub(r'minSdk\s*=\s*[^\n]+', 'minSdk = 26', txt)
+              txt = re.sub(r'targetSdk\s*=\s*[^\n]+', 'targetSdk = 35', txt)
+              g_kts.write_text(txt, encoding="utf-8")
+          PY
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter build apk --debug
+
+      - name: Upload Flutter debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-app-debug-apk
+          path: flutter_app/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error

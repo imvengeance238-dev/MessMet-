@@ -50,6 +50,13 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.3"
+          channel: "stable"
+          cache: true
+
       - name: Decode and verify release keystore
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -157,11 +164,92 @@ jobs:
           echo "RELEASE_CERT_SHA256=$key_sha256" >> "$GITHUB_ENV"
           echo "Decoded release keystore (${detected_type:-JKS}) SHA-256: $key_sha256"
 
-      - name: Run unit tests
-        run: ./gradlew testDebugUnitTest
+      - name: Build signed release APK (Flutter or Gradle)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f "flutter_app/pubspec.yaml" ]; then
+            echo "Building Flutter APK (Impeller + Liquid Glass)..."
+            VER="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
+            VCODE="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' app/build.gradle.kts | head -n 1)"
+            VER="${VER:-2.0.27}"
+            VCODE="${VCODE:-29}"
 
-      - name: Build signed release APK
-        run: ./gradlew assembleRelease
+            cd flutter_app
+            flutter create --platforms android --org com.messmate --project-name messmate_ai .
+            rm -f test/widget_test.dart
+            if [ -f "../app/google-services.json" ]; then
+              cp ../app/google-services.json android/app/google-services.json
+            fi
+            if [ -d "../app/src/main/res/mipmap-anydpi-v26" ]; then
+              mkdir -p android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/drawable
+              cp ../app/src/main/res/mipmap-anydpi-v26/*.xml android/app/src/main/res/mipmap-anydpi-v26/
+              cp ../app/src/main/res/drawable/ic_launcher_*.xml android/app/src/main/res/drawable/
+            fi
+
+            python3 - <<'PY'
+          import pathlib, re
+
+          manifest = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          m_txt = manifest.read_text(encoding="utf-8")
+          if "android.permission.INTERNET" not in m_txt:
+              m_txt = m_txt.replace("<manifest", '<manifest\n    xmlns:tools="http://schemas.android.com/tools"', 1) if "xmlns:tools" not in m_txt else m_txt
+              m_txt = m_txt.replace("<application", '    <uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+          m_txt = re.sub(r'android:label="[^"]*"', 'android:label="MessMate AI"', m_txt)
+          manifest.write_text(m_txt, encoding="utf-8")
+
+          g_kts = pathlib.Path("android/app/build.gradle.kts")
+          g_grv = pathlib.Path("android/app/build.gradle")
+          if g_kts.exists():
+              txt = g_kts.read_text(encoding="utf-8")
+              txt = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.messmate.ai"', txt)
+              txt = re.sub(r'minSdk\s*=\s*[^\n]+', 'minSdk = 26', txt)
+              txt = re.sub(r'targetSdk\s*=\s*[^\n]+', 'targetSdk = 35', txt)
+              signing_block = '''    signingConfigs {
+                  create("release") {
+                      storeFile = file(System.getenv("KEYSTORE_PATH"))
+                      storePassword = System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias = System.getenv("KEY_ALIAS")
+                      keyPassword = System.getenv("KEY_PASSWORD")
+                      storeType = System.getenv("KEYSTORE_TYPE")?.ifBlank { "JKS" } ?: "JKS"
+                  }
+              }
+              buildTypes {'''
+              if 'create("release")' not in txt:
+                  txt = txt.replace("    buildTypes {", signing_block, 1)
+              txt = re.sub(r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)', 'signingConfig = signingConfigs.getByName("release")', txt)
+              g_kts.write_text(txt, encoding="utf-8")
+          elif g_grv.exists():
+              txt = g_grv.read_text(encoding="utf-8")
+              txt = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.messmate.ai"', txt)
+              txt = re.sub(r'minSdk\s*=\s*[^\n]+|minSdkVersion\s+[^\n]+', 'minSdk = 26', txt)
+              txt = re.sub(r'targetSdk\s*=\s*[^\n]+|targetSdkVersion\s+[^\n]+', 'targetSdk = 35', txt)
+              signing_block = '''    signingConfigs {
+                  release {
+                      storeFile file(System.getenv("KEYSTORE_PATH"))
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                      storeType System.getenv("KEYSTORE_TYPE") ?: "JKS"
+                  }
+              }
+              buildTypes {'''
+              if 'signingConfigs {' not in txt:
+                  txt = txt.replace("    buildTypes {", signing_block, 1)
+              txt = re.sub(r'signingConfig\s+signingConfigs\.debug', 'signingConfig signingConfigs.release', txt)
+              g_grv.write_text(txt, encoding="utf-8")
+          PY
+
+            flutter pub get
+            flutter analyze --no-fatal-infos
+            flutter build apk --release --build-name="$VER" --build-number="$VCODE"
+            cd ..
+            mkdir -p app/build/outputs/apk/release
+            cp flutter_app/build/app/outputs/flutter-apk/app-release.apk app/build/outputs/apk/release/app-release.apk
+          else
+            ./gradlew testDebugUnitTest
+            ./gradlew assembleRelease
+          fi
 
       - name: Verify signed release APK with apksigner
         shell: bash
