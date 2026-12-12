@@ -60,7 +60,7 @@ class _MessMateFlutterAppState extends State<MessMateFlutterApp> {
           themeMode: controller.themeMode,
           theme: LiquidGlassTheme.light(),
           darkTheme: LiquidGlassTheme.dark(),
-          home: _RootRouter(controller: controller),
+          home: _RootRouter(key: const ValueKey('root_router'), controller: controller),
         );
       },
     );

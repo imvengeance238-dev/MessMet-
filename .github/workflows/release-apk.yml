@@ -197,6 +197,7 @@ jobs:
               m_txt = m_txt.replace("<application", '    <uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
           m_txt = re.sub(r'android:label="[^"]*"', 'android:label="MessMate AI"', m_txt)
           manifest.write_text(m_txt, encoding="utf-8")
+          assert "android.permission.INTERNET" in manifest.read_text(encoding="utf-8")
 
           g_kts = pathlib.Path("android/app/build.gradle.kts")
           g_grv = pathlib.Path("android/app/build.gradle")

@@ -1,6 +1,5 @@
-MessMate AI v2.0.27 (Flutter Impeller + 3D Liquid Glass)
-• Full Flutter migration (Step 1 + Step 2) with Impeller 120Hz smooth rendering
-• Deep neutral charcoal dark theme (#141416 / #1C1C1E) with real-time BackdropFilter Liquid Glass
-• Pointer-tracking 3D tilt, specular rim light sheen, Hero-morphing popups, and one-time card rise
-• Keyboard-safe Bangla AI & Messages pill input bar (never hidden behind keyboard)
-• Bangla AI Admin barrier: Admins toggle meals directly via set_meal without self-requests
+MessMate AI v2.0.28 (Flutter Impeller + True 3D Liquid Glass)
+• Deep neutral charcoal background (#0E0F12 / #18191D) with 28-sigma translucent frosted glass cards
+• Enhanced auth screen with frosted icon fields, inline loading feedback, and immediate shell transition
+• Added network timeouts (12s–30s) across Supabase Auth/queries, Google Sign-In, and mess data sync
+• Ensured android.permission.INTERNET in AndroidManifest.xml and versionCode 30 (2.0.28+30)
