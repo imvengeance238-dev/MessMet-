@@ -245,6 +245,10 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { settingsDataStore.setRefreshTheme(mode) }
     }
 
+    fun setNavbarTheme(mode: NavbarThemeMode) {
+        viewModelScope.launch { settingsDataStore.setNavbarTheme(mode) }
+    }
+
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch { settingsDataStore.setLanguage(language) }
     }

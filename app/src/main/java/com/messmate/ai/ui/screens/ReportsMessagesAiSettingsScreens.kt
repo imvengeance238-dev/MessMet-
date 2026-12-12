@@ -788,6 +788,7 @@ fun SettingsAndAdminScreen(
     onDeleteMess: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onRefreshThemeChange: (RefreshThemeMode) -> Unit = {},
+    onNavbarThemeChange: (NavbarThemeMode) -> Unit = {},
     onLanguageChange: (AppLanguage) -> Unit,
     onReducedMotionChange: (Boolean) -> Unit,
     onNotificationsChange: (Boolean) -> Unit,
@@ -805,6 +806,7 @@ fun SettingsAndAdminScreen(
     var showRenameMessDialog by remember { mutableStateOf(false) }
     var showDeleteMessConfirm by remember { mutableStateOf(false) }
     var showRefreshThemeDialog by remember { mutableStateOf(false) }
+    var showNavbarThemeDialog by remember { mutableStateOf(false) }
     var showCutoffDialog by remember { mutableStateOf(false) }
     var showPaymentNumDialog by remember { mutableStateOf(false) }
 
@@ -921,6 +923,13 @@ fun SettingsAndAdminScreen(
                     title = "Pull to Refresh Theme",
                     subtitle = if (settings.language == AppLanguage.BANGLA) settings.refreshTheme.titleBn else settings.refreshTheme.titleEn,
                     onClick = { showRefreshThemeDialog = true }
+                )
+                HorizontalDivider()
+                SettingsRowItem(
+                    icon = Icons.Outlined.AutoAwesome,
+                    title = if (settings.language == AppLanguage.BANGLA) "ন্যাভবার অ্যানিমেশন স্টাইল" else "Navbar Animation Style",
+                    subtitle = if (settings.language == AppLanguage.BANGLA) settings.navbarTheme.titleBn else settings.navbarTheme.titleEn,
+                    onClick = { showNavbarThemeDialog = true }
                 )
                 if (isAdmin) {
                     HorizontalDivider()
@@ -1158,6 +1167,61 @@ fun SettingsAndAdminScreen(
                 GlassPillButton(text = "Cancel", primary = false, onClick = { showRenameMessDialog = false }, modifier = Modifier.weight(1f))
                 GlassPillButton(text = "Save", primary = true, enabled = newMessName.isNotBlank(), onClick = { onRenameMess(newMessName); showRenameMessDialog = false }, modifier = Modifier.weight(1f))
             }
+        }
+    }
+
+    if (showNavbarThemeDialog) {
+        val isBn = settings.language == AppLanguage.BANGLA
+        GlassModalDialog(onDismissRequest = { showNavbarThemeDialog = false }) {
+            Text(
+                if (isBn) "ন্যাভবার অ্যানিমেশন স্টাইল" else "Navbar Animation Style",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            NavbarThemeMode.entries.forEach { mode ->
+                val selected = settings.navbarTheme == mode
+                Surface(
+                    onClick = {
+                        onNavbarThemeChange(mode)
+                        showNavbarThemeDialog = false
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f)
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = selected, onClick = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (isBn) mode.titleBn else mode.titleEn,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                mode.descBn,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            GlassPillButton(
+                text = if (isBn) "বন্ধ করুন" else "Close",
+                onClick = { showNavbarThemeDialog = false },
+                primary = false,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 

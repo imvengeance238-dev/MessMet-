@@ -40,8 +40,6 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.currentCompositeKeyHash
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -276,8 +274,6 @@ fun LiquidGlassBackdrop(
     }
 }
 
-val LocalAnimatedCardKeys = staticCompositionLocalOf<MutableSet<Int>?> { null }
-
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
@@ -296,22 +292,20 @@ fun LiquidGlassCard(
         colors = listOf(glass.glassBorderTop, glass.glassBorderBottom)
     )
 
-    val animatedKeys = LocalAnimatedCardKeys.current
-    val cardHash = currentCompositeKeyHash
-    var appeared by remember {
-        mutableStateOf(!animateEntrance || reducedMotion || (animatedKeys?.contains(cardHash) == true))
+    val enterAnim = remember(animateEntrance, reducedMotion) {
+        Animatable(if (!animateEntrance || reducedMotion) 1f else 0f)
     }
-    LaunchedEffect(animateEntrance, reducedMotion, cardHash) {
-        if (animateEntrance && !reducedMotion && !appeared) {
-            appeared = true
-            animatedKeys?.add(cardHash)
+    LaunchedEffect(animateEntrance, reducedMotion) {
+        if (animateEntrance && !reducedMotion && enterAnim.value < 1f) {
+            enterAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = 560,
+                    easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+                )
+            )
         }
     }
-    val enterProgress by animateFloatAsState(
-        targetValue = if (appeared || !animateEntrance || reducedMotion) 1f else 0f,
-        animationSpec = tween(durationMillis = 360, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
-        label = "cardGlassEnter"
-    )
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -320,7 +314,7 @@ fun LiquidGlassCard(
         animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
         label = "cardGlassPress"
     )
-    val combinedScale = if (onClick != null) pressScale * (0.96f + 0.04f * enterProgress) else (0.96f + 0.04f * enterProgress)
+    val baseScale = if (onClick != null) pressScale else 1f
     val animatedModifier = if (reducedMotion || !animateSize) {
         modifier
     } else {
@@ -333,10 +327,12 @@ fun LiquidGlassCard(
             .graphicsLayer {
                 clip = true
                 this.shape = shape
-                scaleX = combinedScale
-                scaleY = combinedScale
-                translationY = (1f - enterProgress) * 42f
-                alpha = 0.38f + 0.62f * enterProgress
+                val p = enterAnim.value
+                val sc = baseScale * (0.935f + 0.065f * p)
+                scaleX = sc
+                scaleY = sc
+                translationY = (1f - p) * 54f
+                alpha = 0.38f + 0.62f * p
             }
             .then(
                 if (onClick != null) {

@@ -244,6 +244,13 @@ data class AuditLog(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+enum class NavbarThemeMode(val titleBn: String, val titleEn: String, val descBn: String) {
+    SPOTLIGHT_PILL("স্লাইডিং স্পটলাইট", "Sliding Spotlight", "সক্রিয় ট্যাবের পেছনে গ্লোয়িং পিল স্লাইড হবে"),
+    BEAM_CONE("বিম স্পটলাইট", "Light Beam Cone", "ওপরের লাইট বার থেকে আইকনের ওপর আলো পড়বে"),
+    FLOATING_ORB("ভাসমান অর্ব", "Floating Notch Orb", "সক্রিয় আইকন গ্লাস নচের ভেতর ওপরে ভেসে উঠবে"),
+    LIQUID_HILL("লিকুইড হিল", "Liquid Hill", "ট্যাপ করলে গ্লাস বারটি ঢেউয়ের মতো ওপরে ফুলে উঠবে")
+}
+
 enum class RefreshThemeMode(val titleBn: String, val titleEn: String, val descBn: String) {
     SHIMMER_WAVE("গ্লাস শিমার ওয়েভ", "Glass Shimmer Wave", "কার্ডের ওপর দিয়ে কাঁচের আলোর ঝিলিক বয়ে যাবে"),
     HEADER_MORPH("হেডার স্ট্যাটাস মর্ফ", "Header Status Morph", "ওপরের সিঙ্ক পিলটিই আলোয় জ্বলে রিফ্রেশ দেখাবে"),
@@ -260,6 +267,7 @@ data class AppSettings(
     val activeMonthKey: String = "",
     val hasSeenAppTour: Boolean = false,
     val refreshTheme: RefreshThemeMode = RefreshThemeMode.SHIMMER_WAVE,
+    val navbarTheme: NavbarThemeMode = NavbarThemeMode.SPOTLIGHT_PILL,
     val mealCutoffHour: Int = 10,
     val adminPaymentNumber: String = ""
 )
