@@ -3,6 +3,10 @@ package com.messmate.ai.ui.navigation
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -61,6 +65,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.layout.offset
@@ -83,6 +88,7 @@ import com.messmate.ai.ui.theme.LocalReducedMotion
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Lifecycle
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
 import androidx.navigation.compose.NavHost
@@ -347,6 +353,8 @@ private fun AuthenticatedMainScaffold(
         sharedAttVm.observeMemberRequests(messId, userUid)
     }.collectAsStateWithLifecycle(emptyList())
 
+    var showQuickMenu by remember { mutableStateOf(false) }
+
     val topLevelRoutes = setOf("dashboard", "attendance", "market", "bills", "messages")
     val isTopLevel = currentRoute in topLevelRoutes
 
@@ -463,23 +471,25 @@ private fun AuthenticatedMainScaffold(
                 } else activeIdx
                 val animIdx by animateFloatAsState(
                     targetValue = highlightedIdx.toFloat(),
-                    animationSpec = spring(dampingRatio = 0.74f, stiffness = 310f),
+                    animationSpec = if (isDraggingBar) spring(dampingRatio = 0.92f, stiffness = 2200f)
+                    else spring(dampingRatio = 0.78f, stiffness = 780f),
                     label = "nav_anim_idx"
                 )
                 val navTheme = session.settings.navbarTheme
                 val primaryCol = MaterialTheme.colorScheme.primary
 
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                         .padding(top = if (navTheme == NavbarThemeMode.FLOATING_ORB || navTheme == NavbarThemeMode.LIQUID_HILL) 14.dp else 0.dp),
-                    contentAlignment = Alignment.Center
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .weight(1f)
                             .onSizeChanged { barWidthPx = it.width.coerceAtLeast(1) }
                             .pointerInput(bottomItems, activeIdx) {
                                 detectHorizontalDragGestures(
@@ -800,6 +810,43 @@ private fun AuthenticatedMainScaffold(
                             }
                         }
                     }
+
+                    val plusRotation by animateFloatAsState(
+                        targetValue = if (showQuickMenu) 45f else 0f,
+                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
+                        label = "quick_fab_rot"
+                    )
+                    Surface(
+                        onClick = {
+                            navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showQuickMenu = !showQuickMenu
+                        },
+                        shape = CircleShape,
+                        color = if (showQuickMenu) primaryCol.copy(alpha = 0.24f) else glass.glassSurfaceElevated.copy(alpha = 0.86f),
+                        border = BorderStroke(
+                            1.dp,
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.42f),
+                                    primaryCol.copy(alpha = if (showQuickMenu) 0.55f else 0.20f)
+                                )
+                            )
+                        ),
+                        modifier = Modifier
+                            .size(54.dp)
+                            .elasticLiquidTouch(maxDragDp = 10f)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Outlined.Add,
+                                contentDescription = s.quickActions,
+                                tint = if (showQuickMenu) primaryCol else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .graphicsLayer { rotationZ = plusRotation }
+                            )
+                        }
+                    }
                 }
                 }
             }
@@ -863,18 +910,18 @@ private fun AuthenticatedMainScaffold(
                             translationY = rubberStretch * 22f
                         },
                 enterTransition = {
-                    fadeIn(animationSpec = tween(180)) +
-                        slideInHorizontally(animationSpec = tween(200, easing = FastOutSlowInEasing)) { fullWidth -> fullWidth / 16 }
+                    fadeIn(animationSpec = tween(140, delayMillis = 45)) +
+                        slideInHorizontally(animationSpec = tween(180, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))) { fullWidth -> fullWidth / 22 }
                 },
                 exitTransition = {
-                    fadeOut(animationSpec = tween(150))
+                    fadeOut(animationSpec = tween(65))
                 },
                 popEnterTransition = {
-                    fadeIn(animationSpec = tween(180)) +
-                        slideInHorizontally(animationSpec = tween(200, easing = FastOutSlowInEasing)) { fullWidth -> -fullWidth / 16 }
+                    fadeIn(animationSpec = tween(140, delayMillis = 45)) +
+                        slideInHorizontally(animationSpec = tween(180, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))) { fullWidth -> -fullWidth / 22 }
                 },
                 popExitTransition = {
-                    fadeOut(animationSpec = tween(150))
+                    fadeOut(animationSpec = tween(65))
                 }
             ) {
                 composable("dashboard") {
@@ -1255,6 +1302,109 @@ private fun AuthenticatedMainScaffold(
             }
         }
         LiquidGlassToastBanner(message = updateCheckMessage)
+        if (showQuickMenu) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.26f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showQuickMenu = false }
+            )
+        }
+        AnimatedVisibility(
+            visible = showQuickMenu,
+            enter = fadeIn(tween(200)) + scaleIn(
+                initialScale = 0.78f,
+                transformOrigin = TransformOrigin(0.92f, 1f),
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f)
+            ) + slideInVertically(animationSpec = tween(220)) { it / 5 },
+            exit = fadeOut(tween(150)) + scaleOut(
+                targetScale = 0.84f,
+                transformOrigin = TransformOrigin(0.92f, 1f),
+                animationSpec = tween(150)
+            ),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 84.dp)
+        ) {
+            val glass = LocalGlassPalette.current
+            val quickItems = remember(isAdmin, s) {
+                listOf(
+                    Triple("attendance", s.navMeals, Icons.Outlined.Restaurant),
+                    Triple("market", s.navMarket, Icons.Outlined.ShoppingBasket),
+                    Triple("payments", s.payments, Icons.Outlined.Payments),
+                    Triple("members", s.members, Icons.Outlined.Groups),
+                    Triple("expenses", s.expenses, Icons.Outlined.ReceiptLong),
+                    Triple("ai_parser", s.offlineAi, Icons.Outlined.AutoAwesome),
+                    Triple("reports", s.reports, Icons.Outlined.Assessment),
+                    Triple("settings", s.settingsTitle, Icons.Outlined.Settings),
+                    Triple("profile", s.profileTitle, Icons.Outlined.Person)
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = glass.glassSurfaceElevated.copy(alpha = 0.94f),
+                border = BorderStroke(
+                    1.dp,
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.42f), MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+                    )
+                ),
+                shadowElevation = 18.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    quickItems.chunked(3).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowItems.forEach { (route, label, icon) ->
+                                Surface(
+                                    onClick = {
+                                        showQuickMenu = false
+                                        navController.navigate(route) { launchSingleTop = true }
+                                    },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = glass.glassSurface.copy(alpha = 0.72f),
+                                    border = BorderStroke(1.dp, glass.glassBorderTop),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .elasticLiquidTouch(maxDragDp = 8f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            icon,
+                                            contentDescription = label,
+                                            tint = if (route == "ai_parser") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (showManualAppTour) {
             SpotlightAppTourOverlay(
                 language = session.settings.language,
