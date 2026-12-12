@@ -257,7 +257,7 @@ jobs:
             rc=${PIPESTATUS[0]}
             set -e
             if [ "$rc" -ne 0 ]; then
-              ERR_MSG=$(tail -n 60 /tmp/flutter-release.log | python3 -c 'import sys; print(sys.stdin.read().replace("%","%25").replace("\r","").replace("\n","%0A"))')
+              ERR_MSG=$(grep -vE '^\s*info\s+•' /tmp/flutter-release.log | tail -n 60 | python3 -c 'import sys; print(sys.stdin.read().replace("%","%25").replace("\r","").replace("\n","%0A"))')
               echo "::error::$ERR_MSG"
               exit "$rc"
             fi
