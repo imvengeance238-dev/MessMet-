@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -57,6 +59,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
@@ -135,13 +138,13 @@ fun MessMateAppRoot(
     LaunchedEffect(resumeRevealTick) {
         if (resumeRevealTick > 0 && !reducedMotion && session.entryDestination != AppEntryDestination.Splash) {
             resumeVeilAlpha.snapTo(1f)
-            resumeContentScale.snapTo(0.955f)
+            resumeContentScale.snapTo(0.985f)
             coroutineScope {
                 launch {
-                    resumeVeilAlpha.animateTo(0f, tween(durationMillis = 420, easing = FastOutSlowInEasing))
+                    resumeVeilAlpha.animateTo(0f, tween(durationMillis = 240, easing = FastOutSlowInEasing))
                 }
                 launch {
-                    resumeContentScale.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 340f))
+                    resumeContentScale.animateTo(1f, spring(dampingRatio = 0.88f, stiffness = 480f))
                 }
             }
         }
@@ -387,6 +390,8 @@ private fun AuthenticatedMainScaffold(
                 )
             },
             bottomBar = {
+                val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                if (!imeVisible) {
                 val glass = LocalGlassPalette.current
                 val navHaptic = LocalHapticFeedback.current
                 var barWidthPx by remember { mutableIntStateOf(1) }
@@ -545,6 +550,7 @@ private fun AuthenticatedMainScaffold(
                         }
                     }
                 }
+                }
             }
         ) { innerPadding ->
 
@@ -564,8 +570,8 @@ private fun AuthenticatedMainScaffold(
                 }
             ) {
                 val rubberStretch by animateFloatAsState(
-                    targetValue = if (isRefreshing) 0.35f else ptrState.distanceFraction.coerceIn(0f, 1.25f),
-                    animationSpec = spring(dampingRatio = 0.42f, stiffness = 280f),
+                    targetValue = if (isRefreshing) 0.25f else ptrState.distanceFraction.coerceIn(0f, 1.0f),
+                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f),
                     label = "ptr_rubber_bounce"
                 )
                 val blockFlingRefreshConnection = remember {
@@ -603,26 +609,21 @@ private fun AuthenticatedMainScaffold(
                         .fillMaxSize()
                         .nestedScroll(blockFlingRefreshConnection)
                         .graphicsLayer {
-                            transformOrigin = TransformOrigin(0.5f, 0f)
-                            translationY = rubberStretch * 34f
-                            scaleY = 1f + rubberStretch * 0.032f
-                            scaleX = 1f - rubberStretch * 0.01f
+                            translationY = rubberStretch * 22f
                         },
                 enterTransition = {
-                    fadeIn(animationSpec = tween(320)) +
-                        slideInHorizontally(animationSpec = tween(340)) { fullWidth -> fullWidth / 12 }
+                    fadeIn(animationSpec = tween(180)) +
+                        slideInHorizontally(animationSpec = tween(200, easing = FastOutSlowInEasing)) { fullWidth -> fullWidth / 16 }
                 },
                 exitTransition = {
-                    fadeOut(animationSpec = tween(240)) +
-                        slideOutHorizontally(animationSpec = tween(320)) { fullWidth -> -fullWidth / 16 }
+                    fadeOut(animationSpec = tween(150))
                 },
                 popEnterTransition = {
-                    fadeIn(animationSpec = tween(320)) +
-                        slideInHorizontally(animationSpec = tween(340)) { fullWidth -> -fullWidth / 12 }
+                    fadeIn(animationSpec = tween(180)) +
+                        slideInHorizontally(animationSpec = tween(200, easing = FastOutSlowInEasing)) { fullWidth -> -fullWidth / 16 }
                 },
                 popExitTransition = {
-                    fadeOut(animationSpec = tween(240)) +
-                        slideOutHorizontally(animationSpec = tween(320)) { fullWidth -> fullWidth / 16 }
+                    fadeOut(animationSpec = tween(150))
                 }
             ) {
                 composable("dashboard") {
