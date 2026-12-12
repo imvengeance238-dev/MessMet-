@@ -753,7 +753,8 @@ class AiParserViewModel @Inject constructor(
         userUid: String,
         userName: String,
         isAdmin: Boolean,
-        members: List<Member>
+        members: List<Member>,
+        toolDepth: Int = 0
     ) {
         val result = banglaAiClient.sendChat(apiHistory.toList(), ctx)
         result.onSuccess { response ->
@@ -768,7 +769,7 @@ class AiParserViewModel @Inject constructor(
                     }
                 }
                 is AiWorkerResponse.ToolCall -> {
-                    if (response.tool == "analyze_meals") {
+                    if (response.tool == "analyze_meals" && toolDepth < 2) {
                         val analysisResult = executeToolSafely(
                             tool = response.tool,
                             args = response.args,
@@ -779,7 +780,14 @@ class AiParserViewModel @Inject constructor(
                             members = members
                         )
                         apiHistory.add(AiChatMessageDto(role = "user", content = analysisResult))
-                        callWorker(ctx, messId, userUid, userName, isAdmin, members)
+                        callWorker(ctx, messId, userUid, userName, isAdmin, members, toolDepth + 1)
+                    } else if (toolDepth >= 2) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = "AI উত্তর তৈরি করতে বেশি ধাপ নিচ্ছে। অনুগ্রহ করে আবার চেষ্টা করুন।"
+                            )
+                        }
                     } else {
                         _uiState.update {
                             it.copy(
@@ -795,6 +803,9 @@ class AiParserViewModel @Inject constructor(
                 }
             }
         }.onFailure { err ->
+            if (apiHistory.isNotEmpty() && apiHistory.last().role == "user") {
+                apiHistory.removeAt(apiHistory.lastIndex)
+            }
             _uiState.update {
                 it.copy(
                     isLoading = false,
@@ -996,10 +1007,13 @@ class AiParserViewModel @Inject constructor(
                     val bCount = memberAtt.count { it.mealPeriod == MealPeriod.BREAKFAST }
                     val lCount = memberAtt.count { it.mealPeriod == MealPeriod.LUNCH }
                     val dCount = memberAtt.count { it.mealPeriod == MealPeriod.DINNER }
+                    val guestWeighted = memberAtt.filter { it.id.contains("_GUEST_") }.sumOf { it.mealPeriod.weight }
                     val weighted = memberAtt.sumOf { it.mealPeriod.weight }
                     val memberPaidMarket = purchases.filter { it.paidByUid == targetUid }.sumOf { it.totalPrice }
+                    val memberCashPaid = operationsRepository.observeMonthPayments(messId, monthKey).first()
+                        .filter { it.memberUid == targetUid }.sumOf { it.amount }
                     val estMealCost = weighted * mealRate
-                    "[TOOL_RESULT tool=\"analyze_meals\" status=\"success\"] Range $fromStr to $toStr for $memberName: weightedMeals=$weighted (breakfast=$bCount, lunch=$lCount, dinner=$dCount), messTotalMeals=$totalMessWeightedMeals, messMarket=৳${"%.2f".format(totalMarket)}, estMealRate=৳${"%.2f".format(mealRate)}, estMealCost=৳${"%.2f".format(estMealCost)}, memberBazarPaid=৳${"%.2f".format(memberPaidMarket)}."
+                    "[TOOL_RESULT tool=\"analyze_meals\" status=\"success\"] Range $fromStr to $toStr for $memberName: totalWeightedMeals=$weighted (including guestMeals=$guestWeighted; breakfast=$bCount, lunch=$lCount, dinner=$dCount), messTotalMeals=$totalMessWeightedMeals, messMarket=৳${"%.2f".format(totalMarket)}, estMealRate=৳${"%.2f".format(mealRate)}, estMealCost=৳${"%.2f".format(estMealCost)}, memberBazarCredit=৳${"%.2f".format(memberPaidMarket)}, memberCashPaid=৳${"%.2f".format(memberCashPaid)}."
                 } else {
                     val perMember = members.filter { it.status == MembershipStatus.ACTIVE }.joinToString("; ") { m ->
                         val w = attendance.filter { it.memberUid == m.uid }.sumOf { it.mealPeriod.weight }
