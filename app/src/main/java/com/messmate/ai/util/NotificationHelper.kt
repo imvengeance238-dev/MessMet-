@@ -105,6 +105,27 @@ class NotificationHelper @Inject constructor(
             .build()
     }
 
+    private val dedupPrefs by lazy {
+        context.getSharedPreferences("messmate_notif_dedup", Context.MODE_PRIVATE)
+    }
+
+    @Synchronized
+    private fun shouldShowDeduped(key: String, windowMs: Long = 10 * 60_000L): Boolean {
+        val now = System.currentTimeMillis()
+        val lastShown = dedupPrefs.getLong(key, 0L)
+        if (lastShown > 0L && (now - lastShown) < windowMs) {
+            return false
+        }
+        val editor = dedupPrefs.edit()
+        if (dedupPrefs.all.size > 150) {
+            dedupPrefs.all.forEach { (k, v) ->
+                if (v is Long && (now - v) > windowMs) editor.remove(k)
+            }
+        }
+        editor.putLong(key, now).apply()
+        return true
+    }
+
     fun showChatNotification(
         id: Int,
         senderName: String,
@@ -117,6 +138,7 @@ class NotificationHelper @Inject constructor(
         ) {
             return
         }
+        if (!shouldShowDeduped("chat:${senderName.trim()}:${messageText.trim()}")) return
         ensureChannels()
         val remoteInput = RemoteInput.Builder(KEY_TEXT_REPLY)
             .setLabel("উত্তর লিখুন...")
@@ -173,6 +195,7 @@ class NotificationHelper @Inject constructor(
         ) {
             return
         }
+        if (!shouldShowDeduped("alert:${title.trim()}:${body.trim()}")) return
         ensureChannels()
         val channelId = if (isReminder) CHANNEL_REMINDERS else CHANNEL_UPDATES
         val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)

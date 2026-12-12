@@ -55,8 +55,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun enableHighRefreshRate() {
+        runCatching {
+            val bestMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display?.supportedModes?.maxByOrNull { it.refreshRate }
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay?.supportedModes?.maxByOrNull { it.refreshRate }
+            }
+            if (bestMode != null) {
+                window.attributes = window.attributes.apply {
+                    preferredDisplayModeId = bestMode.modeId
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableHighRefreshRate()
         enableEdgeToEdge()
         notificationHelper.ensureChannels()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
