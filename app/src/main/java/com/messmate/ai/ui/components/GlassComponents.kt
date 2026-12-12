@@ -46,7 +46,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -160,60 +159,38 @@ fun Modifier.elasticLiquidTouch(
     maxDragDp: Float = 16f
 ): Modifier = composed {
     if (!enabled || LocalReducedMotion.current) return@composed this
-    val density = LocalDensity.current
-    val maxPxX = with(density) { maxDragDp.dp.toPx() }
-    val maxPxY = with(density) { (maxDragDp * 0.75f).dp.toPx() }
+    val touchSlop = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
     var isPressed by remember { mutableStateOf(false) }
-    var dragX by remember { mutableFloatStateOf(0f) }
-    var dragY by remember { mutableFloatStateOf(0f) }
-    var targetScaleX by remember { mutableFloatStateOf(1f) }
-    var targetScaleY by remember { mutableFloatStateOf(1f) }
-    var targetRot by remember { mutableFloatStateOf(0f) }
 
-    val animX by animateFloatAsState(dragX, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.36f, stiffness = 380f), label = "elX")
-    val animY by animateFloatAsState(dragY, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.36f, stiffness = 380f), label = "elY")
-    val animSX by animateFloatAsState(targetScaleX, if (isPressed) spring(stiffness = 1800f) else spring(dampingRatio = 0.36f, stiffness = 380f), label = "elSX")
-    val animSY by animateFloatAsState(targetScaleY, if (isPressed) spring(stiffness = 1800f) else spring(dampingRatio = 0.36f, stiffness = 380f), label = "elSY")
-    val animRot by animateFloatAsState(targetRot, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.38f, stiffness = 400f), label = "elRot")
+    val animScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.972f else 1f,
+        animationSpec = if (isPressed) spring(stiffness = 1400f) else spring(dampingRatio = 0.82f, stiffness = 560f),
+        label = "elScale"
+    )
 
     this
-        .pointerInput(enabled, maxPxX, maxPxY) {
+        .pointerInput(enabled, touchSlop) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 isPressed = true
-                targetScaleX = 0.94f
-                targetScaleY = 0.94f
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                     if (change == null || !change.pressed || event.type == PointerEventType.Release || event.type == PointerEventType.Exit) {
                         isPressed = false
-                        dragX = 0f
-                        dragY = 0f
-                        targetScaleX = 1f
-                        targetScaleY = 1f
-                        targetRot = 0f
                         break
                     }
                     val delta = change.position - down.position
-                    val tx = (maxPxX * tanh((delta.x / (maxPxX * 1.45f)).toDouble())).toFloat()
-                    val ty = (maxPxY * tanh((delta.y / (maxPxY * 1.45f)).toDouble())).toFloat()
-                    val nx = (tx / maxPxX).coerceIn(-1f, 1f)
-                    val ny = (ty / maxPxY).coerceIn(-1f, 1f)
-                    dragX = tx
-                    dragY = ty
-                    targetScaleX = 0.94f + abs(nx) * 0.11f - abs(ny) * 0.03f
-                    targetScaleY = 0.94f + abs(ny) * 0.11f - abs(nx) * 0.03f
-                    targetRot = nx * 2.1f
+                    if (delta.getDistance() > touchSlop) {
+                        isPressed = false
+                        break
+                    }
                 }
             }
         }
         .graphicsLayer {
-            translationX = animX
-            translationY = animY
-            scaleX = animSX
-            scaleY = animSY
-            rotationZ = animRot
+            scaleX = animScale
+            scaleY = animScale
         }
 }
 
@@ -278,7 +255,7 @@ fun LiquidGlassCard(
     modifier: Modifier = Modifier,
     elevated: Boolean = false,
     animateSize: Boolean = false,
-    animateEntrance: Boolean = true,
+    animateEntrance: Boolean = false,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -308,7 +285,7 @@ fun LiquidGlassCard(
         animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
         label = "cardGlassPress"
     )
-    val combinedScale = if (onClick != null) (0.91f + 0.09f * enterProgress) else pressScale * (0.91f + 0.09f * enterProgress)
+    val combinedScale = if (onClick != null) pressScale * (0.96f + 0.04f * enterProgress) else (0.96f + 0.04f * enterProgress)
     val animatedModifier = if (reducedMotion || !animateSize) {
         modifier
     } else {
@@ -1580,4 +1557,3 @@ fun LiquidGlassPullIndicator(
         RefreshThemeMode.HEADER_MORPH -> Unit
     }
 }
-

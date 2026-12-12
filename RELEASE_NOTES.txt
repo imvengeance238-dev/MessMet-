@@ -1,5 +1,4 @@
-MessMate AI v2.0.21 (Build 23)
-
-ফিক্স ও উন্নতি:
-- বাংলা এআই-এর Socket Timeout এরর পুরোপুরি ফিক্স করা হয়েছে (৯০ সেকেন্ড টাইমআউট + অটোমেটিক রিট্রাই সহ OkHttpClient)।
-- মিল/হিসাব বিশ্লেষণে গেস্ট মিল ও নগদ জমার বিস্তারিত যোগ করা হয়েছে এবং ইনফিনিট টুল-লুপ প্রোটেকশন বসানো হয়েছে।
+MessMate AI v2.0.22
+- Fixed Bangla AI keyboard hiding input box (now lifts cleanly above keyboard)
+- Redesigned Bangla AI chat UI to match Liquid Glass Messages
+- Fixed multi-card bounce and sluggish scrolling/transitions across the app
