@@ -1,5 +1,4 @@
-MessMate AI v2.0.26
-- Fixed 0.0 / ৳0.00 flash on tab switching by hoisting shared tab ViewModels
-- One-time per-screen Liquid Glass card rise animation via LocalAnimatedCardKeys (no repeat bounce on scroll)
-- Hard Admin-vs-Member barrier in Bangla AI (Admins toggle meals directly, never self-request)
-- 90Hz/120Hz display refresh rate & persistent notification deduplication
+MessMate AI v2.0.27
+- Restored clean normal bottom navigation bar (removed navbar drag/bubble animations)
+- Kept smooth 90Hz/120Hz page transitions, zero-flash tab switching, and classic Liquid Glass cards
+- Hard Admin-vs-Member barrier in Bangla AI & persistent notification deduplication
