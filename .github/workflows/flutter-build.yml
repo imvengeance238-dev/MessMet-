@@ -74,10 +74,12 @@ jobs:
               txt = re.sub(r'targetSdk\s*=\s*[^\n]+', 'targetSdk = 35', txt)
               g_kts.write_text(txt, encoding="utf-8")
           PY
-          flutter pub get
-          flutter analyze --no-fatal-infos
           set +e
-          flutter build apk --release 2>&1 | tee /tmp/flutter-ci-build.log
+          {
+            flutter pub get &&
+            flutter analyze --no-fatal-infos &&
+            flutter build apk --release
+          } 2>&1 | tee /tmp/flutter-ci-build.log
           rc=${PIPESTATUS[0]}
           set -e
           if [ "$rc" -ne 0 ]; then

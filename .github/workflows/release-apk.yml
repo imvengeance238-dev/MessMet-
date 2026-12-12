@@ -248,10 +248,12 @@ jobs:
               g_grv.write_text(txt, encoding="utf-8")
           PY
 
-            flutter pub get
-            flutter analyze --no-fatal-infos
             set +e
-            flutter build apk --release --build-name="$VER" --build-number="$VCODE" 2>&1 | tee /tmp/flutter-release.log
+            {
+              flutter pub get &&
+              flutter analyze --no-fatal-infos &&
+              flutter build apk --release --build-name="$VER" --build-number="$VCODE"
+            } 2>&1 | tee /tmp/flutter-release.log
             rc=${PIPESTATUS[0]}
             set -e
             if [ "$rc" -ne 0 ]; then
