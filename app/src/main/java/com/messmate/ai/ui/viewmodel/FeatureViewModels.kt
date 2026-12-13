@@ -622,7 +622,9 @@ data class AiChatBubble(
     val id: String = UUID.randomUUID().toString(),
     val isUser: Boolean,
     val text: String,
-    val isToolStatus: Boolean = false
+    val isToolStatus: Boolean = false,
+    val isFailed: Boolean = false,
+    val rawPrompt: String = ""
 )
 
 data class PendingAiToolCall(
@@ -753,7 +755,7 @@ class AiParserViewModel @Inject constructor(
         val apiPrompt = if (extraText.isNotBlank()) "$promptText\n\n$extraText" else promptText
 
         apiHistory.add(AiChatMessageDto(role = "user", content = apiPrompt))
-        val userBubble = AiChatBubble(isUser = true, text = displayLabel)
+        val userBubble = AiChatBubble(isUser = true, text = displayLabel, rawPrompt = promptText)
         val activeSessionId = _uiState.value.sessionId
         val isFirstMsg = _uiState.value.messages.isEmpty()
 
@@ -786,7 +788,8 @@ class AiParserViewModel @Inject constructor(
                     createdAt = now
                 )
             )
-            callWorker(ctx, messId, userUid, userName, isAdmin, members, attachment = primaryAtt)
+            val minDelayUntilMs = System.currentTimeMillis() + 3000L
+            callWorker(ctx, messId, userUid, userName, isAdmin, members, attachment = primaryAtt, minDelayUntilMs = minDelayUntilMs)
         }
     }
 
@@ -828,6 +831,45 @@ class AiParserViewModel @Inject constructor(
         }
     }
 
+    fun retryFailedMessage(bubbleId: String) {
+        val ctx = lastContext ?: return
+        val target = _uiState.value.messages.firstOrNull { it.id == bubbleId && it.isUser } ?: return
+        val prompt = target.rawPrompt.ifBlank { target.text }
+        if (prompt.isBlank() || _uiState.value.isLoading) return
+        _uiState.update { state ->
+            state.copy(
+                messages = state.messages.map { if (it.id == bubbleId) it.copy(isFailed = false) else it },
+                isLoading = true,
+                errorMessage = null
+            )
+        }
+        apiHistory.add(AiChatMessageDto(role = "user", content = prompt))
+        viewModelScope.launch {
+            val minDelayUntilMs = System.currentTimeMillis() + 3000L
+            callWorker(ctx, ctx.messId, ctx.userId, ctx.userName, lastIsAdmin, lastMembers, minDelayUntilMs = minDelayUntilMs)
+        }
+    }
+
+    fun rewriteAiResponse(aiBubbleId: String, mode: String) {
+        val ctx = lastContext ?: return
+        val msgs = _uiState.value.messages
+        val idx = msgs.indexOfFirst { it.id == aiBubbleId && !it.isUser }
+        if (idx < 0 || _uiState.value.isLoading) return
+        val aiBubble = msgs[idx]
+        val prevUser = msgs.subList(0, idx).lastOrNull { it.isUser }
+        val instruction = when (mode.uppercase()) {
+            "SHORTER" -> "তুমি আগের উত্তরটা দিয়েছো: \"${aiBubble.text}\"\nএটাকে আরও সংক্ষিপ্ত করে মাত্র ১-২ লাইনে মূল কথা বলো।"
+            "LONGER" -> "তুমি আগের উত্তরটা দিয়েছো: \"${aiBubble.text}\"\nএটাকে আরেকটু বিস্তারিত ও সুন্দরভাবে ব্যাখ্যা করে বলো।"
+            else -> prevUser?.rawPrompt?.ifBlank { prevUser.text } ?: "আগের প্রশ্নটির উত্তর আবার দাও।"
+        }
+        _uiState.update { it.copy(isLoading = true, errorMessage = null, pendingToolCall = null) }
+        apiHistory.add(AiChatMessageDto(role = "user", content = instruction))
+        viewModelScope.launch {
+            val minDelayUntilMs = System.currentTimeMillis() + 3000L
+            callWorker(ctx, ctx.messId, ctx.userId, ctx.userName, lastIsAdmin, lastMembers, minDelayUntilMs = minDelayUntilMs)
+        }
+    }
+
     private suspend fun callWorker(
         ctx: AiContextDto,
         messId: String,
@@ -836,7 +878,8 @@ class AiParserViewModel @Inject constructor(
         isAdmin: Boolean,
         members: List<Member>,
         toolDepth: Int = 0,
-        attachment: AiAttachmentDto? = null
+        attachment: AiAttachmentDto? = null,
+        minDelayUntilMs: Long = 0L
     ) {
         val result = banglaAiClient.sendChat(apiHistory.toList(), ctx, attachment = if (toolDepth == 0) attachment else null)
         result.onSuccess { response ->
@@ -857,6 +900,10 @@ class AiParserViewModel @Inject constructor(
                     )
                     val existingTitle = sessions.value.firstOrNull { it.id == activeSessionId }?.title ?: "বাংলা এআই চ্যাট"
                     aiChatDao.upsertSession(AiChatSessionEntity(id = activeSessionId, title = existingTitle, updatedAt = now))
+                    val remainingMs = minDelayUntilMs - System.currentTimeMillis()
+                    if (remainingMs > 0L) {
+                        kotlinx.coroutines.delay(remainingMs)
+                    }
                     _uiState.update {
                         it.copy(
                             messages = it.messages + aiBubble,
@@ -876,7 +923,7 @@ class AiParserViewModel @Inject constructor(
                             members = members
                         )
                         apiHistory.add(AiChatMessageDto(role = "user", content = analysisResult))
-                        callWorker(ctx, messId, userUid, userName, isAdmin, members, toolDepth + 1)
+                        callWorker(ctx, messId, userUid, userName, isAdmin, members, toolDepth + 1, minDelayUntilMs = minDelayUntilMs)
                     } else if (toolDepth >= 2) {
                         _uiState.update {
                             it.copy(
@@ -921,8 +968,13 @@ class AiParserViewModel @Inject constructor(
             if (apiHistory.isNotEmpty() && apiHistory.last().role == "user") {
                 apiHistory.removeAt(apiHistory.lastIndex)
             }
-            _uiState.update {
-                it.copy(
+            _uiState.update { state ->
+                val lastUserIdx = state.messages.indexOfLast { it.isUser }
+                val updatedMsgs = if (lastUserIdx >= 0) {
+                    state.messages.mapIndexed { i, b -> if (i == lastUserIdx) b.copy(isFailed = true) else b }
+                } else state.messages
+                state.copy(
+                    messages = updatedMsgs,
                     isLoading = false,
                     errorMessage = err.localizedMessage ?: "AI সার্ভারে সংযোগ করা যায়নি।"
                 )

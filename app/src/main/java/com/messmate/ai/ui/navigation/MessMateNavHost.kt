@@ -1046,7 +1046,9 @@ private fun AuthenticatedMainScaffold(
                         hasSeenAiSwipeHint = session.settings.hasSeenAiSwipeHint,
                         onMarkAiSwipeHintSeen = mainViewModel::markAiSwipeHintSeen,
                         onAddAttachment = vm::addAttachment,
-                        onRemoveAttachment = vm::removeAttachment
+                        onRemoveAttachment = vm::removeAttachment,
+                        onRetryMessage = vm::retryFailedMessage,
+                        onRewriteResponse = vm::rewriteAiResponse
                     )
                 }
 
