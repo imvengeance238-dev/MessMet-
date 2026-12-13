@@ -2987,7 +2987,3 @@ fun PerMealCutoffDialog(
         }
     }
 }
-odifier = Modifier.fillMaxWidth())
-        }
-    }
-}
