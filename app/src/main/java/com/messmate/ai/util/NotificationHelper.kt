@@ -138,7 +138,7 @@ class NotificationHelper @Inject constructor(
         ) {
             return
         }
-        if (!shouldShowDeduped("chat:${senderName.trim()}:${messageText.trim()}")) return
+        if (!shouldShowDeduped("chat:\${senderName.trim()}:\${messageText.trim()}")) return
         ensureChannels()
         val remoteInput = RemoteInput.Builder(KEY_TEXT_REPLY)
             .setLabel("উত্তর লিখুন...")
@@ -195,7 +195,7 @@ class NotificationHelper @Inject constructor(
         ) {
             return
         }
-        if (!shouldShowDeduped("alert:${title.trim()}:${body.trim()}")) return
+        if (!shouldShowDeduped("alert:\${title.trim()}:\${body.trim()}")) return
         ensureChannels()
         val channelId = if (isReminder) CHANNEL_REMINDERS else CHANNEL_UPDATES
         val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)

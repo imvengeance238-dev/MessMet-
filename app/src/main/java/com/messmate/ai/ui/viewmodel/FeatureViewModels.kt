@@ -187,8 +187,8 @@ data class DashboardUiState(
     val myUnreadMessagesCount: Int = 0,
     val recentAdminMessage: String? = null,
     val isClosed: Boolean = false,
-    val myTodayRecords: List<AttendanceRecord> = emptyList(),
-    val pendingRequests: List<MealCancellationRequest> = emptyList(),
+    val myTodayRecords: List&lt;AttendanceRecord&gt; = emptyList(),
+    val pendingRequests: List&lt;MealCancellationRequest&gt; = emptyList(),
     val bazarDutyTodayMember: String? = null,
     val bazarDutyTodayUid: String? = null,
     val bazarDutyTomorrowMember: String? = null,
@@ -629,7 +629,7 @@ data class PendingAiToolCall(
 
 data class BanglaAiUiState(
     val sessionId: String = UUID.randomUUID().toString(),
-    val messages: List<AiChatBubble> = emptyList(),
+    val messages: List&lt;AiChatBubble&gt; = emptyList(),
     val pendingToolCall: PendingAiToolCall? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
@@ -787,21 +787,12 @@ class AiParserViewModel @Inject constructor(
                             )
                         }
                     } else if (isAdmin && response.tool == "send_meal_off_request") {
-                        val fromDate = response.args["fromDate"]?.jsonPrimitive?.contentOrNull ?: LocalDate.now().toString()
-                        val toDate = response.args["toDate"]?.jsonPrimitive?.contentOrNull ?: fromDate
                         val convertedArgs = kotlinx.serialization.json.buildJsonObject {
                             put("memberId", kotlinx.serialization.json.JsonPrimitive(userUid))
-                            put("date", kotlinx.serialization.json.JsonPrimitive(fromDate))
-                            put("fromDate", kotlinx.serialization.json.JsonPrimitive(fromDate))
-                            put("toDate", kotlinx.serialization.json.JsonPrimitive(toDate))
+                            put("date", kotlinx.serialization.json.JsonPrimitive(
+                                response.args["fromDate"]?.jsonPrimitive?.contentOrNull ?: LocalDate.now().toString()
+                            ))
                             response.args["meals"]?.let { put("meals", it) }
-                            val firstMeal = runCatching {
-                                response.args["meals"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull
-                            }.getOrNull() ?: response.args["meal"]?.jsonPrimitive?.contentOrNull
-                            if (!firstMeal.isNullOrBlank()) {
-                                put("meal", kotlinx.serialization.json.JsonPrimitive(firstMeal))
-                            }
-                            put("on", kotlinx.serialization.json.JsonPrimitive(false))
                             put("status", kotlinx.serialization.json.JsonPrimitive("OFF"))
                         }
                         _uiState.update {
@@ -898,62 +889,26 @@ class AiParserViewModel @Inject constructor(
                 val targetUid = args["memberId"]?.jsonPrimitive?.contentOrNull ?: ""
                 val target = members.firstOrNull { it.uid == targetUid }
                     ?: return "[TOOL_RESULT tool=\"set_meal\" status=\"error\"] Member not found."
-                val fromStr = args["fromDate"]?.jsonPrimitive?.contentOrNull
-                    ?: args["date"]?.jsonPrimitive?.contentOrNull
-                    ?: LocalDate.now().toString()
-                val toStr = args["toDate"]?.jsonPrimitive?.contentOrNull ?: fromStr
-
-                val mealsFromArray = runCatching {
-                    args["meals"]?.jsonArray?.mapNotNull { el ->
-                        runCatching { MealPeriod.valueOf((el.jsonPrimitive.contentOrNull ?: "").uppercase()) }.getOrNull()
-                    }
-                }.getOrNull().orEmpty()
-
-                val mealsToUpdate = if (mealsFromArray.isNotEmpty()) {
-                    mealsFromArray
-                } else {
-                    val mealStr = args["meal"]?.jsonPrimitive?.contentOrNull ?: "LUNCH"
-                    val meal = runCatching { MealPeriod.valueOf(mealStr.uppercase()) }.getOrNull()
-                        ?: return "[TOOL_RESULT tool=\"set_meal\" status=\"error\"] Invalid meal period: $mealStr"
-                    listOf(meal)
-                }
-
-                val on = args["on"]?.jsonPrimitive?.booleanOrNull
-                    ?: args["status"]?.jsonPrimitive?.contentOrNull?.let {
-                        !it.equals("OFF", ignoreCase = true) && !it.equals("ABSENT", ignoreCase = true)
-                    }
-                    ?: true
+                val date = args["date"]?.jsonPrimitive?.contentOrNull ?: LocalDate.now().toString()
+                val mealStr = args["meal"]?.jsonPrimitive?.contentOrNull ?: "LUNCH"
+                val meal = runCatching { MealPeriod.valueOf(mealStr.uppercase()) }.getOrNull()
+                    ?: return "[TOOL_RESULT tool=\"set_meal\" status=\"error\"] Invalid meal period: $mealStr"
+                val on = args["on"]?.jsonPrimitive?.booleanOrNull ?: true
                 val status = if (on) AttendanceStatus.PRESENT else AttendanceStatus.ABSENT
-
-                val start = runCatching { LocalDate.parse(fromStr) }.getOrElse { LocalDate.now() }
-                val end = runCatching { LocalDate.parse(toStr) }.getOrElse { start }
-                var d = start
-                var updatedCount = 0
-                while (!d.isAfter(end) && updatedCount < 42) {
-                    for (meal in mealsToUpdate) {
-                        val res = operationsRepository.setAttendance(
-                            messId = messId,
-                            actorUid = userUid,
-                            actorName = userName,
-                            memberUid = target.uid,
-                            memberName = target.fullName,
-                            dateIso = d.toString(),
-                            mealPeriod = meal,
-                            status = status
-                        )
-                        if (res.isSuccess) {
-                            updatedCount++
-                        } else {
-                            return "[TOOL_RESULT tool=\"set_meal\" status=\"error\"] ${res.exceptionOrNull()?.message}"
-                        }
-                    }
-                    d = d.plusDays(1)
-                }
-
-                if (updatedCount == 1 && fromStr == toStr && mealsToUpdate.size == 1) {
-                    "[TOOL_RESULT tool=\"set_meal\" status=\"success\"] ${target.fullName}'s ${mealsToUpdate.first().name} on $fromStr set to ${status.name}."
+                val res = operationsRepository.setAttendance(
+                    messId = messId,
+                    actorUid = userUid,
+                    actorName = userName,
+                    memberUid = target.uid,
+                    memberName = target.fullName,
+                    dateIso = date,
+                    mealPeriod = meal,
+                    status = status
+                )
+                if (res.isSuccess) {
+                    "[TOOL_RESULT tool=\"set_meal\" status=\"success\"] ${target.fullName}'s ${meal.name} on $date set to ${status.name}."
                 } else {
-                    "[TOOL_RESULT tool=\"set_meal\" status=\"success\"] ${target.fullName}'s $updatedCount meal(s) ($fromStr to $toStr) set to ${status.name}."
+                    "[TOOL_RESULT tool=\"set_meal\" status=\"error\"] ${res.exceptionOrNull()?.message}"
                 }
             }
 

@@ -65,7 +65,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.layout.offset
@@ -911,7 +910,6 @@ private fun AuthenticatedMainScaffold(
                         onEditMessage = { msg, newText -> vm.editMessage(messId, msg, newText) },
                         onDeleteMessage = { msgId -> vm.deleteMessage(messId, msgId) }
                     )
-                    }
                 }
 
                 composable("reports") {
