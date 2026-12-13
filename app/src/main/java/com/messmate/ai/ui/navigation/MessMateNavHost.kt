@@ -1009,14 +1009,11 @@ private fun AuthenticatedMainScaffold(
                     val vm: AiParserViewModel = hiltViewModel()
                     val membersVm: MembersViewModel = hiltViewModel()
                     val aiUiState by vm.uiState.collectAsStateWithLifecycle()
-                    val aiSessions by vm.sessions.collectAsStateWithLifecycle()
                     val members by remember(messId) { membersVm.observeAllMembers(messId) }.collectAsStateWithLifecycle(emptyList())
 
                     AiCommandParserScreen(
                         isAdmin = isAdmin,
                         uiState = aiUiState,
-                        sessions = aiSessions,
-                        onBack = { navController.popBackStack() },
                         onSendMessage = { msg ->
                             vm.sendMessage(
                                 userText = msg,
@@ -1040,15 +1037,7 @@ private fun AuthenticatedMainScaffold(
                         },
                         onCancelTool = vm::cancelPendingTool,
                         onNewChat = vm::startNewChat,
-                        onLoadSession = vm::loadSession,
-                        onDeleteSession = vm::deleteSession,
-                        onDismissError = vm::dismissError,
-                        hasSeenAiSwipeHint = session.settings.hasSeenAiSwipeHint,
-                        onMarkAiSwipeHintSeen = mainViewModel::markAiSwipeHintSeen,
-                        onAddAttachment = vm::addAttachment,
-                        onRemoveAttachment = vm::removeAttachment,
-                        onRetryMessage = vm::retryFailedMessage,
-                        onRewriteResponse = vm::rewriteAiResponse
+                        onDismissError = vm::dismissError
                     )
                 }
 

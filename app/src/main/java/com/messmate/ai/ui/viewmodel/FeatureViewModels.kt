@@ -624,7 +624,8 @@ data class AiChatBubble(
     val text: String,
     val isToolStatus: Boolean = false,
     val isFailed: Boolean = false,
-    val rawPrompt: String = ""
+    val rawPrompt: String = "",
+    val timestamp: Long = System.currentTimeMillis()
 )
 
 data class PendingAiToolCall(
@@ -678,7 +679,7 @@ class AiParserViewModel @Inject constructor(
             _uiState.value = BanglaAiUiState(
                 sessionId = sessionId,
                 messages = saved.map { m ->
-                    AiChatBubble(id = m.id, isUser = m.isUser, text = m.text)
+                    AiChatBubble(id = m.id, isUser = m.isUser, text = m.text, timestamp = m.createdAt)
                 }
             )
         }

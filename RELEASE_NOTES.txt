@@ -1,6 +1,3 @@
-MessMate AI v2.0.36 (Kotlin Release)
-- Bouncy morphing Bangla AI capsule -> prompt box -> staggered two-side (+) & Send buttons
-- Tap outside prompt box to hide keyboard & collapse back into capsule
-- Multi-orientation animated AI thinking indicator in chat with 3s minimum delay
-- Translucent glassy (+) attachment menu without blocking messages underneath
-- Long-press user prompts (Copy, Select Text, Edit, Retry if failed) & AI answer actions (Like, Dislike, Copy, Retry -> Shorter/Longer/Retry)
+MessMate AI v2.0.27 (Kotlin Release)
+- Bangla AI Chat screen now matches Private Messages 1-to-1 (capsule input bar, timestamps, ticks, long-press copy)
+- Login-style snappy spring bounce (dampingRatio = 0.54f) applied to card entrance & touch across the app
