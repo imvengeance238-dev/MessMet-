@@ -8,6 +8,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -46,6 +49,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -60,6 +65,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -75,7 +81,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.core.content.FileProvider
-import com.messmate.ai.data.local.SettingsDataStore
+import com.messmate.ai.data.local.entity.AiChatSessionEntity
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -94,13 +101,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.coroutineScope
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.infiniteRepeatable
@@ -118,9 +118,8 @@ import androidx.compose.ui.unit.dp
 import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.engine.ParsedCommandResult
 import com.messmate.ai.domain.model.*
-import com.messmate.ai.ui.viewmodel.AiChatBubble
-import com.messmate.ai.ui.viewmodel.AiParserViewModel
 import com.messmate.ai.ui.viewmodel.BanglaAiUiState
+import com.messmate.ai.ui.viewmodel.AiChatBubble
 import com.messmate.ai.ui.components.EmptyStateGlass
 import com.messmate.ai.ui.components.GlassModalDialog
 import com.messmate.ai.ui.components.GlassPillButton
@@ -594,8 +593,8 @@ fun BanglaAiLogo(
         )
         val tail = Path().apply {
             moveTo(cx + r * 0.45f, cy + r * 0.78f)
-            quadraticBezierTo(cx + r * 1.02f, cy + r * 1.04f, cx + r * 1.05f, cy + r * 0.88f)
-            quadraticBezierTo(cx + r * 0.96f, cy + r * 0.42f, cx + r * 0.78f, cy + r * 0.45f)
+            quadraticTo(cx + r * 1.02f, cy + r * 1.04f, cx + r * 1.05f, cy + r * 0.88f)
+            quadraticTo(cx + r * 0.96f, cy + r * 0.42f, cx + r * 0.78f, cy + r * 0.45f)
             close()
         }
         drawPath(tail, color = Color.White)
@@ -606,10 +605,10 @@ fun BanglaAiLogo(
             val inner = arm * 0.36f
             val star = Path().apply {
                 moveTo(sx, sy - arm)
-                quadraticBezierTo(sx + inner, sy - inner, sx + arm, sy)
-                quadraticBezierTo(sx + inner, sy + inner, sx, sy + arm)
-                quadraticBezierTo(sx - inner, sy + inner, sx - arm, sy)
-                quadraticBezierTo(sx - inner, sy - inner, sx, sy - arm)
+                quadraticTo(sx + inner, sy - inner, sx + arm, sy)
+                quadraticTo(sx + inner, sy + inner, sx, sy + arm)
+                quadraticTo(sx - inner, sy + inner, sx - arm, sy)
+                quadraticTo(sx - inner, sy - inner, sx, sy - arm)
                 close()
             }
             drawPath(star, color = ink)
@@ -678,7 +677,7 @@ private fun AiAttachmentCard(
         label = "attFade"
     )
 
-    val triggerRemove: () -> Unit = {
+    val triggerRemove = {
         if (visible) {
             visible = false
             scope.launch {
@@ -848,30 +847,29 @@ private fun readAttachmentFromUri(context: android.content.Context, uri: Uri): A
 fun AiCommandParserScreen(
     isAdmin: Boolean,
     uiState: BanglaAiUiState,
+    sessions: List<AiChatSessionEntity> = emptyList(),
+    onBack: () -> Unit = {},
     onSendMessage: (String) -> Unit,
     onConfirmTool: () -> Unit,
     onCancelTool: () -> Unit,
     onNewChat: () -> Unit,
-    onDismissError: () -> Unit
+    onLoadSession: (String) -> Unit = {},
+    onDeleteSession: (String) -> Unit = {},
+    onDismissError: () -> Unit,
+    hasSeenAiSwipeHint: Boolean = true,
+    onMarkAiSwipeHintSeen: () -> Unit = {},
+    onAddAttachment: (AiAttachmentDto) -> Unit = {},
+    onRemoveAttachment: (Int) -> Unit = {},
+    onRetryMessage: (String) -> Unit = {},
+    onRewriteResponse: (String, String) -> Unit = { _, _ -> }
 ) {
-    // Resolve the same navigation-entry-scoped instance used by the host.
-    val vm: AiParserViewModel = hiltViewModel()
-    val sessions by vm.sessions.collectAsStateWithLifecycle()
-    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-    val onBack: () -> Unit = { dispatcher?.onBackPressed() }
-    val onLoadSession = vm::loadSession
-    val onDeleteSession = vm::deleteSession
-    val onAddAttachment = vm::addAttachment
-    val onRemoveAttachment = vm::removeAttachment
-    val onRetryMessage = vm::retryFailedMessage
-    val onRewriteResponse = vm::rewriteAiResponse
     var inputText by remember { mutableStateOf("") }
     var isInputFocused by remember { mutableStateOf(false) }
     var isCapsuleExpanded by remember { mutableStateOf(false) }
-    var inputAreaHeightPx by remember { mutableIntStateOf(0) }
     var showSideButtons by remember { mutableStateOf(false) }
     var collapseTrigger by remember { mutableIntStateOf(0) }
     var expandTrigger by remember { mutableIntStateOf(0) }
+    var inputAreaHeightPx by remember { mutableIntStateOf(0) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
@@ -903,10 +901,6 @@ fun AiCommandParserScreen(
     val glass = LocalGlassPalette.current
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    val store = remember(context) { SettingsDataStore(context.applicationContext) }
-    val settings by store.settingsFlow.collectAsStateWithLifecycle(initialValue = null)
-    val hasSeenAiSwipeHint = settings?.hasSeenAiSwipeHint ?: true
-    val onMarkAiSwipeHintSeen: () -> Unit = { scope.launch { store.setHasSeenAiSwipeHint(true) } }
     val dateFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
 
     val dismissInputAndCollapse: () -> Unit = {
@@ -954,6 +948,7 @@ fun AiCommandParserScreen(
     ModalNavigationDrawer(
         modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier,
         drawerState = drawerState,
+        gesturesEnabled = drawerState.isOpen,
         drawerContent = {
             ModalDrawerSheet(
                 drawerContainerColor = glass.backdropTop,
@@ -1082,8 +1077,14 @@ fun AiCommandParserScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                IconButton(
+                    onClick = {
+                        dismissInputAndCollapse()
+                        scope.launch { drawerState.open() }
+                    },
+                    modifier = Modifier.size(38.dp).elasticLiquidTouch(maxDragDp = 10f, cancelOnScroll = false)
+                ) {
+                    Icon(Icons.Outlined.Menu, contentDescription = "Chat History")
                 }
 
                 Row(
@@ -1161,10 +1162,34 @@ fun AiCommandParserScreen(
                 }
             }
 
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .pointerInput(drawerState.isOpen) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var totalDx = 0f
+                            var totalDy = 0f
+                            val thresholdPx = 56.dp.toPx()
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!ch.pressed) break
+                                totalDx += (ch.position.x - ch.previousPosition.x)
+                                totalDy += (ch.position.y - ch.previousPosition.y)
+                                if (!drawerState.isOpen && totalDx > thresholdPx && kotlin.math.abs(totalDx) > kotlin.math.abs(totalDy) * 1.6f) {
+                                    scope.launch { drawerState.open() }
+                                    break
+                                }
+                            }
+                        }
+                    }
+            ) {
             if (uiState.messages.isEmpty() && !uiState.isLoading) {
                 LazyColumn(
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxSize()
                         .fillMaxWidth()
                         .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1215,8 +1240,7 @@ fun AiCommandParserScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(vertical = 6.dp)
@@ -1489,6 +1513,7 @@ fun AiCommandParserScreen(
                     }
                 }
             }
+            }
 
             // Attached files & photos preview boxes
             AnimatedVisibility(
@@ -1575,24 +1600,36 @@ fun AiCommandParserScreen(
                 scopeCap.launch {
                     animatingCap = true
                     isCapsuleExpanded = true
-                    showSideButtons = true
-                    sideBallScale.snapTo(0.2f)
+                    // Step 1: Prompt box alone expands past its shape, then settles back
+                    showSideButtons = false
+                    sideBallScale.snapTo(0.15f)
                     sideBallSlide.snapTo(1f)
                     coroutineScope {
-                        launch { boxScaleX.animateTo(0.88f, tween(70, easing = FastOutSlowInEasing)) }
-                        launch { boxScaleY.animateTo(0.90f, tween(70, easing = FastOutSlowInEasing)) }
+                        launch { boxScaleX.animateTo(0.90f, tween(55, easing = FastOutSlowInEasing)) }
+                        launch { boxScaleY.animateTo(0.88f, tween(55, easing = FastOutSlowInEasing)) }
                     }
                     coroutineScope {
-                        launch { boxScaleX.animateTo(1.06f, spring(dampingRatio = 0.48f, stiffness = 440f)) }
-                        launch { boxScaleY.animateTo(1.04f, spring(dampingRatio = 0.52f, stiffness = 440f)) }
-                        launch { widthProgress.animateTo(1f, spring(dampingRatio = 0.54f, stiffness = 380f)) }
-                        launch { sideBallSlide.animateTo(0f, spring(dampingRatio = 0.46f, stiffness = 400f)) }
-                        launch { sideBallScale.animateTo(1f, spring(dampingRatio = 0.44f, stiffness = 420f)) }
+                        launch { widthProgress.animateTo(1.06f, tween(135, easing = FastOutSlowInEasing)) }
+                        launch { boxScaleX.animateTo(1.07f, tween(135, easing = FastOutSlowInEasing)) }
+                        launch { boxScaleY.animateTo(1.05f, tween(135, easing = FastOutSlowInEasing)) }
                     }
                     coroutineScope {
-                        launch { boxScaleX.animateTo(1.0f, spring(dampingRatio = 0.56f, stiffness = 460f)) }
-                        launch { boxScaleY.animateTo(1.0f, spring(dampingRatio = 0.56f, stiffness = 460f)) }
-                        launch { textAlpha.animateTo(1f, tween(130, easing = FastOutSlowInEasing)) }
+                        launch { widthProgress.animateTo(1.0f, spring(dampingRatio = 0.56f, stiffness = 480f)) }
+                        launch { boxScaleX.animateTo(1.0f, spring(dampingRatio = 0.56f, stiffness = 480f)) }
+                        launch { boxScaleY.animateTo(1.0f, spring(dampingRatio = 0.56f, stiffness = 480f)) }
+                    }
+                    // Step 2: Release both side buttons outward past resting distance, then bounce back into place
+                    showSideButtons = true
+                    coroutineScope {
+                        launch { sideBallSlide.animateTo(-0.22f, tween(115, easing = FastOutSlowInEasing)) }
+                        launch { sideBallScale.animateTo(1.18f, tween(115, easing = FastOutSlowInEasing)) }
+                        launch { boxScaleX.animateTo(0.96f, tween(95, easing = FastOutSlowInEasing)) }
+                    }
+                    coroutineScope {
+                        launch { sideBallSlide.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 420f)) }
+                        launch { sideBallScale.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 420f)) }
+                        launch { boxScaleX.animateTo(1f, spring(dampingRatio = 0.50f, stiffness = 440f)) }
+                        launch { textAlpha.animateTo(1f, tween(120, easing = FastOutSlowInEasing)) }
                     }
                     animatingCap = false
                     runCatching { focusRequester.requestFocus() }

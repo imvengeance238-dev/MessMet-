@@ -24,6 +24,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -77,6 +78,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.IntOffset
 import com.messmate.ai.domain.model.NavbarThemeMode
 import kotlin.math.roundToInt
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -358,6 +360,51 @@ private fun AuthenticatedMainScaffold(
     }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     var showQuickMenu by remember { mutableStateOf(false) }
+    var quickMenuRendered by remember { mutableStateOf(false) }
+    val quickMenuScale = remember { Animatable(0f) }
+    val quickMenuAlpha = remember { Animatable(0f) }
+    LaunchedEffect(showQuickMenu) {
+        if (showQuickMenu) {
+            quickMenuRendered = true
+            quickMenuScale.snapTo(0.22f)
+            quickMenuAlpha.snapTo(0f)
+            coroutineScope {
+                launch { quickMenuAlpha.animateTo(1f, tween(120, easing = FastOutSlowInEasing)) }
+                launch { quickMenuScale.animateTo(1f, spring(dampingRatio = 0.44f, stiffness = 400f)) }
+            }
+        } else if (quickMenuRendered) {
+            quickMenuScale.animateTo(1.13f, tween(70, easing = FastOutSlowInEasing))
+            coroutineScope {
+                launch { quickMenuScale.animateTo(0.16f, tween(145, easing = FastOutSlowInEasing)) }
+                launch { quickMenuAlpha.animateTo(0f, tween(135, easing = FastOutSlowInEasing)) }
+            }
+            quickMenuRendered = false
+        }
+    }
+
+    var aiMorphRect by remember { mutableStateOf<Rect?>(null) }
+    var aiMorphActive by remember { mutableStateOf(false) }
+    val aiMorphProgress = remember { Animatable(0f) }
+    val aiMorphAlpha = remember { Animatable(0f) }
+    val aiMorphScope = rememberCoroutineScope()
+    val triggerAiExpandNavigation: (Rect?) -> Unit = { originRect ->
+        if (!aiMorphActive) {
+            aiMorphRect = originRect
+            aiMorphActive = true
+            aiMorphScope.launch {
+                aiMorphProgress.snapTo(0f)
+                aiMorphAlpha.snapTo(1f)
+                val navJob = launch {
+                    delay(145)
+                    navController.navigate("ai_parser") { launchSingleTop = true }
+                }
+                aiMorphProgress.animateTo(1f, spring(dampingRatio = 0.66f, stiffness = 360f))
+                navJob.join()
+                aiMorphAlpha.animateTo(0f, tween(160, easing = FastOutSlowInEasing))
+                aiMorphActive = false
+            }
+        }
+    }
     var showQuickCutoffDialog by remember { mutableStateOf(false) }
 
     val topLevelRoutes = setOf("dashboard", "attendance", "market", "bills", "messages")
@@ -589,6 +636,11 @@ private fun AuthenticatedMainScaffold(
                             }
                         }
 
+                        val homePlusRot by animateFloatAsState(
+                            targetValue = if (showQuickMenu) 45f else 0f,
+                            animationSpec = spring(dampingRatio = 0.52f, stiffness = 440f),
+                            label = "homePlusRot"
+                        )
                         Surface(
                             onClick = { showQuickMenu = !showQuickMenu },
                             shape = CircleShape,
@@ -599,14 +651,16 @@ private fun AuthenticatedMainScaffold(
                                     listOf(glass.glassBorderTop, glass.glassBorderBottom)
                                 )
                             ),
-                            modifier = Modifier.size(54.dp)
+                            modifier = Modifier
+                                .size(54.dp)
+                                .elasticLiquidTouch(maxDragDp = 16f, cancelOnScroll = false)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    if (showQuickMenu) Icons.Outlined.Close else Icons.Outlined.Add,
+                                    Icons.Outlined.Add,
                                     contentDescription = s.quickActions,
                                     tint = if (showQuickMenu) primaryCol else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(24.dp).rotate(homePlusRot)
                                 )
                             }
                         }
@@ -725,7 +779,8 @@ private fun AuthenticatedMainScaffold(
                             mainViewModel.showBannerToast(if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA) "$targetName-কে রিমাইন্ডার পাঠানো হয়েছে" else "Reminder sent to $targetName")
                         },
                         onShowToast = mainViewModel::showBannerToast,
-                        onNavigateRoute = { route -> navController.navigate(route) { launchSingleTop = true } }
+                        onNavigateRoute = { route -> navController.navigate(route) { launchSingleTop = true } },
+                        onOpenAiWithExpand = triggerAiExpandNavigation
                     )
                     }
                 }
@@ -1009,11 +1064,14 @@ private fun AuthenticatedMainScaffold(
                     val vm: AiParserViewModel = hiltViewModel()
                     val membersVm: MembersViewModel = hiltViewModel()
                     val aiUiState by vm.uiState.collectAsStateWithLifecycle()
+                    val aiSessions by vm.sessions.collectAsStateWithLifecycle()
                     val members by remember(messId) { membersVm.observeAllMembers(messId) }.collectAsStateWithLifecycle(emptyList())
 
                     AiCommandParserScreen(
                         isAdmin = isAdmin,
                         uiState = aiUiState,
+                        sessions = aiSessions,
+                        onBack = { navController.popBackStack() },
                         onSendMessage = { msg ->
                             vm.sendMessage(
                                 userText = msg,
@@ -1037,7 +1095,15 @@ private fun AuthenticatedMainScaffold(
                         },
                         onCancelTool = vm::cancelPendingTool,
                         onNewChat = vm::startNewChat,
-                        onDismissError = vm::dismissError
+                        onLoadSession = vm::loadSession,
+                        onDeleteSession = vm::deleteSession,
+                        onDismissError = vm::dismissError,
+                        hasSeenAiSwipeHint = session.settings.hasSeenAiSwipeHint,
+                        onMarkAiSwipeHintSeen = mainViewModel::markAiSwipeHintSeen,
+                        onAddAttachment = vm::addAttachment,
+                        onRemoveAttachment = vm::removeAttachment,
+                        onRetryMessage = vm::retryFailedMessage,
+                        onRewriteResponse = vm::rewriteAiResponse
                     )
                 }
 
@@ -1091,23 +1157,19 @@ private fun AuthenticatedMainScaffold(
                     ) { showQuickMenu = false }
             )
         }
-        AnimatedVisibility(
-            visible = showQuickMenu,
-            enter = fadeIn(tween(200)) + scaleIn(
-                initialScale = 0.78f,
-                transformOrigin = TransformOrigin(0.92f, 1f),
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f)
-            ) + slideInVertically(animationSpec = tween(220)) { it / 5 },
-            exit = fadeOut(tween(150)) + scaleOut(
-                targetScale = 0.84f,
-                transformOrigin = TransformOrigin(0.92f, 1f),
-                animationSpec = tween(150)
-            ),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = 84.dp)
-        ) {
+        if (quickMenuRendered) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 84.dp)
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(0.92f, 1f)
+                        scaleX = quickMenuScale.value
+                        scaleY = quickMenuScale.value
+                        alpha = quickMenuAlpha.value.coerceIn(0f, 1f)
+                    }
+            ) {
             val glass = LocalGlassPalette.current
             val quickItems = remember(isAdmin, s) {
                 listOf(
@@ -1185,8 +1247,8 @@ private fun AuthenticatedMainScaffold(
                     }
                 }
             }
+            }
         }
-
         if (showQuickCutoffDialog) {
             PerMealCutoffDialog(
                 settings = session.settings,
@@ -1197,12 +1259,45 @@ private fun AuthenticatedMainScaffold(
                     mainViewModel.showBannerToast(
                         if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA)
                             "মিল কাট-অফ টাইম আপডেট হয়েছে"
-                        else
-                            "Meal cutoff times updated"
+                        else "Meal cutoff times updated"
                     )
                 },
                 onDismiss = { showQuickCutoffDialog = false }
             )
+        }
+        if (aiMorphActive) {
+            val glassMorph = LocalGlassPalette.current
+            val densityM = LocalDensity.current
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val fullW = maxWidth
+                val fullH = maxHeight
+                val p = aiMorphProgress.value.coerceIn(0f, 1.06f)
+                val origin = aiMorphRect
+                val startW = if (origin != null) with(densityM) { origin.width.toDp() } else fullW * 0.85f
+                val startH = if (origin != null) with(densityM) { origin.height.toDp() } else 76.dp
+                val startX = if (origin != null) with(densityM) { origin.left.toDp() } else fullW * 0.075f
+                val startY = if (origin != null) with(densityM) { origin.top.toDp() } else fullH * 0.42f
+
+                val curW = androidx.compose.ui.unit.lerp(startW, fullW, p)
+                val curH = androidx.compose.ui.unit.lerp(startH, fullH, p)
+                val curX = androidx.compose.ui.unit.lerp(startX, 0.dp, p)
+                val curY = androidx.compose.ui.unit.lerp(startY, 0.dp, p)
+                val curCorner = androidx.compose.ui.unit.lerp(20.dp, 0.dp, p.coerceIn(0f, 1f))
+
+                Surface(
+                    shape = RoundedCornerShape(curCorner),
+                    color = glassMorph.backdropTop.copy(alpha = (0.94f * aiMorphAlpha.value).coerceIn(0f, 1f)),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.primary.copy(alpha = (0.45f * (1f - p.coerceIn(0f, 1f)) * aiMorphAlpha.value).coerceIn(0f, 1f))
+                    ),
+                    modifier = Modifier
+                        .offset(x = curX, y = curY)
+                        .size(width = curW, height = curH)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
         }
 
         if (showManualAppTour) {

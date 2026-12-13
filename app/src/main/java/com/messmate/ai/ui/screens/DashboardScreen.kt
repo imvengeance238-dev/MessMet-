@@ -61,7 +61,8 @@ fun DashboardScreen(
     onSendBazarReminder: (String, String) -> Unit = { _, _ -> },
     onShowToast: (String) -> Unit = {},
     tourActiveTargetKey: String? = null,
-    onRegisterTourTarget: (String, Rect) -> Unit = { _, _ -> }
+    onRegisterTourTarget: (String, Rect) -> Unit = { _, _ -> },
+    onOpenAiWithExpand: (Rect?) -> Unit = { onNavigateRoute("ai_parser") }
 ) {
     val glass = LocalGlassPalette.current
     val s = LocalStrings.current
@@ -414,12 +415,16 @@ fun DashboardScreen(
             }
         }
 
-        // Sleek Bangla AI Assistant Hero Banner (replaces redundant shortcut grid)
+        // Sleek Bangla AI Assistant Hero Banner with press-sink & release-expand morph
         item(key = "bangla_ai_hero") {
+            var aiHeroBounds by remember { mutableStateOf<Rect?>(null) }
             LiquidGlassCard(
                 elevated = true,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { onNavigateRoute("ai_parser") }
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { aiHeroBounds = it.boundsInRoot() }
+                    .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false),
+                onClick = { onOpenAiWithExpand(aiHeroBounds) }
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
