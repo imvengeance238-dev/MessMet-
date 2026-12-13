@@ -115,6 +115,7 @@ import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.engine.ParsedCommandResult
 import com.messmate.ai.domain.model.*
 import com.messmate.ai.ui.viewmodel.BanglaAiUiState
+import com.messmate.ai.ui.viewmodel.AiChatBubble
 import com.messmate.ai.ui.components.EmptyStateGlass
 import com.messmate.ai.ui.components.GlassModalDialog
 import com.messmate.ai.ui.components.GlassPillButton
@@ -2983,6 +2984,10 @@ fun PerMealCutoffDialog(
             }
         } else {
             GlassPillButton(text = if (isBn) "ঠিক আছে" else "OK", primary = true, onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+odifier = Modifier.fillMaxWidth())
         }
     }
 }

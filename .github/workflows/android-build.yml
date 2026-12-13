@@ -71,7 +71,7 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew testDebugUnitTest 2>&1 | tee /tmp/android-test.log || {
-            message=$(tail -n 100 /tmp/android-test.log | python3 -c 'import sys; print(sys.stdin.read().replace("%", "%25").replace("\r", "").replace("\n", "%0A"))')
+            message=$(python3 -c 'import sys; s=open("/tmp/android-test.log").readlines(); e=[line for line in s if line.startswith("e: ")]; print("".join(e or s[-60:])[:6000].replace("%", "%25").replace("\r", "").replace("\n", "%0A"))')
             echo "::error::$message"
             exit 1
           }
