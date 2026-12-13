@@ -1,7 +1,5 @@
-MessMate AI v2.0.31 (Kotlin Release)
-- Fixed home Bazar Duty card layout so reminder button never squishes member names
-- Added sleek Bangla AI Assistant hero card on Home & redesigned Bangla AI workspace with hidden bottom navbar
-- Added PDF, image (PNG/JPG), TXT, MD, and CSV file attachment support in Bangla AI
-- WhatsApp-style unread message preview ("You got a message from ...") & green dot navbar badge
-- Restored horizontal swipe on bottom navbar & removed obsolete Navbar Animation setting
-- Major Compose performance optimization (scoped Flow collection + 80% lighter card touch modifier)
+MessMate AI v2.0.32
+- Redesigned Bangla AI with custom vector logo, distraction-free header, and left Room DB chat history drawer
+- Added morphing capsule prompt bar + left (+) bubble with Camera, Photos, and Files
+- Added specialist file preview cards (PDF, CSV, MD, TXT, Photos) with fade-out delete
+- Includes 120Hz display mode, zero-flash tab switching, and persistent notification deduplication

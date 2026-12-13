@@ -4,9 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.background
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -22,6 +19,42 @@ import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
+import androidx.core.content.FileProvider
+import com.messmate.ai.data.local.entity.AiChatSessionEntity
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
+
 import androidx.compose.ui.platform.LocalContext
 import com.messmate.ai.data.remote.AiAttachmentDto
 import java.io.ByteArrayOutputStream
@@ -63,12 +96,12 @@ import java.util.Locale
 fun ReportsScreen(
     monthKey: String,
     summary: MonthlyCalculationSummary,
-    purchases: List<MarketPurchase>,
-    payments: List<Payment>,
-    attendance: List<AttendanceRecord>,
-    otherExpenses: List<OtherExpense>,
-    snapshots: List<MonthlySnapshot>,
-    auditLogs: List<AuditLog>,
+    purchases: List&lt;MarketPurchase&gt;,
+    payments: List&lt;Payment&gt;,
+    attendance: List&lt;AttendanceRecord&gt;,
+    otherExpenses: List&lt;OtherExpense&gt;,
+    snapshots: List&lt;MonthlySnapshot&gt;,
+    auditLogs: List&lt;AuditLog&gt;,
     exportStatus: String?,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -158,10 +191,10 @@ fun PrivateMessagesScreen(
     isAdmin: Boolean,
     currentUserUid: String,
     currentUserName: String,
-    members: List<Member>,
-    conversations: List<Conversation>,
+    members: List&lt;Member&gt;,
+    conversations: List&lt;Conversation&gt;,
     selectedMemberUid: String?,
-    messages: List<ChatMessage>,
+    messages: List&lt;ChatMessage&gt;,
     onSelectConversation: (String) -> Unit,
     onClearSelection: () -> Unit,
     onSendMessage: (String, String, String) -> Unit,
@@ -490,78 +523,323 @@ fun PrivateMessagesScreen(
 }
 
 @Composable
+fun BanglaAiLogo(
+    size: Dp = 36.dp,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val r = w * 0.28f
+
+        // Deep refractive Liquid Glass squircle base
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFF0F766E), Color(0xFF14B8A6), Color(0xFF06B6D4)),
+                start = Offset(0f, 0f),
+                end = Offset(w, h)
+            ),
+            cornerRadius = CornerRadius(r, r)
+        )
+        // Specular top-left glass rim
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.06f))
+            ),
+            cornerRadius = CornerRadius(r, r),
+            style = Stroke(width = w * 0.045f)
+        )
+        // Neural 4-point sparkle star in center
+        val cx = w * 0.50f
+        val cy = h * 0.48f
+        val arm = w * 0.27f
+        val inner = w * 0.08f
+        val star = Path().apply {
+            moveTo(cx, cy - arm)
+            quadraticTo(cx + inner * 0.35f, cy - inner * 0.35f, cx + arm, cy)
+            quadraticTo(cx + inner * 0.35f, cy + inner * 0.35f, cx, cy + arm)
+            quadraticTo(cx - inner * 0.35f, cy + inner * 0.35f, cx - arm, cy)
+            quadraticTo(cx - inner * 0.35f, cy - inner * 0.35f, cx, cy - arm)
+            close()
+        }
+        drawPath(star, color = Color.White)
+
+        // Small accent satellite spark
+        val sx = w * 0.74f
+        val sy = h * 0.26f
+        val sr = w * 0.075f
+        val mini = Path().apply {
+            moveTo(sx, sy - sr)
+            lineTo(sx + sr * 0.35f, sy - sr * 0.35f)
+            lineTo(sx + sr, sy)
+            lineTo(sx + sr * 0.35f, sy + sr * 0.35f)
+            lineTo(sx, sy + sr)
+            lineTo(sx - sr * 0.35f, sy + sr * 0.35f)
+            lineTo(sx - sr, sy)
+            lineTo(sx - sr * 0.35f, sy - sr * 0.35f)
+            close()
+        }
+        drawPath(mini, color = Color(0xFFCCFBF1))
+
+        // Subtle pulse wave at bottom
+        val wave = Path().apply {
+            moveTo(w * 0.24f, h * 0.80f)
+            quadraticTo(w * 0.38f, h * 0.74f, w * 0.50f, h * 0.80f)
+            quadraticTo(w * 0.62f, h * 0.86f, w * 0.76f, h * 0.80f)
+        }
+        drawPath(
+            wave,
+            color = Color.White.copy(alpha = 0.75f),
+            style = Stroke(width = w * 0.045f, cap = StrokeCap.Round)
+        )
+    }
+}
+
+private data class FileBadgeStyle(
+    val label: String,
+    val accent: Color,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector
+)
+
+private fun specialistFileStyle(name: String, mime: String): FileBadgeStyle {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    return when {
+        ext == "pdf" || mime.contains("pdf", ignoreCase = true) ->
+            FileBadgeStyle("PDF", Color(0xFFEF4444), Icons.Outlined.PictureAsPdf)
+        ext == "csv" || mime.contains("csv", ignoreCase = true) ->
+            FileBadgeStyle("CSV", Color(0xFF10B981), Icons.Outlined.TableChart)
+        ext == "md" || ext == "markdown" ->
+            FileBadgeStyle("MD", Color(0xFF8B5CF6), Icons.Outlined.Code)
+        ext == "txt" || mime.startsWith("text/plain", ignoreCase = true) ->
+            FileBadgeStyle("TXT", Color(0xFF0EA5E9), Icons.Outlined.Article)
+        ext == "doc" || ext == "docx" ->
+            FileBadgeStyle("DOC", Color(0xFF3B82F6), Icons.Outlined.Description)
+        ext == "xls" || ext == "xlsx" ->
+            FileBadgeStyle("XLS", Color(0xFF22C55E), Icons.Outlined.GridOn)
+        else ->
+            FileBadgeStyle(ext.uppercase().ifBlank { "FILE" }.take(4), Color(0xFFF59E0B), Icons.Outlined.InsertDriveFile)
+    }
+}
+
+@Composable
+private fun AiAttachmentCard(
+    attachment: AiAttachmentDto,
+    onRemove: () -> Unit
+) {
+    val glass = LocalGlassPalette.current
+    var visible by remember(attachment) { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
+    val alphaAnim by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(180),
+        label = "attFade"
+    )
+
+    val triggerRemove = {
+        if (visible) {
+            visible = false
+            scope.launch {
+                delay(180)
+                onRemove()
+            }
+        }
+    }
+
+    val decodedBitmap = remember(attachment.imageBase64) {
+        attachment.imageBase64?.let { b64 ->
+            runCatching {
+                val bytes = Base64.decode(b64, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .alpha(alphaAnim)
+            .size(width = if (decodedBitmap != null) 86.dp else 112.dp, height = 86.dp)
+    ) {
+        if (decodedBitmap != null) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, glass.glassBorderTop),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Image(
+                    bitmap = decodedBitmap,
+                    contentDescription = attachment.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        } else {
+            val badge = remember(attachment.name, attachment.mimeType) {
+                specialistFileStyle(attachment.name, attachment.mimeType)
+            }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = glass.glassSurfaceElevated,
+                border = BorderStroke(1.dp, badge.accent.copy(alpha = 0.42f)),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 8.dp, end = 22.dp, top = 7.dp, bottom = 7.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = attachment.name,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = badge.accent.copy(alpha = 0.18f),
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    badge.icon,
+                                    contentDescription = badge.label,
+                                    tint = badge.accent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = badge.accent.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = badge.label,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = badge.accent
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Corner delete (X) button
+        Surface(
+            onClick = triggerRemove,
+            shape = CircleShape,
+            color = Color(0xCC0F172A),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.32f)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(4.dp)
+                .size(20.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Outlined.Close,
+                    contentDescription = "Remove",
+                    tint = Color.White,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
+        }
+    }
+}
+
+private fun readAttachmentFromUri(context: android.content.Context, uri: Uri): AiAttachmentDto? {
+    return runCatching {
+        val resolver = context.contentResolver
+        val mime = resolver.getType(uri) ?: "application/octet-stream"
+        var name = "file"
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) name = c.getString(idx) ?: name
+            }
+        }
+        if (mime.startsWith("image/")) {
+            val bmp = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return null
+            val maxDim = 1024
+            val scale = minOf(maxDim.toFloat() / bmp.width, maxDim.toFloat() / bmp.height, 1f)
+            val scaled = if (scale < 1f) {
+                Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
+            } else bmp
+            val baos = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 78, baos)
+            AiAttachmentDto(
+                name = name,
+                mimeType = "image/jpeg",
+                imageBase64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+            )
+        } else {
+            val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+            val textContent = if (
+                mime.startsWith("text/") ||
+                name.endsWith(".csv", true) ||
+                name.endsWith(".txt", true) ||
+                name.endsWith(".md", true) ||
+                name.endsWith(".json", true)
+            ) {
+                bytes.toString(Charsets.UTF_8).take(12000)
+            } else {
+                "Attached binary file: $name ($mime, ${bytes.size} bytes)"
+            }
+            AiAttachmentDto(name = name, mimeType = mime, textContent = textContent)
+        }
+    }.getOrNull()
+}
+
+@Composable
 fun AiCommandParserScreen(
     isAdmin: Boolean,
     uiState: BanglaAiUiState,
+    sessions: List&lt;AiChatSessionEntity&gt; = emptyList(),
+    onBack: () -> Unit = {},
     onSendMessage: (String) -> Unit,
     onConfirmTool: () -> Unit,
     onCancelTool: () -> Unit,
     onNewChat: () -> Unit,
+    onLoadSession: (String) -> Unit = {},
+    onDeleteSession: (String) -> Unit = {},
     onDismissError: () -> Unit,
-    onAttachFile: (AiAttachmentDto) -> Unit = {},
-    onClearAttachment: () -> Unit = {}
+    onAddAttachment: (AiAttachmentDto) -> Unit = {},
+    onRemoveAttachment: (Int) -> Unit = {}
 ) {
     var inputText by remember { mutableStateOf("") }
+    var isInputFocused by remember { mutableStateOf(false) }
+    var showAttachMenu by remember { mutableStateOf(false) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    val context = LocalContext.current
     val listState = rememberLazyListState()
     val glass = LocalGlassPalette.current
-    val context = LocalContext.current
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val dateFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
 
-    val filePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        runCatching {
-            val cr = context.contentResolver
-            val mime = cr.getType(uri) ?: "application/octet-stream"
-            var fileName = "attachment"
-            cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) {
-                    val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0) fileName = c.getString(idx) ?: fileName
-                }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) {
+            pendingCameraUri?.let { uri ->
+                readAttachmentFromUri(context, uri)?.let(onAddAttachment)
             }
-            val lower = fileName.lowercase()
-            if (mime.startsWith("image/") || lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
-                cr.openInputStream(uri)?.use { stream ->
-                    val orig = BitmapFactory.decodeStream(stream)
-                    if (orig != null) {
-                        val maxDim = 1024
-                        val scale = minOf(1f, maxDim.toFloat() / maxOf(orig.width, orig.height))
-                        val bmp = if (scale < 1f) {
-                            Bitmap.createScaledBitmap(orig, (orig.width * scale).toInt(), (orig.height * scale).toInt(), true)
-                        } else orig
-                        val baos = ByteArrayOutputStream()
-                        bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
-                        val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
-                        onAttachFile(AiAttachmentDto(name = fileName, mimeType = "image/jpeg", imageBase64 = b64))
-                    }
-                }
-            } else if (mime == "application/pdf" || lower.endsWith(".pdf")) {
-                // Render first page of PDF as JPEG so Gemma 4 multimodal can read scanned or text PDFs directly
-                cr.openFileDescriptor(uri, "r")?.use { pfd ->
-                    PdfRenderer(pfd).use { renderer ->
-                        if (renderer.pageCount > 0) {
-                            renderer.openPage(0).use { page ->
-                                val w = page.width.coerceAtMost(1200)
-                                val h = (page.height * (w.toFloat() / page.width.coerceAtLeast(1))).toInt().coerceAtLeast(1)
-                                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                                bmp.eraseColor(android.graphics.Color.WHITE)
-                                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                val baos = ByteArrayOutputStream()
-                                bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
-                                val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
-                                onAttachFile(AiAttachmentDto(name = fileName, mimeType = "image/jpeg", imageBase64 = b64, textContent = "[PDF Page 1 of ${renderer.pageCount}]"))
-                            }
-                        }
-                    }
-                }
-            } else {
-                // TXT, MD, CSV
-                cr.openInputStream(uri)?.bufferedReader()?.use { reader ->
-                    val txt = reader.readText().take(12_000)
-                    onAttachFile(AiAttachmentDto(name = fileName, mimeType = mime, textContent = txt))
-                }
-            }
+        }
+    }
+    val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            readAttachmentFromUri(context, uri)?.let(onAddAttachment)
+        }
+    }
+    val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            readAttachmentFromUri(context, uri)?.let(onAddAttachment)
         }
     }
 
@@ -572,310 +850,603 @@ fun AiCommandParserScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // Minimal AI Header Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = glass.backdropTop,
+                modifier = Modifier.width(290.dp)
+            ) {
+                Column(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF38BDF8)))
-                        ),
-                    contentAlignment = Alignment.Center
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Outlined.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                }
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("বাংলা এআই", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Surface(shape = RoundedCornerShape(50), color = glass.positive.copy(alpha = 0.16f)) {
-                            Text("LIVE", modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = glass.positive)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        BanglaAiLogo(size = 34.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("চ্যাট হিস্ট্রি", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("লোকাল স্টোরেজে সংরক্ষিত", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    Text("হিসাব, বাজার, মিল ও ফাইল বিশ্লেষক", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                    GlassPillButton(
+                        text = "+ নতুন চ্যাট শুরু করুন",
+                        primary = true,
+                        onClick = {
+                            onNewChat()
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (sessions.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "এখনো কোনো পুরনো চ্যাট নেই",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(sessions, key = { it.id }) { sess ->
+                                val isActive = sess.id == uiState.sessionId
+                                Surface(
+                                    onClick = {
+                                        onLoadSession(sess.id)
+                                        scope.launch { drawerState.close() }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else glass.glassSurfaceElevated,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else glass.glassBorderTop
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.ChatBubbleOutline,
+                                            contentDescription = null,
+                                            tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                sess.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                dateFmt.format(Date(sess.updatedAt)),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onDeleteSession(sess.id) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.DeleteOutline,
+                                                contentDescription = "Delete",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            Surface(
-                onClick = onNewChat,
-                shape = RoundedCornerShape(50),
-                color = glass.glassSurfaceElevated,
-                border = BorderStroke(1.dp, glass.glassBorderTop)
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Dedicated clean AI chat header (no main settings/profile TopAppBar)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(Icons.Outlined.AddComment, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text("নতুন চ্যাট", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-
-        if (uiState.errorMessage != null) {
-            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(uiState.errorMessage, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = onDismissError) { Text("ঠিক আছে") }
-                }
-            }
-        }
-
-        val suggestions = remember(isAdmin) {
-            if (isAdmin) {
-                listOf(
-                    "আজকে ১ কেজি আলু ৬০ টাকায় কিনছি আমার নামে",
-                    "এই মাসে আমার কয়টা মিল হয়েছে?",
-                    "আজ দুপুরের আমার মিল বন্ধ করো",
-                    "ডার্ক থিম চালু করো"
-                )
-            } else {
-                listOf(
-                    "এই মাসে আমার কয়টা মিল হয়েছে?",
-                    "কাল দুপুরের মিল বন্ধের রিকোয়েস্ট পাঠাও",
-                    "আজকের বাজার মোট কত হয়েছে?",
-                    "ডার্ক থিম চালু করো"
-                )
-            }
-        }
-
-        if (uiState.messages.isEmpty()) {
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(vertical = 12.dp)
-            ) {
-                item {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(58.dp)
-                                .clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(Color(0xFF14B8A6).copy(alpha = 0.25f), Color(0xFF38BDF8).copy(alpha = 0.20f)))),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            "আমি বাংলা এআই, কীভাবে সাহায্য করতে পারি?",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            "প্রশ্ন লিখুন অথবা PDF, ছবি, CSV, TXT বা MD ফাইল যুক্ত করুন",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
                     }
-                }
-                items(suggestions) { sample ->
                     Surface(
-                        onClick = { if (!uiState.isLoading && uiState.pendingToolCall == null) onSendMessage(sample) },
-                        shape = RoundedCornerShape(18.dp),
+                        onClick = { scope.launch { drawerState.open() } },
+                        shape = CircleShape,
                         color = glass.glassSurfaceElevated,
                         border = BorderStroke(1.dp, glass.glassBorderTop),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.size(38.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                            Text(sample, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                            Icon(Icons.Outlined.NorthEast, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Menu, contentDescription = "History", modifier = Modifier.size(19.dp))
                         }
                     }
                 }
-            }
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(vertical = 6.dp)
-            ) {
-                items(uiState.messages, key = { it.id }) { msg ->
-                    if (msg.isUser) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            Surface(
-                                shape = RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)),
-                                modifier = Modifier.widthIn(min = 64.dp, max = 300.dp)
-                            ) {
-                                Text(
-                                    text = msg.text,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                            }
-                        }
-                    } else {
-                        // AI-style clean response block with sparkle avatar
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BanglaAiLogo(size = 30.dp)
+                    Column {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.Top
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
+                            Text("বাংলা এআই", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Box(
                                 modifier = Modifier
-                                    .padding(top = 2.dp)
-                                    .size(26.dp)
+                                    .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp),
-                                color = glass.glassSurfaceElevated,
-                                border = BorderStroke(1.dp, glass.glassBorderTop),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = msg.text,
-                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (uiState.pendingToolCall != null) {
-                    item(key = "pending_confirm") {
-                        LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                            Text("কাজটি নিশ্চিত করুন", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(uiState.pendingToolCall.confirmText, style = MaterialTheme.typography.bodyMedium)
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = onCancelTool, modifier = Modifier.weight(1f), enabled = !uiState.isLoading) { Text("বাতিল") }
-                                Button(onClick = onConfirmTool, modifier = Modifier.weight(1f), enabled = !uiState.isLoading) { Text("হ্যাঁ, নিশ্চিত করুন") }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (uiState.isLoading) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(horizontal = 6.dp)
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
-                Text("বাংলা এআই চিন্তা করছে...", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-
-        // AI Prompt Composer Box (with attached file chip + attach button + multiline prompt)
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = glass.glassSurfaceElevated,
-            border = BorderStroke(1.dp, glass.glassBorderTop),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
-                if (uiState.attachedFile != null) {
-                    Row(
-                        modifier = Modifier
-                            .padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 2.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(Icons.Outlined.AttachFile, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                        Text(
-                            uiState.attachedFile.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        IconButton(onClick = onClearAttachment, modifier = Modifier.size(20.dp)) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Remove", modifier = Modifier.size(14.dp))
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            filePicker.launch(
-                                arrayOf(
-                                    "application/pdf",
-                                    "image/*",
-                                    "text/plain",
-                                    "text/markdown",
-                                    "text/csv",
-                                    "text/comma-separated-values"
-                                )
+                                    .background(glass.positive)
                             )
-                        },
-                        enabled = !uiState.isLoading && uiState.pendingToolCall == null
-                    ) {
-                        Icon(Icons.Outlined.AttachFile, contentDescription = "Attach file", tint = MaterialTheme.colorScheme.primary)
+                        }
                     }
-                    TextField(
-                        value = inputText,
-                        onValueChange = { inputText = it },
-                        placeholder = { Text("বাংলা এআই-কে জিজ্ঞাসা করুন...") },
-                        maxLines = 5,
-                        enabled = !uiState.isLoading && uiState.pendingToolCall == null,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilledIconButton(
-                        onClick = {
-                            val toSend = inputText.trim()
-                            if (toSend.isNotEmpty() || uiState.attachedFile != null) {
-                                inputText = ""
-                                onSendMessage(toSend)
-                            }
-                        },
-                        enabled = (inputText.isNotBlank() || uiState.attachedFile != null) && !uiState.isLoading && uiState.pendingToolCall == null,
-                        modifier = Modifier.padding(bottom = 4.dp).size(42.dp)
+                }
+
+                Surface(
+                    onClick = onNewChat,
+                    shape = RoundedCornerShape(50),
+                    color = glass.glassSurfaceElevated,
+                    border = BorderStroke(1.dp, glass.glassBorderTop)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(Icons.Outlined.ArrowUpward, contentDescription = "Send")
+                        Icon(Icons.Outlined.EditNote, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text("নতুন", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            if (uiState.errorMessage != null) {
+                LiquidGlassCard(animateEntrance = false, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            uiState.errorMessage,
+                            modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        TextButton(onClick = onDismissError) { Text("ঠিক আছে") }
+                    }
+                }
+            }
+
+            val suggestions = remember(isAdmin) {
+                if (isAdmin) {
+                    listOf(
+                        "আজকে ১ কেজি আলু ৬০ টাকায় কিনছি আমার নামে",
+                        "এই মাসে আমার কয়টা মিল হয়েছে?",
+                        "আজ দুপুরের আমার মিল বন্ধ করো",
+                        "ডার্ক থিম চালু করো"
+                    )
+                } else {
+                    listOf(
+                        "এই মাসে আমার কয়টা মিল হয়েছে?",
+                        "কাল দুপুরের মিল বন্ধের রিকোয়েস্ট পাঠাও",
+                        "আজকের বাজার মোট কত হয়েছে?",
+                        "ডার্ক থিম চালু করো"
+                    )
+                }
+            }
+
+            if (uiState.messages.isEmpty()) {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp)
+                ) {
+                    item {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            BanglaAiLogo(size = 62.dp)
+                            Text(
+                                "আমি বাংলা এআই",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                if (isAdmin) "বাজার, মিল, জমা, ফাইল বা হিসাব—যেকোনো কিছু বলুন"
+                                else "মিল রিকোয়েস্ট, হিসাব বিশ্লেষণ ও সেটিংস বাংলায় বলুন",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    items(suggestions) { sample ->
+                        Surface(
+                            onClick = { if (!uiState.isLoading && uiState.pendingToolCall == null) onSendMessage(sample) },
+                            shape = RoundedCornerShape(18.dp),
+                            color = glass.glassSurfaceElevated,
+                            border = BorderStroke(1.dp, glass.glassBorderTop),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    sample,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Icon(
+                                    Icons.Outlined.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(vertical = 6.dp)
+                ) {
+                    items(uiState.messages, key = { it.id }) { msg ->
+                        val bubbleShape = RoundedCornerShape(
+                            topStart = 18.dp,
+                            topEnd = 18.dp,
+                            bottomStart = if (msg.isUser) 18.dp else 4.dp,
+                            bottomEnd = if (msg.isUser) 4.dp else 18.dp
+                        )
+                        val bubbleBg = if (msg.isUser) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                        } else {
+                            glass.glassSurfaceElevated
+                        }
+                        val bubbleBorder = if (msg.isUser) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+                        } else {
+                            glass.glassBorderTop
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = if (msg.isUser) Arrangement.End else Arrangement.Start
+                        ) {
+                            Surface(
+                                shape = bubbleShape,
+                                color = bubbleBg,
+                                border = BorderStroke(1.dp, bubbleBorder),
+                                modifier = Modifier.widthIn(min = 72.dp, max = 304.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
+                                    if (!msg.isUser) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            BanglaAiLogo(size = 16.dp)
+                                            Text(
+                                                "বাংলা এআই",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                    }
+                                    Text(
+                                        text = msg.text,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (uiState.pendingToolCall != null) {
+                        item(key = "pending_confirm") {
+                            LiquidGlassCard(elevated = true, animateEntrance = false, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    "কাজটি নিশ্চিত করুন",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    uiState.pendingToolCall.confirmText,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = onCancelTool,
+                                        modifier = Modifier.weight(1f),
+                                        enabled = !uiState.isLoading
+                                    ) {
+                                        Text("বাতিল")
+                                    }
+                                    Button(
+                                        onClick = onConfirmTool,
+                                        modifier = Modifier.weight(1f),
+                                        enabled = !uiState.isLoading
+                                    ) {
+                                        Text("হ্যাঁ, নিশ্চিত করুন")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (uiState.isLoading) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
+                    Text(
+                        "বাংলা এআই চিন্তা করছে...",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Attached files & photos preview boxes
+            AnimatedVisibility(
+                visible = uiState.attachedFiles.isNotEmpty(),
+                enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.92f),
+                exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.92f)
+            ) {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp)
+                ) {
+                    itemsIndexed(uiState.attachedFiles, key = { idx, item -> "${idx}_${item.name}" }) { idx, att ->
+                        AiAttachmentCard(
+                            attachment = att,
+                            onRemove = { onRemoveAttachment(idx) }
+                        )
+                    }
+                }
+            }
+
+            // Popover attachment menu (Camera / Photos / Files) above the + bubble
+            AnimatedVisibility(
+                visible = showAttachMenu,
+                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.88f),
+                exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.88f)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = glass.glassSurfaceElevated,
+                    border = BorderStroke(1.dp, glass.glassBorderTop),
+                    modifier = Modifier.padding(bottom = 2.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            onClick = {
+                                showAttachMenu = false
+                                runCatching {
+                                    val tmp = File(context.cacheDir, "ai_cam_${System.currentTimeMillis()}.jpg")
+                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tmp)
+                                    pendingCameraUri = uri
+                                    cameraLauncher.launch(uri)
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Outlined.CameraAlt, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                Text("ক্যামেরা", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                showAttachMenu = false
+                                photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFF0EA5E9).copy(alpha = 0.14f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Outlined.PhotoLibrary, null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
+                                Text("ফটোজ", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                showAttachMenu = false
+                                filePickerLauncher.launch(arrayOf("*/*"))
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFF8B5CF6).copy(alpha = 0.14f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Outlined.AttachFile, null, tint = Color(0xFFA78BFA), modifier = Modifier.size(18.dp))
+                                Text("ফাইলস", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom Morphing Capsule Prompt Bar + Left (+) Bubble
+            val isExpanded = isInputFocused || inputText.isNotEmpty() || uiState.attachedFiles.isNotEmpty()
+            val capsuleEndPadding by animateDpAsState(
+                targetValue = if (isExpanded) 0.dp else 44.dp,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 440f),
+                label = "capsuleExpand"
+            )
+            val plusRotation by animateFloatAsState(
+                targetValue = if (showAttachMenu) 45f else 0f,
+                animationSpec = spring(dampingRatio = 0.75f, stiffness = 500f),
+                label = "plusRot"
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(end = capsuleEndPadding, bottom = 4.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Separate (+) Bubble Button on the left
+                Surface(
+                    onClick = { showAttachMenu = !showAttachMenu },
+                    shape = CircleShape,
+                    color = if (showAttachMenu) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else glass.glassSurfaceElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        if (showAttachMenu) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else glass.glassBorderTop
+                    ),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Outlined.Add,
+                            contentDescription = "Attach",
+                            tint = if (showAttachMenu) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp).rotate(plusRotation)
+                        )
+                    }
+                }
+
+                // Morphing Capsule Prompt Box
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = glass.glassSurfaceElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isExpanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else glass.glassBorderTop
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .animateContentSize(spring(dampingRatio = 0.78f, stiffness = 440f))
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextField(
+                            value = inputText,
+                            onValueChange = { inputText = it },
+                            placeholder = { Text("বাংলায় লিখুন...", maxLines = 1) },
+                            maxLines = if (isExpanded) 5 else 1,
+                            enabled = !uiState.isLoading && uiState.pendingToolCall == null,
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                disabledContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                disabledIndicatorColor = Color.Transparent
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .onFocusChanged { isInputFocused = it.isFocused }
+                        )
+                        AnimatedVisibility(
+                            visible = isExpanded,
+                            enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.8f),
+                            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.8f)
+                        ) {
+                            FilledIconButton(
+                                onClick = {
+                                    val toSend = inputText.trim()
+                                    if (toSend.isNotEmpty() || uiState.attachedFiles.isNotEmpty()) {
+                                        inputText = ""
+                                        showAttachMenu = false
+                                        onSendMessage(toSend)
+                                    }
+                                },
+                                enabled = (inputText.isNotBlank() || uiState.attachedFiles.isNotEmpty()) && !uiState.isLoading && uiState.pendingToolCall == null,
+                                modifier = Modifier.padding(end = 4.dp).size(40.dp)
+                            ) {
+                                Icon(Icons.Outlined.Send, contentDescription = "Send", modifier = Modifier.size(18.dp))
+                            }
+                        }
                     }
                 }
             }
@@ -886,9 +1457,9 @@ fun AiCommandParserScreen(
 @Composable
 fun SettingsAndAdminScreen(
     mess: Mess?,
-    allMesses: List<Mess>,
+    allMesses: List&lt;Mess&gt;,
     userProfile: UserProfile?,
-    members: List<Member>,
+    members: List&lt;Member&gt;,
     isAdmin: Boolean,
     settings: AppSettings,
     onOpenProfile: () -> Unit,

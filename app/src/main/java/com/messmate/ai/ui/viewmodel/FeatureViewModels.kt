@@ -9,6 +9,9 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.messmate.ai.data.auth.AuthRepository
 import com.messmate.ai.data.auth.AuthResultState
 import com.messmate.ai.data.local.SettingsDataStore
+import com.messmate.ai.data.local.dao.AiChatDao
+import com.messmate.ai.data.local.entity.AiChatMessageEntity
+import com.messmate.ai.data.local.entity.AiChatSessionEntity
 import com.messmate.ai.data.remote.AiAttachmentDto
 import com.messmate.ai.data.remote.AiChatMessageDto
 import com.messmate.ai.data.remote.AiContextDto
@@ -188,8 +191,8 @@ data class DashboardUiState(
     val myUnreadMessagesCount: Int = 0,
     val recentAdminMessage: String? = null,
     val isClosed: Boolean = false,
-    val myTodayRecords: List<AttendanceRecord> = emptyList(),
-    val pendingRequests: List<MealCancellationRequest> = emptyList(),
+    val myTodayRecords: List&lt;AttendanceRecord&gt; = emptyList(),
+    val pendingRequests: List&lt;MealCancellationRequest&gt; = emptyList(),
     val bazarDutyTodayMember: String? = null,
     val bazarDutyTodayUid: String? = null,
     val bazarDutyTomorrowMember: String? = null,
@@ -630,9 +633,9 @@ data class PendingAiToolCall(
 
 data class BanglaAiUiState(
     val sessionId: String = UUID.randomUUID().toString(),
-    val messages: List<AiChatBubble> = emptyList(),
+    val messages: List&lt;AiChatBubble&gt; = emptyList(),
     val pendingToolCall: PendingAiToolCall? = null,
-    val attachedFile: AiAttachmentDto? = null,
+    val attachedFiles: List&lt;AiAttachmentDto&gt; = emptyList(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
@@ -643,11 +646,15 @@ class AiParserViewModel @Inject constructor(
     private val messRepository: MessRepository,
     private val operationsRepository: OperationsRepository,
     private val settingsDataStore: SettingsDataStore,
-    private val accountingEngine: AccountingEngine
+    private val accountingEngine: AccountingEngine,
+    private val aiChatDao: AiChatDao
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BanglaAiUiState())
     val uiState: StateFlow<BanglaAiUiState> = _uiState.asStateFlow()
+
+    val sessions: StateFlow<List<AiChatSessionEntity>> = aiChatDao.observeSessions()
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val apiHistory = mutableListOf<AiChatMessageDto>()
     private var lastContext: AiContextDto? = null
@@ -659,16 +666,49 @@ class AiParserViewModel @Inject constructor(
         _uiState.value = BanglaAiUiState(sessionId = UUID.randomUUID().toString())
     }
 
+    fun loadSession(sessionId: String) {
+        viewModelScope.launch {
+            val saved = aiChatDao.getMessagesForSession(sessionId)
+            apiHistory.clear()
+            saved.forEach { m ->
+                apiHistory.add(AiChatMessageDto(role = if (m.isUser) "user" else "assistant", content = m.text))
+            }
+            _uiState.value = BanglaAiUiState(
+                sessionId = sessionId,
+                messages = saved.map { m ->
+                    AiChatBubble(id = m.id, isUser = m.isUser, text = m.text)
+                }
+            )
+        }
+    }
+
+    fun deleteSession(sessionId: String) {
+        viewModelScope.launch {
+            aiChatDao.deleteMessagesForSession(sessionId)
+            aiChatDao.deleteSession(sessionId)
+            if (_uiState.value.sessionId == sessionId) {
+                startNewChat()
+            }
+        }
+    }
+
     fun dismissError() {
         _uiState.update { it.copy(errorMessage = null) }
     }
 
-    fun attachFile(attachment: AiAttachmentDto) {
-        _uiState.update { it.copy(attachedFile = attachment, errorMessage = null) }
+    fun addAttachment(attachment: AiAttachmentDto) {
+        _uiState.update { state ->
+            if (state.attachedFiles.size >= 6) state
+            else state.copy(attachedFiles = state.attachedFiles + attachment, errorMessage = null)
+        }
     }
 
-    fun clearAttachment() {
-        _uiState.update { it.copy(attachedFile = null) }
+    fun removeAttachment(index: Int) {
+        _uiState.update { state ->
+            if (index in state.attachedFiles.indices) {
+                state.copy(attachedFiles = state.attachedFiles.filterIndexed { i, _ -> i != index })
+            } else state
+        }
     }
 
     fun sendMessage(
@@ -682,9 +722,9 @@ class AiParserViewModel @Inject constructor(
         members: List<Member>
     ) {
         val clean = userText.trim()
-        val currentAtt = _uiState.value.attachedFile
-        if ((clean.isBlank() && currentAtt == null) || _uiState.value.isLoading) return
-        val promptText = if (clean.isNotBlank()) clean else "এই ফাইলটি বিশ্লেষণ করে সংক্ষেপে বলো।"
+        val currentAtts = _uiState.value.attachedFiles
+        if ((clean.isBlank() && currentAtts.isEmpty()) || _uiState.value.isLoading) return
+        val promptText = if (clean.isNotBlank()) clean else "সংযুক্ত ফাইল বা ছবি বিশ্লেষণ করে সংক্ষেপে বলো।"
 
         lastIsAdmin = isAdmin
         lastMembers = members
@@ -704,20 +744,49 @@ class AiParserViewModel @Inject constructor(
         )
         lastContext = ctx
 
-        val displayLabel = if (currentAtt != null) "📎 ${currentAtt.name}\n$promptText" else promptText
-        apiHistory.add(AiChatMessageDto(role = "user", content = promptText))
+        val attNames = currentAtts.joinToString(", ") { it.name }
+        val displayLabel = if (currentAtts.isNotEmpty()) "📎 $attNames\n$promptText" else promptText
+        val primaryAtt = currentAtts.firstOrNull { it.imageBase64 != null } ?: currentAtts.firstOrNull()
+        val extraText = currentAtts.drop(1).mapNotNull { a ->
+            a.textContent?.let { "[File: ${a.name}]\n$it" }
+        }.joinToString("\n\n")
+        val apiPrompt = if (extraText.isNotBlank()) "$promptText\n\n$extraText" else promptText
+
+        apiHistory.add(AiChatMessageDto(role = "user", content = apiPrompt))
+        val userBubble = AiChatBubble(isUser = true, text = displayLabel)
+        val activeSessionId = _uiState.value.sessionId
+        val isFirstMsg = _uiState.value.messages.isEmpty()
+
         _uiState.update {
             it.copy(
-                messages = it.messages + AiChatBubble(isUser = true, text = displayLabel),
+                messages = it.messages + userBubble,
                 isLoading = true,
-                attachedFile = null,
+                attachedFiles = emptyList(),
                 errorMessage = null,
                 pendingToolCall = null
             )
         }
 
         viewModelScope.launch {
-            callWorker(ctx, messId, userUid, userName, isAdmin, members, attachment = currentAtt)
+            val now = System.currentTimeMillis()
+            val titleText = if (isFirstMsg) promptText.take(42) else null
+            if (titleText != null) {
+                aiChatDao.upsertSession(AiChatSessionEntity(id = activeSessionId, title = titleText, createdAt = now, updatedAt = now))
+            } else {
+                val existingTitle = sessions.value.firstOrNull { it.id == activeSessionId }?.title ?: promptText.take(42)
+                aiChatDao.upsertSession(AiChatSessionEntity(id = activeSessionId, title = existingTitle, updatedAt = now))
+            }
+            aiChatDao.insertMessage(
+                AiChatMessageEntity(
+                    id = userBubble.id,
+                    sessionId = activeSessionId,
+                    isUser = true,
+                    text = displayLabel,
+                    attachmentNames = attNames,
+                    createdAt = now
+                )
+            )
+            callWorker(ctx, messId, userUid, userName, isAdmin, members, attachment = primaryAtt)
         }
     }
 
@@ -774,9 +843,23 @@ class AiParserViewModel @Inject constructor(
             when (response) {
                 is AiWorkerResponse.Message -> {
                     apiHistory.add(AiChatMessageDto(role = "assistant", content = response.text))
+                    val aiBubble = AiChatBubble(isUser = false, text = response.text)
+                    val activeSessionId = _uiState.value.sessionId
+                    val now = System.currentTimeMillis()
+                    aiChatDao.insertMessage(
+                        AiChatMessageEntity(
+                            id = aiBubble.id,
+                            sessionId = activeSessionId,
+                            isUser = false,
+                            text = response.text,
+                            createdAt = now
+                        )
+                    )
+                    val existingTitle = sessions.value.firstOrNull { it.id == activeSessionId }?.title ?: "বাংলা এআই চ্যাট"
+                    aiChatDao.upsertSession(AiChatSessionEntity(id = activeSessionId, title = existingTitle, updatedAt = now))
                     _uiState.update {
                         it.copy(
-                            messages = it.messages + AiChatBubble(isUser = false, text = response.text),
+                            messages = it.messages + aiBubble,
                             isLoading = false
                         )
                     }

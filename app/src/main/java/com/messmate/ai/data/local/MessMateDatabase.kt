@@ -24,9 +24,11 @@ import com.messmate.ai.data.local.entity.*
         ChatMessageEntity::class,
         NotificationEntity::class,
         AuditLogEntity::class,
-        PendingSyncOperationEntity::class
+        PendingSyncOperationEntity::class,
+        AiChatSessionEntity::class,
+        AiChatMessageEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -43,4 +45,5 @@ abstract class MessMateDatabase : RoomDatabase() {
     abstract fun messagingDao(): MessagingDao
     abstract fun notificationAndAuditDao(): NotificationAndAuditDao
     abstract fun pendingSyncDao(): PendingSyncDao
+    abstract fun aiChatDao(): AiChatDao
 }

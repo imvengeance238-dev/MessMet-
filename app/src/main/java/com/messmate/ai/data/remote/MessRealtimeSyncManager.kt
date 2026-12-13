@@ -49,8 +49,8 @@ class MessRealtimeSyncManager @Inject constructor(
     private var listenerJob: Job? = null
     private var pollJob: Job? = null
     private var seededInitialIds = false
-    private val seenMessageIds = mutableSetOf<String>()
-    private val seenPendingRequestIds = mutableSetOf<String>()
+    private val seenMessageIds = mutableSetOf&lt;String&gt;()
+    private val seenPendingRequestIds = mutableSetOf&lt;String&gt;()
 
     @Volatile private var currentUserUid: String? = null
     @Volatile private var currentAdminUid: String? = null

@@ -13,7 +13,7 @@ data class UserProfileEntity(
     val phoneNumber: String,
     val photoUrl: String?,
     val activeMessId: String?,
-    val linkedProviders: List<String>,
+    val linkedProviders: List&lt;String&gt;,
     val profileCompleted: Boolean,
     val createdAt: Long,
     val updatedAt: Long
@@ -154,7 +154,7 @@ data class OtherExpenseEntity(
     val amount: Double,
     val dateIso: String,
     val sharingMethod: String,
-    val assignedMemberUids: List<String>,
+    val assignedMemberUids: List&lt;String&gt;,
     val customShares: Map<String, Double>,
     val notes: String,
     val createdByUid: String,
@@ -466,4 +466,26 @@ fun AuditLogEntity.toDomain() = AuditLog(
 
 fun AuditLog.toEntity() = AuditLogEntity(
     id, messId, actorUid, actorName, actionType, entityType, entityId, summary, timestamp
+)
+
+
+@Entity(tableName = "ai_chat_sessions")
+data class AiChatSessionEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "ai_chat_messages",
+    indices = [Index("sessionId")]
+)
+data class AiChatMessageEntity(
+    @PrimaryKey val id: String,
+    val sessionId: String,
+    val isUser: Boolean,
+    val text: String,
+    val attachmentNames: String = "",
+    val createdAt: Long = System.currentTimeMillis()
 )

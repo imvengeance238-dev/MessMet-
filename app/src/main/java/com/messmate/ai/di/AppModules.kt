@@ -58,4 +58,5 @@ object AppModules {
     @Provides fun provideMessagingDao(db: MessMateDatabase): MessagingDao = db.messagingDao()
     @Provides fun provideNotificationAndAuditDao(db: MessMateDatabase): NotificationAndAuditDao = db.notificationAndAuditDao()
     @Provides fun providePendingSyncDao(db: MessMateDatabase): PendingSyncDao = db.pendingSyncDao()
+    @Provides fun provideAiChatDao(db: MessMateDatabase): AiChatDao = db.aiChatDao()
 }

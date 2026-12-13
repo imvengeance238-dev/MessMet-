@@ -65,7 +65,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.layout.offset
@@ -371,6 +370,7 @@ private fun AuthenticatedMainScaffold(
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             topBar = {
+                if (currentRoute != "ai_parser") {
                 TopAppBar(
                     title = { Text(screenTitle) },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -412,6 +412,7 @@ private fun AuthenticatedMainScaffold(
                         }
                     }
                 )
+                }
             },
             bottomBar = {
                 val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -976,11 +977,14 @@ private fun AuthenticatedMainScaffold(
                     val vm: AiParserViewModel = hiltViewModel()
                     val membersVm: MembersViewModel = hiltViewModel()
                     val aiUiState by vm.uiState.collectAsStateWithLifecycle()
+                    val aiSessions by vm.sessions.collectAsStateWithLifecycle()
                     val members by remember(messId) { membersVm.observeAllMembers(messId) }.collectAsStateWithLifecycle(emptyList())
 
                     AiCommandParserScreen(
                         isAdmin = isAdmin,
                         uiState = aiUiState,
+                        sessions = aiSessions,
+                        onBack = { navController.popBackStack() },
                         onSendMessage = { msg ->
                             vm.sendMessage(
                                 userText = msg,
@@ -1004,9 +1008,11 @@ private fun AuthenticatedMainScaffold(
                         },
                         onCancelTool = vm::cancelPendingTool,
                         onNewChat = vm::startNewChat,
+                        onLoadSession = vm::loadSession,
+                        onDeleteSession = vm::deleteSession,
                         onDismissError = vm::dismissError,
-                        onAttachFile = vm::attachFile,
-                        onClearAttachment = vm::clearAttachment
+                        onAddAttachment = vm::addAttachment,
+                        onRemoveAttachment = vm::removeAttachment
                     )
                 }
 
