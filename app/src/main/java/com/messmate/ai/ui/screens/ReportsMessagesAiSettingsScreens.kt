@@ -47,7 +47,6 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -75,8 +74,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.core.content.FileProvider
-import com.messmate.ai.data.local.entity.AiChatSessionEntity
-import kotlinx.coroutines.coroutineScope
+import com.messmate.ai.data.local.SettingsDataStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -95,6 +93,13 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.coroutineScope
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.infiniteRepeatable
@@ -112,6 +117,8 @@ import androidx.compose.ui.unit.dp
 import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.engine.ParsedCommandResult
 import com.messmate.ai.domain.model.*
+import com.messmate.ai.ui.viewmodel.AiChatBubble
+import com.messmate.ai.ui.viewmodel.AiParserViewModel
 import com.messmate.ai.ui.viewmodel.BanglaAiUiState
 import com.messmate.ai.ui.components.EmptyStateGlass
 import com.messmate.ai.ui.components.GlassModalDialog
@@ -845,266 +852,935 @@ fun AiCommandParserScreen(
     onNewChat: () -> Unit,
     onDismissError: () -> Unit
 ) {
+    // Resolve the same navigation-entry-scoped instance used by the host.
+    val vm: AiParserViewModel = hiltViewModel()
+    val sessions by vm.sessions.collectAsStateWithLifecycle()
+    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val onBack: () -> Unit = { dispatcher?.onBackPressed() }
+    val onLoadSession = vm::loadSession
+    val onDeleteSession = vm::deleteSession
+    val onAddAttachment = vm::addAttachment
+    val onRemoveAttachment = vm::removeAttachment
+    val onRetryMessage = vm::retryFailedMessage
+    val onRewriteResponse = vm::rewriteAiResponse
     var inputText by remember { mutableStateOf("") }
-    var isBarExpanded by remember { mutableStateOf(false) }
-    var showQuickActions by remember { mutableStateOf(false) }
+    var isInputFocused by remember { mutableStateOf(false) }
+    var isCapsuleExpanded by remember { mutableStateOf(false) }
+    var showSideButtons by remember { mutableStateOf(false) }
     var collapseTrigger by remember { mutableIntStateOf(0) }
-    val listState = rememberLazyListState()
-    val glass = LocalGlassPalette.current
+    var expandTrigger by remember { mutableIntStateOf(0) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
-    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-    val focusManager = LocalFocusManager.current
+    var showAttachMenu by remember { mutableStateOf(false) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var previewAttachment by remember { mutableStateOf<AiAttachmentDto?>(null) }
+    var htmlChoiceAttachment by remember { mutableStateOf<AiAttachmentDto?>(null) }
+    var selectedUserBubble by remember { mutableStateOf<AiChatBubble?>(null) }
+    var selectTextContent by remember { mutableStateOf<String?>(null) }
+    var retryMenuBubbleId by remember { mutableStateOf<String?>(null) }
+    val localFeedback = remember { mutableStateMapOf<String, String>() }
+    val focusRequester = remember { FocusRequester() }
+    val blurRadius by animateDpAsState(
+        targetValue = if (previewAttachment != null || htmlChoiceAttachment != null || selectedUserBubble != null || selectTextContent != null) 16.dp else 0.dp,
+        animationSpec = tween(220),
+        label = "previewBlur"
+    )
+    BackHandler(enabled = previewAttachment != null || htmlChoiceAttachment != null || selectedUserBubble != null || selectTextContent != null || showAttachMenu) {
+        previewAttachment = null
+        htmlChoiceAttachment = null
+        selectedUserBubble = null
+        selectTextContent = null
+        showAttachMenu = false
+    }
+
+    val context = LocalContext.current
+    val listState = rememberLazyListState()
+    val glass = LocalGlassPalette.current
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val store = remember(context) { SettingsDataStore(context.applicationContext) }
+    val settings by store.settingsFlow.collectAsStateWithLifecycle(initialValue = null)
+    val hasSeenAiSwipeHint = settings?.hasSeenAiSwipeHint ?: true
+    val onMarkAiSwipeHintSeen: () -> Unit = { scope.launch { store.setHasSeenAiSwipeHint(true) } }
+    val dateFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
+
+    val dismissInputAndCollapse: () -> Unit = {
+        showAttachMenu = false
+        retryMenuBubbleId = null
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        if (isCapsuleExpanded) {
+            collapseTrigger++
+        } else {
+            showSideButtons = false
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) {
+            pendingCameraUri?.let { uri ->
+                readAttachmentFromUri(context, uri)?.let(onAddAttachment)
+            }
+        }
+    }
+    val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            readAttachmentFromUri(context, uri)?.let(onAddAttachment)
+        }
+    }
+    val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            readAttachmentFromUri(context, uri)?.let(onAddAttachment)
+        }
+    }
 
     LaunchedEffect(uiState.messages.size, uiState.pendingToolCall, uiState.isLoading) {
-        val totalItems = uiState.messages.size + if (uiState.pendingToolCall != null) 1 else 0
+        val totalItems = uiState.messages.size +
+            (if (uiState.isLoading) 1 else 0) +
+            (if (uiState.pendingToolCall != null) 1 else 0)
         if (totalItems > 0) {
             listState.animateScrollToItem(totalItems - 1)
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(isBarExpanded) {
-                detectTapGestures(
-                    onTap = {
-                        if (isBarExpanded) {
-                            showQuickActions = false
-                            focusManager.clearFocus()
-                            collapseTrigger++
+
+
+    Box(modifier = Modifier.fillMaxSize()) {
+    ModalNavigationDrawer(
+        modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier,
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = glass.backdropTop,
+                modifier = Modifier.width(290.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        BanglaAiLogo(size = 34.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("চ্যাট হিস্ট্রি", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("লোকাল স্টোরেজে সংরক্ষিত", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                )
-            }
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
-        // Header matching PrivateMessagesScreen
-        LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Outlined.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "বাংলা এআই",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = glass.positive.copy(alpha = 0.16f)
+
+                    GlassPillButton(
+                        text = "+ নতুন চ্যাট শুরু করুন",
+                        primary = true,
+                        onClick = {
+                            onNewChat()
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (sessions.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "LIVE",
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = glass.positive
+                                "এখনো কোনো পুরনো চ্যাট নেই",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(sessions, key = { it.id }) { sess ->
+                                val isActive = sess.id == uiState.sessionId
+                                Surface(
+                                    onClick = {
+                                        onLoadSession(sess.id)
+                                        scope.launch { drawerState.close() }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else glass.glassSurfaceElevated,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else glass.glassBorderTop
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.ChatBubbleOutline,
+                                            contentDescription = null,
+                                            tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                sess.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                dateFmt.format(Date(sess.updatedAt)),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onDeleteSession(sess.id) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.DeleteOutline,
+                                                contentDescription = "Delete",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
-                    Text(
-                        text = if (isAdmin) "হিসাব, বাজার ও মিল • লং-প্রেস করে কপি করুন"
-                        else "মিল রিকোয়েস্ট ও হিসাব • লং-প্রেস করে কপি করুন",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
+            }
+        }
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            // Dedicated clean AI chat header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BanglaAiLogo(size = 30.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text("বাংলা এআই", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(glass.positive)
+                        )
+                    }
+                }
+
                 Surface(
-                    onClick = onNewChat,
+                    onClick = {
+                        dismissInputAndCollapse()
+                        onNewChat()
+                    },
                     shape = RoundedCornerShape(50),
                     color = glass.glassSurfaceElevated,
                     border = BorderStroke(1.dp, glass.glassBorderTop)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text("নতুন চ্যাট", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        Icon(Icons.Outlined.EditNote, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text("নতুন", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
-        }
 
-        if (uiState.errorMessage != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        uiState.errorMessage,
-                        modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    TextButton(onClick = onDismissError) { Text("ঠিক আছে") }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        val suggestions = remember(isAdmin) {
-            if (isAdmin) {
-                listOf(
-                    "আজকে ১ কেজি আলু ৬০ টাকায় কিনছি আমার নামে",
-                    "এই মাসে আমার কয়টা মিল হয়েছে?",
-                    "আজ দুপুরের আমার মিল বন্ধ করো",
-                    "ডার্ক থিম চালু করো"
-                )
-            } else {
-                listOf(
-                    "এই মাসে আমার কয়টা মিল হয়েছে?",
-                    "কাল দুপুরের মিল বন্ধের রিকোয়েস্ট পাঠাও",
-                    "আজকের বাজার মোট কত হয়েছে?",
-                    "ডার্ক থিম চালু করো"
-                )
-            }
-        }
-
-        if (uiState.messages.isEmpty()) {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 4.dp)
-            ) {
-                item {
-                    Text(
-                        "কথা শুরু করতে নিচের যেকোনো একটিতে ট্যাপ করুন:",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
-                }
-                items(suggestions) { sample ->
-                    LiquidGlassCard(
+            if (uiState.errorMessage != null) {
+                LiquidGlassCard(animateEntrance = false, modifier = Modifier.fillMaxWidth()) {
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = { if (!uiState.isLoading && uiState.pendingToolCall == null) onSendMessage(sample) }
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Text(
+                            uiState.errorMessage,
+                            modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        TextButton(onClick = onDismissError) { Text("ঠিক আছে") }
+                    }
+                }
+            }
+
+            val suggestions = remember(isAdmin) {
+                if (isAdmin) {
+                    listOf(
+                        "আজকে ১ কেজি আলু ৬০ টাকায় কিনছি আমার নামে",
+                        "এই মাসে আমার কয়টা মিল হয়েছে?",
+                        "আজ দুপুরের আমার মিল বন্ধ করো",
+                        "ডার্ক থিম চালু করো"
+                    )
+                } else {
+                    listOf(
+                        "এই মাসে আমার কয়টা মিল হয়েছে?",
+                        "কাল দুপুরের মিল বন্ধের রিকোয়েস্ট পাঠাও",
+                        "আজকের বাজার মোট কত হয়েছে?",
+                        "ডার্ক থিম চালু করো"
+                    )
+                }
+            }
+
+            if (uiState.messages.isEmpty() && !uiState.isLoading) {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp)
+                ) {
+                    item {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                Icons.Outlined.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            BanglaAiLogo(size = 62.dp)
+                            Text("আমি বাংলা এআই", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Text(
-                                sample,
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                if (isAdmin) "বাজার, মিল, জমা, ফাইল বা হিসাব—যেকোনো কিছু বলুন"
+                                else "মিল রিকোয়েস্ট, হিসাব বিশ্লেষণ ও সেটিংস বাংলায় বলুন",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Icon(
-                                Icons.Outlined.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                        }
+                    }
+                    items(suggestions) { sample ->
+                        Surface(
+                            onClick = {
+                                dismissInputAndCollapse()
+                                if (!uiState.isLoading && uiState.pendingToolCall == null) onSendMessage(sample)
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            color = glass.glassSurfaceElevated,
+                            border = BorderStroke(1.dp, glass.glassBorderTop),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                Text(sample, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(vertical = 6.dp)
+                ) {
+                    items(uiState.messages, key = { it.id }) { msg ->
+                        val bubbleShape = RoundedCornerShape(
+                            topStart = 18.dp,
+                            topEnd = 18.dp,
+                            bottomStart = if (msg.isUser) 18.dp else 4.dp,
+                            bottomEnd = if (msg.isUser) 4.dp else 18.dp
+                        )
+                        val bubbleBg = if (msg.isUser) {
+                            if (msg.isFailed) MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                        } else {
+                            glass.glassSurfaceElevated
+                        }
+                        val bubbleBorder = if (msg.isUser) {
+                            if (msg.isFailed) MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+                        } else {
+                            glass.glassBorderTop
+                        }
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = if (msg.isUser) Alignment.End else Alignment.Start
+                        ) {
+                            Surface(
+                                shape = bubbleShape,
+                                color = bubbleBg,
+                                border = BorderStroke(1.dp, bubbleBorder),
+                                modifier = Modifier
+                                    .widthIn(min = 72.dp, max = 308.dp)
+                                    .then(
+                                        if (msg.isUser) {
+                                            Modifier.combinedClickable(
+                                                onClick = { dismissInputAndCollapse() },
+                                                onLongClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    selectedUserBubble = msg
+                                                }
+                                            )
+                                        } else Modifier
+                                    )
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
+                                    if (!msg.isUser) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            BanglaAiLogo(size = 16.dp)
+                                            Text(
+                                                "বাংলা এআই",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                    }
+                                    val formattedText = remember(msg.text) {
+                                        val parts = msg.text.split("**")
+                                        buildAnnotatedString {
+                                            parts.forEachIndexed { i, part ->
+                                                if (i % 2 == 1) {
+                                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(part) }
+                                                } else {
+                                                    append(part)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = formattedText,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (msg.isUser && msg.isFailed) {
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            "পাঠানো যায়নি • ধরে রাখুন (Retry)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+
+                            // AI answer bottom action row (Like, Dislike, Copy, Retry -> Shorter / Longer / Retry)
+                            if (!msg.isUser) {
+                                val vote = localFeedback[msg.id]
+                                Box {
+                                    Row(
+                                        modifier = Modifier.padding(start = 4.dp, top = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        IconButton(
+                                            onClick = { localFeedback[msg.id] = if (vote == "LIKE") "" else "LIKE" },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                if (vote == "LIKE") Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                                                contentDescription = "Like",
+                                                tint = if (vote == "LIKE") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { localFeedback[msg.id] = if (vote == "DISLIKE") "" else "DISLIKE" },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                if (vote == "DISLIKE") Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
+                                                contentDescription = "Dislike",
+                                                tint = if (vote == "DISLIKE") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                clipboard.setText(AnnotatedString(msg.text.replace("**", "")))
+                                                android.widget.Toast.makeText(context, "উত্তর কপি করা হয়েছে", android.widget.Toast.LENGTH_SHORT).show()
+                                            },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.ContentCopy,
+                                                contentDescription = "Copy",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { retryMenuBubbleId = msg.id },
+                                            enabled = !uiState.isLoading,
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.Refresh,
+                                                contentDescription = "Retry",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+
+                                    DropdownMenu(
+                                        expanded = retryMenuBubbleId == msg.id,
+                                        onDismissRequest = { retryMenuBubbleId = null },
+                                        containerColor = glass.glassSurfaceElevated
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("সংক্ষিপ্ত (Shorter)", style = MaterialTheme.typography.bodySmall) },
+                                            leadingIcon = { Icon(Icons.Outlined.ShortText, null, modifier = Modifier.size(18.dp)) },
+                                            onClick = {
+                                                retryMenuBubbleId = null
+                                                onRewriteResponse(msg.id, "SHORTER")
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("বিস্তারিত (Longer)", style = MaterialTheme.typography.bodySmall) },
+                                            leadingIcon = { Icon(Icons.Outlined.Subject, null, modifier = Modifier.size(18.dp)) },
+                                            onClick = {
+                                                retryMenuBubbleId = null
+                                                onRewriteResponse(msg.id, "LONGER")
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("আবার চেষ্টা (Retry)", style = MaterialTheme.typography.bodySmall) },
+                                            leadingIcon = { Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(18.dp)) },
+                                            onClick = {
+                                                retryMenuBubbleId = null
+                                                onRewriteResponse(msg.id, "RETRY")
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Animated multi-orientation rotating/morphing Thinking Indicator inside the chat list
+                    if (uiState.isLoading) {
+                        item(key = "ai_thinking") {
+                            val thinkInf = rememberInfiniteTransition(label = "aiThink")
+                            val rotOuter by thinkInf.animateFloat(
+                                initialValue = 0f,
+                                targetValue = 360f,
+                                animationSpec = infiniteRepeatable(tween(1350, easing = LinearEasing), RepeatMode.Restart),
+                                label = "thinkOuter"
                             )
+                            val rotInner by thinkInf.animateFloat(
+                                initialValue = 360f,
+                                targetValue = 0f,
+                                animationSpec = infiniteRepeatable(tween(1850, easing = LinearEasing), RepeatMode.Restart),
+                                label = "thinkInner"
+                            )
+                            val pulse by thinkInf.animateFloat(
+                                initialValue = 0.86f,
+                                targetValue = 1.14f,
+                                animationSpec = infiniteRepeatable(tween(720, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                                label = "thinkPulse"
+                            )
+                            val primaryC = MaterialTheme.colorScheme.primary
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.Start
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp),
+                                    color = glass.glassSurfaceElevated,
+                                    border = BorderStroke(1.dp, glass.glassBorderTop)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Box(modifier = Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+                                            Canvas(modifier = Modifier.fillMaxSize().rotate(rotOuter)) {
+                                                drawArc(
+                                                    brush = Brush.sweepGradient(listOf(primaryC, Color(0xFF38BDF8), Color.Transparent)),
+                                                    startAngle = 0f,
+                                                    sweepAngle = 250f,
+                                                    useCenter = false,
+                                                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                                                )
+                                            }
+                                            Icon(
+                                                Icons.Outlined.AutoAwesome,
+                                                contentDescription = null,
+                                                tint = primaryC,
+                                                modifier = Modifier
+                                                    .size((14 * pulse).dp)
+                                                    .rotate(rotInner)
+                                            )
+                                        }
+                                        Text(
+                                            "চিন্তা করছে...",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (uiState.pendingToolCall != null) {
+                        item(key = "pending_confirm") {
+                            LiquidGlassCard(elevated = true, animateEntrance = false, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    "কাজটি নিশ্চিত করুন",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(uiState.pendingToolCall.confirmText, style = MaterialTheme.typography.bodyMedium)
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = onCancelTool, modifier = Modifier.weight(1f), enabled = !uiState.isLoading) { Text("বাতিল") }
+                                    Button(onClick = onConfirmTool, modifier = Modifier.weight(1f), enabled = !uiState.isLoading) { Text("হ্যাঁ, নিশ্চিত করুন") }
+                                }
+                            }
                         }
                     }
                 }
             }
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = PaddingValues(vertical = 4.dp)
-            ) {
-                items(uiState.messages, key = { it.id }) { msg ->
-                    val isMine = msg.isUser
-                    val bubbleShape = RoundedCornerShape(
-                        topStart = 18.dp,
-                        topEnd = 18.dp,
-                        bottomStart = if (isMine) 18.dp else 4.dp,
-                        bottomEnd = if (isMine) 4.dp else 18.dp
-                    )
-                    val bubbleBg = if (isMine) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                    } else {
-                        glass.glassSurfaceElevated
-                    }
-                    val bubbleBorder = if (isMine) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
-                    } else {
-                        glass.glassBorderTop
-                    }
 
+            // Attached files & photos preview boxes
+            AnimatedVisibility(
+                visible = uiState.attachedFiles.isNotEmpty(),
+                enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.92f),
+                exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.92f)
+            ) {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp)
+                ) {
+                    itemsIndexed(uiState.attachedFiles, key = { idx, item -> "${idx}_${item.name}" }) { idx, att ->
+                        AiAttachmentCard(
+                            attachment = att,
+                            onPreview = {
+                                val lower = att.name.lowercase()
+                                if (lower.endsWith(".html") || lower.endsWith(".htm") || att.mimeType.contains("html", true)) {
+                                    htmlChoiceAttachment = att
+                                } else {
+                                    previewAttachment = att
+                                }
+                            },
+                            onRemove = { onRemoveAttachment(idx) }
+                        )
+                    }
+                }
+            }
+
+            LaunchedEffect(drawerState.isOpen) {
+                if (drawerState.isOpen && !hasSeenAiSwipeHint) {
+                    onMarkAiSwipeHintSeen()
+                }
+            }
+
+            if (!hasSeenAiSwipeHint) {
+                val hintInf = rememberInfiniteTransition(label = "swipe_hint")
+                val slideDp by hintInf.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 28f,
+                    animationSpec = infiniteRepeatable(animation = tween(950, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+                    label = "swipe_dx"
+                )
+                Surface(
+                    onClick = { onMarkAiSwipeHintSeen() },
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Surface(
-                            shape = bubbleShape,
-                            color = bubbleBg,
-                            border = BorderStroke(1.dp, bubbleBorder),
-                            modifier = Modifier
-                                .widthIn(min = 84.dp, max = 285.dp)
-                                .combinedClickable(
-                                    onClick = {},
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        clipboard.setText(AnnotatedString(msg.text))
-                                    }
-                                )
+                        Box(modifier = Modifier.width(48.dp), contentAlignment = Alignment.CenterStart) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.offset(x = slideDp.dp).size(20.dp))
+                        }
+                        Text("চ্যাট হিস্ট্রি দেখতে বাম থেকে ডানে সোয়াইপ করুন", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text("বুঝেছি", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+
+            // Bottom Morphing Liquid Capsule -> Smooth Text Fade -> Empty Capsule Fold
+            val isExpanded = isCapsuleExpanded || isInputFocused || showAttachMenu
+            val scopeCap = rememberCoroutineScope()
+            val widthProgress = remember { Animatable(if (isExpanded) 1f else 0f) }
+            val boxScaleX = remember { Animatable(1f) }
+            val boxScaleY = remember { Animatable(1f) }
+            val textAlpha = remember { Animatable(if (isExpanded) 1f else 0f) }
+            var animatingCap by remember { mutableStateOf(false) }
+
+            val plusRotation by animateFloatAsState(
+                targetValue = if (showAttachMenu) 45f else 0f,
+                animationSpec = spring(dampingRatio = 0.62f, stiffness = 480f),
+                label = "plusRot"
+            )
+
+            fun expandCapsule() {
+                if (isCapsuleExpanded || animatingCap) return
+                scopeCap.launch {
+                    animatingCap = true
+                    isCapsuleExpanded = true
+                    coroutineScope {
+                        launch { boxScaleX.animateTo(0.88f, tween(70, easing = FastOutSlowInEasing)) }
+                        launch { boxScaleY.animateTo(0.90f, tween(70, easing = FastOutSlowInEasing)) }
+                    }
+                    coroutineScope {
+                        launch { boxScaleX.animateTo(1.03f, spring(dampingRatio = 0.56f, stiffness = 460f)) }
+                        launch { boxScaleY.animateTo(1.0f, spring(dampingRatio = 0.65f, stiffness = 460f)) }
+                        launch { widthProgress.animateTo(1f, spring(dampingRatio = 0.60f, stiffness = 400f)) }
+                    }
+                    showSideButtons = true
+                    coroutineScope {
+                        launch { boxScaleX.animateTo(1.0f, spring(dampingRatio = 0.66f, stiffness = 480f)) }
+                        launch { textAlpha.animateTo(1f, tween(130, easing = FastOutSlowInEasing)) }
+                    }
+                    animatingCap = false
+                    runCatching { focusRequester.requestFocus() }
+                }
+            }
+
+            fun collapseCapsule() {
+                if (!isCapsuleExpanded || animatingCap) return
+                scopeCap.launch {
+                    animatingCap = true
+                    // 1. Fade out inner text/placeholder & tuck side buttons BEFORE shrinking
+                    coroutineScope {
+                        launch { textAlpha.animateTo(0f, tween(85, easing = FastOutSlowInEasing)) }
+                        launch { showSideButtons = false }
+                    }
+                    // 2. Fold the empty capsule smoothly down with zero text reflow
+                    coroutineScope {
+                        launch { boxScaleX.animateTo(1.03f, tween(75, easing = FastOutSlowInEasing)) }
+                        launch { boxScaleY.animateTo(1.04f, tween(75, easing = FastOutSlowInEasing)) }
+                    }
+                    coroutineScope {
+                        launch { widthProgress.animateTo(0f, spring(dampingRatio = 0.64f, stiffness = 440f)) }
+                        launch { boxScaleX.animateTo(1f, spring(dampingRatio = 0.64f, stiffness = 460f)) }
+                        launch { boxScaleY.animateTo(1f, spring(dampingRatio = 0.64f, stiffness = 460f)) }
+                    }
+                    isCapsuleExpanded = false
+                    isInputFocused = false
+                    animatingCap = false
+                }
+            }
+
+            LaunchedEffect(collapseTrigger) {
+                if (collapseTrigger > 0 && isCapsuleExpanded) {
+                    collapseCapsule()
+                }
+            }
+            LaunchedEffect(expandTrigger) {
+                if (expandTrigger > 0 && !isCapsuleExpanded) {
+                    expandCapsule()
+                }
+            }
+
+            val imeVisibleCap = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (!imeVisibleCap) Modifier.navigationBarsPadding() else Modifier)
+                    .padding(bottom = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val fullW = maxWidth
+                val btnSize = 46.dp
+                val gap = 8.dp
+                val collapsedW = 104.dp.coerceAtMost(fullW)
+                val expandedFieldW = (fullW - (btnSize * 2) - (gap * 2)).coerceAtLeast(160.dp)
+                val currentFieldW = androidx.compose.ui.unit.lerp(collapsedW, expandedFieldW, widthProgress.value.coerceIn(0f, 1.04f))
+
+                if (!isExpanded && widthProgress.value < 0.05f) {
+                    Surface(
+                        onClick = { expandCapsule() },
+                        shape = RoundedCornerShape(50),
+                        color = glass.glassSurfaceElevated,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .width(104.dp)
+                            .height(36.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
-                                Text(
-                                    text = msg.text,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Row(
-                                    modifier = Modifier.align(Alignment.End),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            BanglaAiLogo(size = 18.dp)
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(modifier = Modifier.align(Alignment.CenterStart)) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = showSideButtons,
+                                enter = scaleIn(
+                                    initialScale = 0.22f,
+                                    animationSpec = spring(dampingRatio = 0.50f, stiffness = 460f)
+                                ) + slideInHorizontally(
+                                    animationSpec = spring(dampingRatio = 0.54f, stiffness = 440f)
+                                ) { it / 2 } + fadeIn(tween(110)),
+                                exit = scaleOut(targetScale = 0.22f, animationSpec = tween(100)) + fadeOut(tween(90))
+                            ) {
+                                Surface(
+                                    onClick = { showAttachMenu = !showAttachMenu },
+                                    shape = CircleShape,
+                                    color = if (showAttachMenu) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else glass.glassSurfaceElevated,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (showAttachMenu) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else glass.glassBorderTop
+                                    ),
+                                    modifier = Modifier.size(btnSize)
                                 ) {
-                                    Text(
-                                        text = timeFmt.format(Date(msg.timestamp)),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    if (isMine) {
+                                    Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            imageVector = Icons.Outlined.DoneAll,
-                                            contentDescription = "Sent",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(14.dp)
+                                            Icons.Outlined.Add,
+                                            contentDescription = "Attach",
+                                            tint = if (showAttachMenu) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(22.dp).rotate(plusRotation)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(26.dp),
+                            color = glass.glassSurfaceElevated,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .width(currentFieldW)
+                                .graphicsLayer {
+                                    scaleX = boxScaleX.value
+                                    scaleY = boxScaleY.value
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer { alpha = textAlpha.value }
+                            ) {
+                                if (textAlpha.value > 0.05f) {
+                                    TextField(
+                                        value = inputText,
+                                        onValueChange = { inputText = it },
+                                        placeholder = { Text("বাংলায় লিখুন...", maxLines = 1) },
+                                        maxLines = 5,
+                                        enabled = !uiState.isLoading && uiState.pendingToolCall == null,
+                                        colors = TextFieldDefaults.colors(
+                                            focusedContainerColor = Color.Transparent,
+                                            unfocusedContainerColor = Color.Transparent,
+                                            disabledContainerColor = Color.Transparent,
+                                            focusedIndicatorColor = Color.Transparent,
+                                            unfocusedIndicatorColor = Color.Transparent,
+                                            disabledIndicatorColor = Color.Transparent
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .focusRequester(focusRequester)
+                                            .onFocusChanged { fs ->
+                                                isInputFocused = fs.isFocused
+                                            }
+                                    )
+                                } else {
+                                    Spacer(modifier = Modifier.fillMaxWidth().height(48.dp))
+                                }
+                            }
+                        }
+
+                        val canSend = (inputText.isNotBlank() || uiState.attachedFiles.isNotEmpty()) && !uiState.isLoading && uiState.pendingToolCall == null
+                        Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = showSideButtons,
+                                enter = scaleIn(
+                                    initialScale = 0.22f,
+                                    animationSpec = spring(dampingRatio = 0.50f, stiffness = 460f)
+                                ) + slideInHorizontally(
+                                    animationSpec = spring(dampingRatio = 0.54f, stiffness = 440f)
+                                ) { -it / 2 } + fadeIn(tween(110)),
+                                exit = scaleOut(targetScale = 0.22f, animationSpec = tween(100)) + fadeOut(tween(90))
+                            ) {
+                                Surface(
+                                    onClick = {
+                                        if (canSend) {
+                                            val toSend = inputText.trim()
+                                            inputText = ""
+                                            showAttachMenu = false
+                                            onSendMessage(toSend)
+                                        }
+                                    },
+                                    enabled = canSend,
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = Color.Transparent,
+                                    border = BorderStroke(1.dp, if (canSend) Color.White.copy(alpha = 0.42f) else glass.glassBorderTop),
+                                    modifier = Modifier
+                                        .size(btnSize)
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(
+                                            if (canSend) {
+                                                Brush.linearGradient(listOf(Color(0xFF0D9488), Color(0xFF14B8A6), Color(0xFF38BDF8)))
+                                            } else {
+                                                Brush.linearGradient(listOf(glass.glassSurfaceElevated, glass.glassSurfaceElevated))
+                                            }
+                                        )
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.AutoMirrored.Rounded.Send,
+                                            contentDescription = "Send",
+                                            tint = if (canSend) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
@@ -1112,36 +1788,455 @@ fun AiCommandParserScreen(
                         }
                     }
                 }
+            }
+        }
 
-                if (uiState.pendingToolCall != null) {
-                    item(key = "pending_confirm") {
-                        LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                "কাজটি নিশ্চিত করুন",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                uiState.pendingToolCall.confirmText,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = onCancelTool,
-                                    modifier = Modifier.weight(1f),
-                                    enabled = !uiState.isLoading
-                                ) {
-                                    Text("বাতিল")
+        // Translucent Glassy Floating (+) Popup Menu (does NOT block/cover chat text behind it)
+        AnimatedVisibility(
+            visible = showAttachMenu,
+            enter = fadeIn(tween(160)) + scaleIn(
+                initialScale = 0.65f,
+                transformOrigin = TransformOrigin(0f, 1f),
+                animationSpec = spring(dampingRatio = 0.50f, stiffness = 460f)
+            ),
+            exit = fadeOut(tween(120)) + scaleOut(
+                targetScale = 0.7f,
+                transformOrigin = TransformOrigin(0f, 1f),
+                animationSpec = tween(120)
+            ),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .navigationBarsPadding()
+                .padding(start = 14.dp, bottom = 68.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.26f),
+                border = BorderStroke(1.dp, glass.glassBorderTop),
+                modifier = Modifier.width(158.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        onClick = {
+                            showAttachMenu = false
+                            runCatching {
+                                val tmp = File(context.cacheDir, "ai_cam_${System.currentTimeMillis()}.jpg")
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tmp)
+                                pendingCameraUri = uri
+                                cameraLauncher.launch(uri)
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Outlined.CameraAlt, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Text("ক্যামেরা", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    Surface(
+                        onClick = {
+                            showAttachMenu = false
+                            photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFF0EA5E9).copy(alpha = 0.16f),
+                        border = BorderStroke(0.8.dp, Color(0xFF38BDF8).copy(alpha = 0.30f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Outlined.PhotoLibrary, null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
+                            Text("ফটোজ", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    Surface(
+                        onClick = {
+                            showAttachMenu = false
+                            filePickerLauncher.launch(arrayOf("*/*"))
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFF8B5CF6).copy(alpha = 0.16f),
+                        border = BorderStroke(0.8.dp, Color(0xFFA78BFA).copy(alpha = 0.30f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Outlined.AttachFile, null, tint = Color(0xFFA78BFA), modifier = Modifier.size(18.dp))
+                            Text("ফাইলস", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+        }
+    }
+
+    // Long-press User Prompt Action Dialog (Copy, Select Text, Edit, and Retry if failed)
+    if (selectedUserBubble != null) {
+        val target = selectedUserBubble!!
+        val raw = target.rawPrompt.ifBlank { target.text }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x88040C10))
+                .clickable(onClick = { selectedUserBubble = null }),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = glass.glassSurfaceElevated,
+                border = BorderStroke(1.dp, glass.glassBorderTop),
+                modifier = Modifier
+                    .fillMaxWidth(0.78f)
+                    .clickable(enabled = false, onClick = {})
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("প্রম্পট অপশন", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    GlassPillButton(
+                        text = "Copy",
+                        primary = false,
+                        onClick = {
+                            clipboard.setText(AnnotatedString(raw))
+                            selectedUserBubble = null
+                            android.widget.Toast.makeText(context, "কপি করা হয়েছে", android.widget.Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    GlassPillButton(
+                        text = "Select Text",
+                        primary = false,
+                        onClick = {
+                            selectedUserBubble = null
+                            selectTextContent = raw
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    GlassPillButton(
+                        text = "Edit",
+                        primary = true,
+                        onClick = {
+                            selectedUserBubble = null
+                            inputText = raw
+                            expandTrigger++
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (target.isFailed) {
+                        GlassPillButton(
+                            text = "Retry",
+                            primary = true,
+                            onClick = {
+                                selectedUserBubble = null
+                                onRetryMessage(target.id)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Free Select Text Dialog
+    if (selectTextContent != null) {
+        val txt = selectTextContent!!
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x99040C10))
+                .clickable(onClick = { selectTextContent = null }),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = glass.glassSurfaceElevated,
+                border = BorderStroke(1.dp, glass.glassBorderTop),
+                modifier = Modifier
+                    .fillMaxWidth(0.86f)
+                    .clickable(enabled = false, onClick = {})
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("টেক্সট সিলেক্ট করুন", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    SelectionContainer {
+                        Text(txt, style = MaterialTheme.typography.bodyLarge)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        GlassPillButton(
+                            text = "বন্ধ করুন",
+                            primary = false,
+                            onClick = { selectTextContent = null },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GlassPillButton(
+                            text = "সব কপি",
+                            primary = true,
+                            onClick = {
+                                clipboard.setText(AnnotatedString(txt))
+                                selectTextContent = null
+                                android.widget.Toast.makeText(context, "কপি করা হয়েছে", android.widget.Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // HTML Open-with-Chrome vs Preview-Code Chooser
+    if (htmlChoiceAttachment != null) {
+        val target = htmlChoiceAttachment!!
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x99040C10))
+                .clickable(onClick = { htmlChoiceAttachment = null }),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = glass.glassSurfaceElevated,
+                border = BorderStroke(1.dp, glass.glassBorderTop),
+                modifier = Modifier
+                    .fillMaxWidth(0.84f)
+                    .clickable(enabled = false, onClick = {})
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        target.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "HTML ফাইলটি কীভাবে দেখতে চান?",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    GlassPillButton(
+                        text = "Open with Chrome",
+                        primary = true,
+                        onClick = {
+                            htmlChoiceAttachment = null
+                            runCatching {
+                                val uri = target.localUri?.let { Uri.parse(it) } ?: run {
+                                    val f = File(context.cacheDir, target.name.ifBlank { "preview.html" })
+                                    f.writeText(target.textContent.orEmpty())
+                                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
                                 }
-                                Button(
-                                    onClick = onConfirmTool,
-                                    modifier = Modifier.weight(1f),
-                                    enabled = !uiState.isLoading
+                                val chromeIntent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, "text/html")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    setPackage("com.android.chrome")
+                                }
+                                runCatching { context.startActivity(chromeIntent) }.onFailure {
+                                    val fallback = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, "text/html")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(fallback)
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    GlassPillButton(
+                        text = "Preview Code",
+                        primary = false,
+                        onClick = {
+                            htmlChoiceAttachment = null
+                            previewAttachment = target
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+
+    // Centered File Preview Popup Window with Blurred Background (matches screenshot)
+    if (previewAttachment != null) {
+        val att = previewAttachment!!
+        val isPdf = att.name.lowercase().endsWith(".pdf") || att.mimeType.contains("pdf", true)
+        val isImage = att.imageBase64 != null
+
+        var pdfPages by remember(att) { mutableStateOf<List<androidx.compose.ui.graphics.ImageBitmap>>(emptyList()) }
+        var pdfLoading by remember(att) { mutableStateOf(isPdf) }
+
+        LaunchedEffect(att) {
+            if (isPdf && att.localUri != null) {
+                pdfLoading = true
+                pdfPages = withContext(Dispatchers.IO) {
+                    val list = mutableListOf<androidx.compose.ui.graphics.ImageBitmap>()
+                    runCatching {
+                        context.contentResolver.openFileDescriptor(Uri.parse(att.localUri), "r")?.use { pfd ->
+                            PdfRenderer(pfd).use { renderer ->
+                                val maxPages = minOf(renderer.pageCount, 20)
+                                for (i in 0 until maxPages) {
+                                    renderer.openPage(i).use { page ->
+                                        val scale = 2
+                                        val bmp = Bitmap.createBitmap(page.width * scale, page.height * scale, Bitmap.Config.ARGB_8888)
+                                        bmp.eraseColor(android.graphics.Color.WHITE)
+                                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                        list.add(bmp.asImageBitmap())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    list
+                }
+                pdfLoading = false
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xA6040C10))
+                .clickable(onClick = { previewAttachment = null }),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xFF0E1B22),
+                border = BorderStroke(1.dp, glass.glassBorderTop),
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .fillMaxHeight(0.76f)
+                    .clickable(enabled = false, onClick = {})
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Window top bar (••• + filename + close)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF14242D))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            repeat(3) {
+                                Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.55f)))
+                            }
+                        }
+                        Text(
+                            att.name,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
+                        )
+                        IconButton(
+                            onClick = { previewAttachment = null },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                        }
+                    }
+
+                    // Preview Body
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        when {
+                            isImage -> {
+                                val bmp = remember(att.imageBase64) {
+                                    att.imageBase64?.let { b64 ->
+                                        runCatching {
+                                            val b = Base64.decode(b64, Base64.DEFAULT)
+                                            BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap()
+                                        }.getOrNull()
+                                    }
+                                }
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = att.name,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize().padding(12.dp)
+                                    )
+                                }
+                            }
+                            isPdf -> {
+                                if (pdfLoading) {
+                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator()
+                                    }
+                                } else if (pdfPages.isEmpty()) {
+                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Text("PDF প্রিভিউ লোড করা যায়নি", style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                } else {
+                                    LazyColumn(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        itemsIndexed(pdfPages) { idx, pageBmp ->
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Image(
+                                                    bitmap = pageBmp,
+                                                    contentDescription = "Page ${idx + 1}",
+                                                    contentScale = ContentScale.FillWidth,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            else -> {
+                                val scroll = rememberScrollState()
+                                val isCode = att.name.lowercase().let {
+                                    it.endsWith(".html") || it.endsWith(".htm") || it.endsWith(".json") ||
+                                        it.endsWith(".xml") || it.endsWith(".js") || it.endsWith(".css") ||
+                                        it.endsWith(".kt") || it.endsWith(".py") || it.endsWith(".csv")
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(scroll)
+                                        .padding(14.dp)
                                 ) {
-                                    Text("হ্যাঁ, নিশ্চিত করুন")
+                                    Text(
+                                        text = att.textContent?.ifBlank { "খালি ফাইল" } ?: "প্রিভিউ পাওয়া যায়নি",
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = if (isCode) FontFamily.Monospace else FontFamily.Default
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
                             }
                         }
@@ -1149,283 +2244,7 @@ fun AiCommandParserScreen(
                 }
             }
         }
-
-        if (uiState.isLoading) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(horizontal = 6.dp)
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                Text(
-                    "বাংলা এআই চিন্তা করছে...",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        if (showQuickActions && isBarExpanded) {
-            val quickTags = if (isAdmin) {
-                listOf("আজকের বাজার যোগ করো", "আমার মিল দেখাও", "জমা এন্ট্রি করো", "ডার্ক থিম")
-            } else {
-                listOf("আমার মিল দেখাও", "মিল বন্ধের রিকোয়েস্ট", "আজকের বাজার", "ডার্ক থিম")
-            }
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
-            ) {
-                items(quickTags) { tag ->
-                    AssistChip(
-                        onClick = {
-                            inputText = tag
-                            showQuickActions = false
-                        },
-                        label = { Text(tag, style = MaterialTheme.typography.labelSmall) }
-                    )
-                }
-            }
-        }
-
-        MorphingCapsuleChatBar(
-            inputText = inputText,
-            onInputChange = { inputText = it },
-            enabled = !uiState.isLoading && uiState.pendingToolCall == null,
-            isExpanded = isBarExpanded,
-            collapseTrigger = collapseTrigger,
-            onExpandedChange = { expanded ->
-                isBarExpanded = expanded
-                if (!expanded) showQuickActions = false
-            },
-            onAddClick = { showQuickActions = !showQuickActions },
-            onSendClick = {
-                val toSend = inputText.trim()
-                if (toSend.isNotEmpty()) {
-                    inputText = ""
-                    showQuickActions = false
-                    onSendMessage(toSend)
-                }
-            }
-        )
-        val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-        if (!imeVisible) {
-            Spacer(modifier = Modifier.navigationBarsPadding().height(76.dp))
-        }
     }
-}
-
-@Composable
-private fun MorphingCapsuleChatBar(
-    inputText: String,
-    onInputChange: (String) -> Unit,
-    enabled: Boolean,
-    isExpanded: Boolean,
-    collapseTrigger: Int,
-    onExpandedChange: (Boolean) -> Unit,
-    onAddClick: () -> Unit,
-    onSendClick: () -> Unit
-) {
-    val glass = LocalGlassPalette.current
-    val scope = rememberCoroutineScope()
-    val focusRequester = remember { FocusRequester() }
-    val widthProgress = remember { Animatable(if (isExpanded) 1f else 0f) }
-    val boxScaleX = remember { Animatable(1f) }
-    val boxScaleY = remember { Animatable(1f) }
-    val btnReveal = remember { Animatable(if (isExpanded) 1f else 0f) }
-    val btnScale = remember { Animatable(if (isExpanded) 1f else 0f) }
-    var animating by remember { mutableStateOf(false) }
-
-    fun expandWithBounce() {
-        if (isExpanded || animating) return
-        scope.launch {
-            animating = true
-            onExpandedChange(true)
-            // 1. Squish inward on capsule press
-            coroutineScope {
-                launch { boxScaleX.animateTo(0.88f, tween(80, easing = FastOutSlowInEasing)) }
-                launch { boxScaleY.animateTo(0.90f, tween(80, easing = FastOutSlowInEasing)) }
-            }
-            // 2. Bounce outward & expand horizontally into full chat box
-            coroutineScope {
-                launch { boxScaleX.animateTo(1.035f, spring(dampingRatio = 0.56f, stiffness = 460f)) }
-                launch { boxScaleY.animateTo(1.0f, spring(dampingRatio = 0.65f, stiffness = 460f)) }
-                launch { widthProgress.animateTo(1f, spring(dampingRatio = 0.58f, stiffness = 390f)) }
-            }
-            // 3. Settle box & pop/release the 2 side buttons cleanly without clipping
-            coroutineScope {
-                launch { boxScaleX.animateTo(1.0f, spring(dampingRatio = 0.62f, stiffness = 480f)) }
-                launch { btnReveal.animateTo(1f, spring(dampingRatio = 0.54f, stiffness = 430f)) }
-                launch { btnScale.animateTo(1f, spring(dampingRatio = 0.50f, stiffness = 440f)) }
-            }
-            animating = false
-            runCatching { focusRequester.requestFocus() }
-        }
-    }
-
-    fun collapseWithBounce() {
-        if (!isExpanded || animating) return
-        scope.launch {
-            animating = true
-            // 1. Buttons slightly expand outward, then tuck inside the chat box
-            btnScale.animateTo(1.14f, tween(85, easing = FastOutSlowInEasing))
-            coroutineScope {
-                launch { btnScale.animateTo(0f, tween(170, easing = FastOutSlowInEasing)) }
-                launch { btnReveal.animateTo(0f, tween(180, easing = FastOutSlowInEasing)) }
-            }
-            // 2. Chat box slightly expands, then shrinks with bounce back to capsule
-            coroutineScope {
-                launch { boxScaleX.animateTo(1.035f, tween(85, easing = FastOutSlowInEasing)) }
-                launch { boxScaleY.animateTo(1.04f, tween(85, easing = FastOutSlowInEasing)) }
-            }
-            coroutineScope {
-                launch { widthProgress.animateTo(0f, spring(dampingRatio = 0.60f, stiffness = 420f)) }
-                launch { boxScaleX.animateTo(1f, spring(dampingRatio = 0.58f, stiffness = 460f)) }
-                launch { boxScaleY.animateTo(1f, spring(dampingRatio = 0.58f, stiffness = 460f)) }
-            }
-            onExpandedChange(false)
-            animating = false
-        }
-    }
-
-    LaunchedEffect(collapseTrigger) {
-        if (collapseTrigger > 0 && isExpanded) {
-            collapseWithBounce()
-        }
-    }
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        val fullW = maxWidth
-        val btnSize = 46.dp
-        val gap = 8.dp
-        val collapsedW = 196.dp.coerceAtMost(fullW)
-        val expandedFieldW = (fullW - (btnSize * 2) - (gap * 2)).coerceAtLeast(160.dp)
-        val currentFieldW = androidx.compose.ui.unit.lerp(collapsedW, expandedFieldW, widthProgress.value.coerceIn(0f, 1.06f))
-
-        // Left Add (+) button — rendered unclipped so bounce overshoot never cuts off
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .size(btnSize)
-                .graphicsLayer {
-                    val s = btnScale.value.coerceAtLeast(0f)
-                    scaleX = s
-                    scaleY = s
-                    alpha = btnReveal.value.coerceIn(0f, 1f)
-                    translationX = (1f - btnReveal.value) * 28f
-                }
-        ) {
-            if (btnReveal.value > 0.02f) {
-                Surface(
-                    onClick = { if (enabled) onAddClick() },
-                    shape = CircleShape,
-                    color = glass.glassSurfaceElevated,
-                    border = BorderStroke(1.dp, glass.glassBorderTop),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Outlined.Add,
-                            contentDescription = "Quick Actions",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-        }
-
-        // Center morphing capsule <-> input box
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = glass.glassSurfaceElevated,
-            border = BorderStroke(1.dp, glass.glassBorderTop),
-            modifier = Modifier
-                .width(currentFieldW)
-                .graphicsLayer {
-                    scaleX = boxScaleX.value
-                    scaleY = boxScaleY.value
-                }
-                .then(
-                    if (!isExpanded) {
-                        Modifier.clickable(enabled = enabled) { expandWithBounce() }
-                    } else Modifier
-                )
-        ) {
-            if (!isExpanded && widthProgress.value < 0.25f) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        "বাংলায় লিখুন...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-            } else {
-                TextField(
-                    value = inputText,
-                    onValueChange = onInputChange,
-                    placeholder = { Text("বাংলায় লিখুন...") },
-                    maxLines = 4,
-                    enabled = enabled,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester)
-                )
-            }
-        }
-
-        // Right Send button — rendered unclipped so bounce overshoot never cuts off
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .size(btnSize)
-                .graphicsLayer {
-                    val s = btnScale.value.coerceAtLeast(0f)
-                    scaleX = s
-                    scaleY = s
-                    alpha = btnReveal.value.coerceIn(0f, 1f)
-                    translationX = -(1f - btnReveal.value) * 28f
-                }
-        ) {
-            if (btnReveal.value > 0.02f) {
-                FilledIconButton(
-                    onClick = onSendClick,
-                    enabled = inputText.isNotBlank() && enabled,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send")
-                }
-            }
-        }
     }
 }
 

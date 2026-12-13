@@ -1,4 +1,4 @@
-MessMate AI v2.0.37 (Kotlin Release)
-- Multi-stage bouncy morphing capsule chat bar (squish -> expand -> pop out Add & Send buttons)
-- Reverse collapse animation when tapping outside (buttons tuck in -> box bounces back to capsule)
-- Fixed side button clipping during spring overshoot
+MessMate AI v2.0.38 (Kotlin Release)
+- Restored full Bangla AI screen with left-swipe Chat History drawer, AI logo, and attachments
+- Lowered and slimmed the collapsed bottom capsule (104x36dp) with no placeholder text
+- Smooth 2-step collapse: inner text fades out before capsule folds cleanly
