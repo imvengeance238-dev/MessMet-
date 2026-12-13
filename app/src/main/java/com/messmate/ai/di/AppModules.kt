@@ -2,6 +2,8 @@ package com.messmate.ai.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.messmate.ai.BuildConfig
 import com.messmate.ai.data.local.MessMateDatabase
 import com.messmate.ai.data.local.dao.*
@@ -36,6 +38,21 @@ object AppModules {
         }
     }
 
+    private val migration1To2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("""CREATE TABLE ai_chat_sessions (
+                id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL,
+                createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL
+            )""")
+            db.execSQL("""CREATE TABLE ai_chat_messages (
+                id TEXT NOT NULL PRIMARY KEY, sessionId TEXT NOT NULL,
+                isUser INTEGER NOT NULL, text TEXT NOT NULL,
+                attachmentNames TEXT NOT NULL, createdAt INTEGER NOT NULL
+            )""")
+            db.execSQL("CREATE INDEX index_ai_chat_messages_sessionId ON ai_chat_messages(sessionId)")
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): MessMateDatabase {
@@ -43,7 +60,7 @@ object AppModules {
             context,
             MessMateDatabase::class.java,
             "messmate_ai.db"
-        ).fallbackToDestructiveMigration().build()
+        ).addMigrations(migration1To2).build()
     }
 
     @Provides fun provideUserDao(db: MessMateDatabase): UserDao = db.userDao()

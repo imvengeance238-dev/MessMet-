@@ -1,4 +1,4 @@
-MessMate AI v2.0.32
+MessMate AI v2.0.32 (Kotlin Release)
 - Redesigned Bangla AI with custom vector logo, distraction-free header, and left Room DB chat history drawer
 - Added morphing capsule prompt bar + left (+) bubble with Camera, Photos, and Files
 - Added specialist file preview cards (PDF, CSV, MD, TXT, Photos) with fade-out delete

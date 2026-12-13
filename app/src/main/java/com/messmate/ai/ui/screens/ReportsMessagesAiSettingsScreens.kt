@@ -96,12 +96,12 @@ import java.util.Locale
 fun ReportsScreen(
     monthKey: String,
     summary: MonthlyCalculationSummary,
-    purchases: List&lt;MarketPurchase&gt;,
-    payments: List&lt;Payment&gt;,
-    attendance: List&lt;AttendanceRecord&gt;,
-    otherExpenses: List&lt;OtherExpense&gt;,
-    snapshots: List&lt;MonthlySnapshot&gt;,
-    auditLogs: List&lt;AuditLog&gt;,
+    purchases: List<MarketPurchase>,
+    payments: List<Payment>,
+    attendance: List<AttendanceRecord>,
+    otherExpenses: List<OtherExpense>,
+    snapshots: List<MonthlySnapshot>,
+    auditLogs: List<AuditLog>,
     exportStatus: String?,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -191,10 +191,10 @@ fun PrivateMessagesScreen(
     isAdmin: Boolean,
     currentUserUid: String,
     currentUserName: String,
-    members: List&lt;Member&gt;,
-    conversations: List&lt;Conversation&gt;,
+    members: List<Member>,
+    conversations: List<Conversation>,
     selectedMemberUid: String?,
-    messages: List&lt;ChatMessage&gt;,
+    messages: List<ChatMessage>,
     onSelectConversation: (String) -> Unit,
     onClearSelection: () -> Unit,
     onSendMessage: (String, String, String) -> Unit,
@@ -556,10 +556,10 @@ fun BanglaAiLogo(
         val inner = w * 0.08f
         val star = Path().apply {
             moveTo(cx, cy - arm)
-            quadraticTo(cx + inner * 0.35f, cy - inner * 0.35f, cx + arm, cy)
-            quadraticTo(cx + inner * 0.35f, cy + inner * 0.35f, cx, cy + arm)
-            quadraticTo(cx - inner * 0.35f, cy + inner * 0.35f, cx - arm, cy)
-            quadraticTo(cx - inner * 0.35f, cy - inner * 0.35f, cx, cy - arm)
+            quadraticBezierTo(cx + inner * 0.35f, cy - inner * 0.35f, cx + arm, cy)
+            quadraticBezierTo(cx + inner * 0.35f, cy + inner * 0.35f, cx, cy + arm)
+            quadraticBezierTo(cx - inner * 0.35f, cy + inner * 0.35f, cx - arm, cy)
+            quadraticBezierTo(cx - inner * 0.35f, cy - inner * 0.35f, cx, cy - arm)
             close()
         }
         drawPath(star, color = Color.White)
@@ -584,8 +584,8 @@ fun BanglaAiLogo(
         // Subtle pulse wave at bottom
         val wave = Path().apply {
             moveTo(w * 0.24f, h * 0.80f)
-            quadraticTo(w * 0.38f, h * 0.74f, w * 0.50f, h * 0.80f)
-            quadraticTo(w * 0.62f, h * 0.86f, w * 0.76f, h * 0.80f)
+            quadraticBezierTo(w * 0.38f, h * 0.74f, w * 0.50f, h * 0.80f)
+            quadraticBezierTo(w * 0.62f, h * 0.86f, w * 0.76f, h * 0.80f)
         }
         drawPath(
             wave,
@@ -635,7 +635,7 @@ private fun AiAttachmentCard(
         label = "attFade"
     )
 
-    val triggerRemove = {
+    val triggerRemove: () -> Unit = {
         if (visible) {
             visible = false
             scope.launch {
@@ -801,7 +801,7 @@ private fun readAttachmentFromUri(context: android.content.Context, uri: Uri): A
 fun AiCommandParserScreen(
     isAdmin: Boolean,
     uiState: BanglaAiUiState,
-    sessions: List&lt;AiChatSessionEntity&gt; = emptyList(),
+    sessions: List<AiChatSessionEntity> = emptyList(),
     onBack: () -> Unit = {},
     onSendMessage: (String) -> Unit,
     onConfirmTool: () -> Unit,
@@ -1457,9 +1457,9 @@ fun AiCommandParserScreen(
 @Composable
 fun SettingsAndAdminScreen(
     mess: Mess?,
-    allMesses: List&lt;Mess&gt;,
+    allMesses: List<Mess>,
     userProfile: UserProfile?,
-    members: List&lt;Member&gt;,
+    members: List<Member>,
     isAdmin: Boolean,
     settings: AppSettings,
     onOpenProfile: () -> Unit,

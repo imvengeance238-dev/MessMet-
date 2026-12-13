@@ -13,7 +13,7 @@ data class UserProfileEntity(
     val phoneNumber: String,
     val photoUrl: String?,
     val activeMessId: String?,
-    val linkedProviders: List&lt;String&gt;,
+    val linkedProviders: List<String>,
     val profileCompleted: Boolean,
     val createdAt: Long,
     val updatedAt: Long
@@ -154,7 +154,7 @@ data class OtherExpenseEntity(
     val amount: Double,
     val dateIso: String,
     val sharingMethod: String,
-    val assignedMemberUids: List&lt;String&gt;,
+    val assignedMemberUids: List<String>,
     val customShares: Map<String, Double>,
     val notes: String,
     val createdByUid: String,

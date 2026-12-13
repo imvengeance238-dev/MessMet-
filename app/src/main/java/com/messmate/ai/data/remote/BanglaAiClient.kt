@@ -39,7 +39,7 @@ data class AiContextDto(
     val today: String,
     val language: String,
     val sessionId: String,
-    val members: List&lt;AiMemberDto&gt;
+    val members: List<AiMemberDto>
 )
 
 @Serializable
@@ -52,7 +52,7 @@ data class AiAttachmentDto(
 
 @Serializable
 data class AiChatRequestDto(
-    val messages: List&lt;AiChatMessageDto&gt;,
+    val messages: List<AiChatMessageDto>,
     val context: AiContextDto,
     val attachment: AiAttachmentDto? = null
 )

@@ -20,7 +20,7 @@ interface UserDao {
 @Dao
 interface MessDao {
     @Query("SELECT * FROM messes ORDER BY updatedAt DESC")
-    fun observeAllMesses(): Flow<List&lt;MessEntity&gt;>
+    fun observeAllMesses(): Flow<List<MessEntity>>
 
     @Query("SELECT * FROM messes WHERE id = :messId LIMIT 1")
     fun observeMess(messId: String): Flow<MessEntity?>
@@ -86,7 +86,7 @@ interface MemberDao {
 @Dao
 interface AttendanceDao {
     @Query("SELECT * FROM attendance WHERE messId = :messId AND dateIso LIKE :monthKey || '%'")
-    fun observeMonthAttendance(messId: String, monthKey: String): Flow<List&lt;AttendanceEntity&gt;>
+    fun observeMonthAttendance(messId: String, monthKey: String): Flow<List<AttendanceEntity>>
 
     @Query("SELECT * FROM attendance WHERE messId = :messId AND dateIso = :dateIso")
     fun observeDateAttendance(messId: String, dateIso: String): Flow<List<AttendanceEntity>>
@@ -107,7 +107,7 @@ interface AttendanceDao {
 @Dao
 interface MealRequestDao {
     @Query("SELECT COUNT(*) FROM meal_requests WHERE messId = :messId AND status = 'PENDING'")
-    fun observePendingRequestCount(messId: String): Flow&lt;Int&gt;
+    fun observePendingRequestCount(messId: String): Flow<Int>
 
     @Query("SELECT * FROM meal_requests WHERE messId = :messId ORDER BY createdAt DESC")
     fun observeAllRequests(messId: String): Flow<List<MealRequestEntity>>
@@ -128,7 +128,7 @@ interface MealRequestDao {
 @Dao
 interface MarketDao {
     @Query("SELECT * FROM market_purchases WHERE messId = :messId AND monthKey = :monthKey ORDER BY purchaseDateIso DESC, createdAt DESC")
-    fun observeMonthPurchases(messId: String, monthKey: String): Flow<List&lt;MarketPurchaseEntity&gt;>
+    fun observeMonthPurchases(messId: String, monthKey: String): Flow<List<MarketPurchaseEntity>>
 
     @Upsert
     suspend fun upsertPurchase(purchase: MarketPurchaseEntity)
@@ -173,7 +173,7 @@ interface ExpenseDao {
 @Dao
 interface PaymentDao {
     @Query("SELECT * FROM payments WHERE messId = :messId AND monthKey = :monthKey ORDER BY paymentDateIso DESC, createdAt DESC")
-    fun observeMonthPayments(messId: String, monthKey: String): Flow<List&lt;PaymentEntity&gt;>
+    fun observeMonthPayments(messId: String, monthKey: String): Flow<List<PaymentEntity>>
 
     @Query("SELECT * FROM payments WHERE messId = :messId AND memberUid = :memberUid ORDER BY paymentDateIso DESC")
     fun observeMemberPayments(messId: String, memberUid: String): Flow<List<PaymentEntity>>
@@ -188,7 +188,7 @@ interface PaymentDao {
 @Dao
 interface BillingDao {
     @Query("SELECT * FROM monthly_bills WHERE messId = :messId AND monthKey = :monthKey ORDER BY memberName ASC")
-    fun observeMonthBills(messId: String, monthKey: String): Flow<List&lt;MonthlyBillEntity&gt;>
+    fun observeMonthBills(messId: String, monthKey: String): Flow<List<MonthlyBillEntity>>
 
     @Query("SELECT * FROM monthly_bills WHERE messId = :messId AND memberUid = :memberUid ORDER BY monthKey DESC")
     fun observeMemberBills(messId: String, memberUid: String): Flow<List<MonthlyBillEntity>>
@@ -209,7 +209,7 @@ interface BillingDao {
 @Dao
 interface MessagingDao {
     @Query("SELECT * FROM conversations WHERE messId = :messId ORDER BY lastMessageAt DESC")
-    fun observeConversations(messId: String): Flow<List&lt;ConversationEntity&gt;>
+    fun observeConversations(messId: String): Flow<List<ConversationEntity>>
 
     @Query("SELECT * FROM conversations WHERE messId = :messId AND memberUid = :memberUid LIMIT 1")
     fun observeMemberConversation(messId: String, memberUid: String): Flow<ConversationEntity?>
@@ -251,7 +251,7 @@ interface MessagingDao {
 @Dao
 interface NotificationAndAuditDao {
     @Query("SELECT * FROM notifications WHERE messId = :messId AND recipientUid = :uid ORDER BY createdAt DESC LIMIT 50")
-    fun observeNotifications(messId: String, uid: String): Flow<List&lt;NotificationEntity&gt;>
+    fun observeNotifications(messId: String, uid: String): Flow<List<NotificationEntity>>
 
     @Upsert
     suspend fun upsertNotification(notification: NotificationEntity)
@@ -269,7 +269,7 @@ interface NotificationAndAuditDao {
 @Dao
 interface PendingSyncDao {
     @Query("SELECT * FROM pending_sync_operations WHERE status IN ('PENDING', 'ERROR') ORDER BY createdAt ASC")
-    suspend fun getQueuedOperations(): List&lt;PendingSyncOperationEntity&gt;
+    suspend fun getQueuedOperations(): List<PendingSyncOperationEntity>
 
     @Query("SELECT COUNT(*) FROM pending_sync_operations WHERE status IN ('PENDING', 'SYNCING', 'ERROR')")
     fun observePendingCount(): Flow<Int>
@@ -288,7 +288,7 @@ interface PendingSyncDao {
 @Dao
 interface AiChatDao {
     @Query("SELECT * FROM ai_chat_sessions ORDER BY updatedAt DESC")
-    fun observeSessions(): Flow<List&lt;AiChatSessionEntity&gt;>
+    fun observeSessions(): Flow<List<AiChatSessionEntity>>
 
     @Query("SELECT * FROM ai_chat_messages WHERE sessionId = :sessionId ORDER BY createdAt ASC")
     suspend fun getMessagesForSession(sessionId: String): List<AiChatMessageEntity>
