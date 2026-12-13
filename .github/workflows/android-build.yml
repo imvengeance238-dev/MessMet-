@@ -67,7 +67,14 @@ jobs:
           printf 'Permanent keystore SHA-1: %s\nPermanent keystore SHA-256: %s\n' "$sha1" "$sha256"
 
       - name: Run debug unit tests
-        run: ./gradlew testDebugUnitTest
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest 2>&1 | tee /tmp/android-test.log || {
+            message=$(tail -n 100 /tmp/android-test.log | python3 -c 'import sys; print(sys.stdin.read().replace("%", "%25").replace("\r", "").replace("\n", "%0A"))')
+            echo "::error::$message"
+            exit 1
+          }
 
       - name: Assemble debug APK
         run: ./gradlew assembleDebug
