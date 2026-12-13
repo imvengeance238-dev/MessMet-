@@ -21,6 +21,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -1077,12 +1079,12 @@ fun AiCommandParserScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(vertical = 12.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp)
                 ) {
                     item {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -1272,22 +1274,21 @@ fun AiCommandParserScreen(
                 }
             }
 
-            // Popover attachment menu (Camera / Photos / Files) above the + bubble
+            // Popover attachment menu (Camera / Photos / Files) stacked vertically above the + bubble
             AnimatedVisibility(
                 visible = showAttachMenu,
-                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.88f),
-                exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.88f)
+                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.88f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)),
+                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.88f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f))
             ) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = glass.glassSurfaceElevated,
                     border = BorderStroke(1.dp, glass.glassBorderTop),
-                    modifier = Modifier.padding(bottom = 2.dp)
+                    modifier = Modifier.padding(bottom = 4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.width(154.dp).padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Surface(
                             onClick = {
@@ -1300,12 +1301,13 @@ fun AiCommandParserScreen(
                                 }
                             },
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Outlined.CameraAlt, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                 Text("ক্যামেরা", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
@@ -1318,12 +1320,13 @@ fun AiCommandParserScreen(
                                 photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             },
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFF0EA5E9).copy(alpha = 0.14f)
+                            color = Color(0xFF0EA5E9).copy(alpha = 0.14f),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Outlined.PhotoLibrary, null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
                                 Text("ফটোজ", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
@@ -1336,12 +1339,13 @@ fun AiCommandParserScreen(
                                 filePickerLauncher.launch(arrayOf("*/*"))
                             },
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFF8B5CF6).copy(alpha = 0.14f)
+                            color = Color(0xFF8B5CF6).copy(alpha = 0.14f),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Outlined.AttachFile, null, tint = Color(0xFFA78BFA), modifier = Modifier.size(18.dp))
                                 Text("ফাইলস", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
@@ -1351,68 +1355,76 @@ fun AiCommandParserScreen(
                 }
             }
 
-            // Bottom Morphing Capsule Prompt Bar + Left (+) Bubble
-            val isExpanded = isInputFocused || inputText.isNotEmpty() || uiState.attachedFiles.isNotEmpty()
-            val capsuleEndPadding by animateDpAsState(
-                targetValue = if (isExpanded) 0.dp else 44.dp,
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = 440f),
-                label = "capsuleExpand"
-            )
+            // Bottom Morphing Liquid Capsule: centered compact pill when idle; liquid-expands (+) left, wide prompt center, and Send right when active
+            val isExpanded = isInputFocused || inputText.isNotEmpty() || uiState.attachedFiles.isNotEmpty() || showAttachMenu
             val plusRotation by animateFloatAsState(
                 targetValue = if (showAttachMenu) 45f else 0f,
                 animationSpec = spring(dampingRatio = 0.75f, stiffness = 500f),
                 label = "plusRot"
             )
 
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(end = capsuleEndPadding, bottom = 4.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(bottom = 4.dp),
+                contentAlignment = Alignment.Center
             ) {
-                // Separate (+) Bubble Button on the left
-                Surface(
-                    onClick = { showAttachMenu = !showAttachMenu },
-                    shape = CircleShape,
-                    color = if (showAttachMenu) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else glass.glassSurfaceElevated,
-                    border = BorderStroke(
-                        1.dp,
-                        if (showAttachMenu) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else glass.glassBorderTop
-                    ),
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Outlined.Add,
-                            contentDescription = "Attach",
-                            tint = if (showAttachMenu) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp).rotate(plusRotation)
-                        )
-                    }
-                }
-
-                // Morphing Capsule Prompt Box
-                Surface(
-                    shape = RoundedCornerShape(26.dp),
-                    color = glass.glassSurfaceElevated,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isExpanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else glass.glassBorderTop
-                    ),
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .animateContentSize(spring(dampingRatio = 0.78f, stiffness = 440f))
+                        .then(if (isExpanded) Modifier.fillMaxWidth() else Modifier.width(196.dp))
+                        .animateContentSize(spring(dampingRatio = 0.80f, stiffness = 460f)),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    AnimatedVisibility(
+                        visible = isExpanded,
+                        enter = fadeIn(tween(180)) + expandHorizontally(spring(dampingRatio = 0.78f, stiffness = 460f)) + scaleIn(initialScale = 0.75f),
+                        exit = fadeOut(tween(140)) + shrinkHorizontally(tween(160)) + scaleOut(targetScale = 0.75f)
+                    ) {
+                        Surface(
+                            onClick = { showAttachMenu = !showAttachMenu },
+                            shape = CircleShape,
+                            color = if (showAttachMenu) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else glass.glassSurfaceElevated,
+                            border = BorderStroke(
+                                1.dp,
+                                if (showAttachMenu) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else glass.glassBorderTop
+                            ),
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Outlined.Add,
+                                    contentDescription = "Attach",
+                                    tint = if (showAttachMenu) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(22.dp).rotate(plusRotation)
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(26.dp),
+                        color = glass.glassSurfaceElevated,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isExpanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else glass.glassBorderTop
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .animateContentSize(spring(dampingRatio = 0.80f, stiffness = 460f))
                     ) {
                         TextField(
                             value = inputText,
                             onValueChange = { inputText = it },
-                            placeholder = { Text("বাংলায় লিখুন...", maxLines = 1) },
+                            placeholder = {
+                                Text(
+                                    "বাংলায় লিখুন...",
+                                    maxLines = 1,
+                                    textAlign = if (isExpanded) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            },
                             maxLines = if (isExpanded) 5 else 1,
                             enabled = !uiState.isLoading && uiState.pendingToolCall == null,
                             colors = TextFieldDefaults.colors(
@@ -1424,28 +1436,29 @@ fun AiCommandParserScreen(
                                 disabledIndicatorColor = Color.Transparent
                             ),
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .onFocusChanged { isInputFocused = it.isFocused }
                         )
-                        AnimatedVisibility(
-                            visible = isExpanded,
-                            enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.8f),
-                            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.8f)
+                    }
+
+                    AnimatedVisibility(
+                        visible = isExpanded,
+                        enter = fadeIn(tween(180)) + expandHorizontally(spring(dampingRatio = 0.78f, stiffness = 460f)) + scaleIn(initialScale = 0.75f),
+                        exit = fadeOut(tween(140)) + shrinkHorizontally(tween(160)) + scaleOut(targetScale = 0.75f)
+                    ) {
+                        FilledIconButton(
+                            onClick = {
+                                val toSend = inputText.trim()
+                                if (toSend.isNotEmpty() || uiState.attachedFiles.isNotEmpty()) {
+                                    inputText = ""
+                                    showAttachMenu = false
+                                    onSendMessage(toSend)
+                                }
+                            },
+                            enabled = (inputText.isNotBlank() || uiState.attachedFiles.isNotEmpty()) && !uiState.isLoading && uiState.pendingToolCall == null,
+                            modifier = Modifier.size(48.dp)
                         ) {
-                            FilledIconButton(
-                                onClick = {
-                                    val toSend = inputText.trim()
-                                    if (toSend.isNotEmpty() || uiState.attachedFiles.isNotEmpty()) {
-                                        inputText = ""
-                                        showAttachMenu = false
-                                        onSendMessage(toSend)
-                                    }
-                                },
-                                enabled = (inputText.isNotBlank() || uiState.attachedFiles.isNotEmpty()) && !uiState.isLoading && uiState.pendingToolCall == null,
-                                modifier = Modifier.padding(end = 4.dp).size(40.dp)
-                            ) {
-                                Icon(Icons.Outlined.Send, contentDescription = "Send", modifier = Modifier.size(18.dp))
-                            }
+                            Icon(Icons.Outlined.Send, contentDescription = "Send", modifier = Modifier.size(20.dp))
                         }
                     }
                 }

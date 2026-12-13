@@ -271,7 +271,7 @@ class DashboardViewModel @Inject constructor(
                 bazarMorningSent = morningSent,
                 bazarAfternoonSent = afternoonSent
             )
-        }.debounce(60).distinctUntilChanged().flowOn(Dispatchers.Default)
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
     }
 }
 

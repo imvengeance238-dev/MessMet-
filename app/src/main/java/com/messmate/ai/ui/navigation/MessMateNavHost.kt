@@ -329,6 +329,34 @@ private fun AuthenticatedMainScaffold(
     val sharedBillsVm: PaymentsAndBillingViewModel = hiltViewModel()
     val sharedMsgVm: MessagingViewModel = hiltViewModel()
 
+    val hotDashState by remember(messId, userUid, monthKey) {
+        sharedDashVm.observeDashboard(messId, userUid, monthKey)
+    }.collectAsStateWithLifecycle(initialValue = DashboardUiState(monthKey = monthKey))
+    val hotAllMembers by remember(messId) {
+        sharedMarketVm.observeMembers(messId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val hotMarketPurchases by remember(messId, monthKey) {
+        sharedMarketVm.observePurchases(messId, monthKey)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val hotBillsSummary by remember(messId, monthKey) {
+        sharedBillsVm.observeCalculation(messId, monthKey)
+    }.collectAsStateWithLifecycle(
+        initialValue = MonthlyCalculationSummary(monthKey, 0.0, 0.0, 0.0, 500.0, 0.0, 0.0, emptyList())
+    )
+    val hotBillsSnapshot by remember(messId, monthKey) {
+        sharedBillsVm.observeSnapshot(messId, monthKey)
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val hotAdminInbox by remember(messId) {
+        sharedMsgVm.observeAdminInbox(messId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val hotAttDateIso by sharedAttVm.selectedDateIso.collectAsStateWithLifecycle()
+    val hotAttDateAttendance by remember(messId, hotAttDateIso) {
+        sharedAttVm.observeDateAttendance(messId, hotAttDateIso)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val hotAllRequests by remember(messId) {
+        sharedAttVm.observeAllRequests(messId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+
     var showQuickMenu by remember { mutableStateOf(false) }
 
     val topLevelRoutes = setOf("dashboard", "attendance", "market", "bills", "messages")
@@ -661,7 +689,7 @@ private fun AuthenticatedMainScaffold(
                 composable("dashboard") {
                     val cardKeys = remember { HashSet<Int>() }
                     CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
-                    val dashState by remember(messId, userUid, monthKey) { sharedDashVm.observeDashboard(messId, userUid, monthKey) }.collectAsStateWithLifecycle(initialValue = DashboardUiState(monthKey = monthKey))
+                    val dashState = hotDashState
                     val dashAttVm = sharedAttVm
                     val dashMsgVm = sharedMsgVm
                     DashboardScreen(
@@ -763,11 +791,11 @@ private fun AuthenticatedMainScaffold(
                 }
 
                 composable("attendance") {
-                    val vm: AttendanceAndRequestsViewModel = hiltViewModel()
-                    val dateIso by vm.selectedDateIso.collectAsStateWithLifecycle()
-                    val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
-                    val attendance by remember(messId, dateIso) { vm.observeDateAttendance(messId, dateIso) }.collectAsStateWithLifecycle(emptyList())
-                    val requests by remember(messId) { vm.observeAllRequests(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val vm = sharedAttVm
+                    val dateIso = hotAttDateIso
+                    val members = hotAllMembers
+                    val attendance = hotAttDateAttendance
+                    val requests = hotAllRequests
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
 
                     AttendanceScreen(
@@ -799,8 +827,8 @@ private fun AuthenticatedMainScaffold(
                     val cardKeys = remember { HashSet<Int>() }
                     CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
                     val vm = sharedMarketVm
-                    val purchases by remember(messId, monthKey) { vm.observePurchases(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
-                    val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val purchases = hotMarketPurchases
+                    val members = hotAllMembers
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
 
                     MarketScreen(
@@ -876,8 +904,8 @@ private fun AuthenticatedMainScaffold(
                     val cardKeys = remember { HashSet<Int>() }
                     CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
                     val vm = sharedBillsVm
-                    val summary by remember(messId, monthKey) { vm.observeCalculation(messId, monthKey) }.collectAsStateWithLifecycle(MonthlyCalculationSummary(monthKey, 0.0, 0.0, 0.0, 500.0, 0.0, 0.0, emptyList()))
-                    val snapshot by remember(messId, monthKey) { vm.observeSnapshot(messId, monthKey) }.collectAsStateWithLifecycle(null)
+                    val summary = hotBillsSummary
+                    val snapshot = hotBillsSnapshot
                     val validation by vm.closingValidation.collectAsStateWithLifecycle()
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
 
@@ -904,8 +932,8 @@ private fun AuthenticatedMainScaffold(
                     val cardKeys = remember { HashSet<Int>() }
                     CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
                     val vm = sharedMsgVm
-                    val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
-                    val conversations by remember(messId) { vm.observeAdminInbox(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val members = hotAllMembers
+                    val conversations = hotAdminInbox
                     var selectedMemberUid by remember { mutableStateOf<String?>(null) }
                     val threadMemberUid = if (isAdmin) selectedMemberUid else userUid
                     val messages by remember(messId, threadMemberUid) {
