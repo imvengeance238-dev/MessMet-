@@ -1,4 +1,6 @@
-MessMate AI v2.0.39 (Kotlin Release)
-- Directional liquid jelly touch & stretch on all buttons and attachment controls
-- Bouncy capsule collapse where (+) and Send balls expand slightly and tuck into the prompt box
-- Narrow vertical Liquid Glass attachment pill with 3 round Liquid Glass buttons (Camera, Photos, Files) anchored cleanly above the prompt box regardless of text height
+MessMate AI v2.0.40 (Kotlin Release)
+- 3-step sequential bouncy capsule expansion (prompt box overshoots & settles first, then side buttons release & bounce)
+- Corner-aware squish/flatten elasticLiquidTouch on tap & hold across AI & Home buttons
+- Dedicated middle-chat swipe for Chat History drawer & 3-line Menu icon on top-left
+- Home '+' quick menu matches AI attachment bouncy animation
+- Home 'বাংলা AI সহকারী' button press-sink & full-screen expand morph into AI chat
