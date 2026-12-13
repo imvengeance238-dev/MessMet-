@@ -1,5 +1,6 @@
-MessMate AI v2.0.34 (Kotlin Release)
-- New Bangla AI speech-bubble icon across AI screen
-- Fixed AI top bar alignment (shifted to top without double status bar padding)
-- Compact dormant bottom capsule (no placeholder text when idle, expands smoothly on tap)
-- Centered blurred-background file preview popup for PDF, TXT/MD/Code, Images, and HTML (Chrome or Code)
+MessMate AI v2.0.35 (Kotlin Release)
+- Fixed Bangla AI mini-capsule tap-to-expand and keyboard focus race condition
+- Removed top-left 3-line menu icon on AI screen; added one-time fresh-install swipe-right drawer hint
+- Redesigned Bangla AI Send button with Liquid Glass gradient styling
+- Added separate configurable cutoff times for Breakfast, Lunch, and Dinner with hard-block popup after cutoff
+- Replaced AI shortcut in floating + quick menu with Meal Cutoff ("কাট-অফ টাইম")

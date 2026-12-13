@@ -265,6 +265,14 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { settingsDataStore.setMealCutoffHour(hour) }
     }
 
+    fun setMealCutoffs(breakfastMin: Int, lunchMin: Int, dinnerMin: Int) {
+        viewModelScope.launch { settingsDataStore.setMealCutoffs(breakfastMin, lunchMin, dinnerMin) }
+    }
+
+    fun markAiSwipeHintSeen() {
+        viewModelScope.launch { settingsDataStore.setHasSeenAiSwipeHint(true) }
+    }
+
     fun setAdminPaymentNumber(number: String) {
         viewModelScope.launch { settingsDataStore.setAdminPaymentNumber(number) }
     }

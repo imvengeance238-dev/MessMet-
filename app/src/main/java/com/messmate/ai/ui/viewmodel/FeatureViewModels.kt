@@ -1023,25 +1023,35 @@ class AiParserViewModel @Inject constructor(
                 if (mealsArr.isEmpty()) {
                     return "[TOOL_RESULT tool=\"send_meal_off_request\" status=\"error\"] No valid meals specified."
                 }
+                val currentSettings = settingsDataStore.settingsFlow.first()
                 val start = runCatching { LocalDate.parse(fromStr) }.getOrElse { LocalDate.now() }
                 val end = runCatching { LocalDate.parse(toStr) }.getOrElse { start }
                 var d = start
                 var count = 0
+                val blockedList = mutableListOf<String>()
                 while (!d.isAfter(end) && count < 42) {
                     for (m in mealsArr) {
-                        val res = operationsRepository.submitMealCancellationRequest(
-                            messId = messId,
-                            memberUid = userUid,
-                            memberName = userName,
-                            dateIso = d.toString(),
-                            mealPeriod = m,
-                            reason = reason
-                        )
-                        if (res.isSuccess) count++
+                        if (isMealCutoffPassed(d.toString(), m, currentSettings)) {
+                            blockedList.add("${m.displayName} ($d, cutoff ${formatCutoffTime(currentSettings.cutoffMinutesFor(m))})")
+                        } else {
+                            val res = operationsRepository.submitMealCancellationRequest(
+                                messId = messId,
+                                memberUid = userUid,
+                                memberName = userName,
+                                dateIso = d.toString(),
+                                mealPeriod = m,
+                                reason = reason
+                            )
+                            if (res.isSuccess) count++
+                        }
                     }
                     d = d.plusDays(1)
                 }
-                "[TOOL_RESULT tool=\"send_meal_off_request\" status=\"success\"] Sent $count meal cancellation request(s) to Admin ($fromStr to $toStr)."
+                if (count == 0 && blockedList.isNotEmpty()) {
+                    return "[TOOL_RESULT tool=\"send_meal_off_request\" status=\"error\"] Cutoff time passed for: ${blockedList.joinToString(", ")}. Requests cannot be sent to Admin after cutoff; user can request for tomorrow."
+                }
+                val blockedNote = if (blockedList.isNotEmpty()) " Skipped past-cutoff: ${blockedList.joinToString(", ")}." else ""
+                "[TOOL_RESULT tool=\"send_meal_off_request\" status=\"success\"] Sent $count meal cancellation request(s) to Admin ($fromStr to $toStr).$blockedNote"
             }
 
             "add_payment" -> {

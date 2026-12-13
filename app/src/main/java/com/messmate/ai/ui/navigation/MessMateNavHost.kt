@@ -358,6 +358,7 @@ private fun AuthenticatedMainScaffold(
     }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     var showQuickMenu by remember { mutableStateOf(false) }
+    var showQuickCutoffDialog by remember { mutableStateOf(false) }
 
     val topLevelRoutes = setOf("dashboard", "attendance", "market", "bills", "messages")
     val isTopLevel = currentRoute in topLevelRoutes
@@ -699,6 +700,7 @@ private fun AuthenticatedMainScaffold(
                         dashboard = dashState,
                         showHandoverReminder = session.showMonthEndHandoverReminder,
                         mealCutoffHour = session.settings.mealCutoffHour,
+                        appSettings = session.settings,
                         onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
                         onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
                         onRegisterTourTarget = { k, r -> if (showManualAppTour && tourTargets[k] != r) tourTargets[k] = r },
@@ -807,6 +809,7 @@ private fun AuthenticatedMainScaffold(
                         currentUserUid = userUid,
                         feedback = feedback,
                         mealCutoffHour = session.settings.mealCutoffHour,
+                        appSettings = session.settings,
                         onAddGuestMeal = { targetUid, targetName, period, count ->
                             vm.setGuestMeals(messId, userUid, userName, targetUid, targetName, dateIso, period, count)
                         },
@@ -1040,6 +1043,8 @@ private fun AuthenticatedMainScaffold(
                         onLoadSession = vm::loadSession,
                         onDeleteSession = vm::deleteSession,
                         onDismissError = vm::dismissError,
+                        hasSeenAiSwipeHint = session.settings.hasSeenAiSwipeHint,
+                        onMarkAiSwipeHintSeen = mainViewModel::markAiSwipeHintSeen,
                         onAddAttachment = vm::addAttachment,
                         onRemoveAttachment = vm::removeAttachment
                     )
@@ -1071,6 +1076,7 @@ private fun AuthenticatedMainScaffold(
                         onReducedMotionChange = mainViewModel::setReducedMotion,
                         onNotificationsChange = mainViewModel::setNotificationsEnabled,
                         onMealCutoffHourChange = mainViewModel::setMealCutoffHour,
+                        onMealCutoffsChange = mainViewModel::setMealCutoffs,
                         onAdminPaymentNumberChange = mainViewModel::setAdminPaymentNumber,
                         onLinkGoogle = { authViewModel.linkGoogleAccount(context) },
                         onSetLinkedPassword = authViewModel::setOrLinkPassword,
@@ -1119,7 +1125,7 @@ private fun AuthenticatedMainScaffold(
                     Triple("payments", s.payments, Icons.Outlined.Payments),
                     Triple("members", s.members, Icons.Outlined.Groups),
                     Triple("expenses", s.expenses, Icons.Outlined.ReceiptLong),
-                    Triple("ai_parser", s.offlineAi, Icons.Outlined.AutoAwesome),
+                    Triple("cutoff_settings", if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA) "কাট-অফ টাইম" else "Meal Cutoff", Icons.Outlined.Schedule),
                     Triple("reports", s.reports, Icons.Outlined.Assessment),
                     Triple("settings", s.settingsTitle, Icons.Outlined.Settings),
                     Triple("profile", s.profileTitle, Icons.Outlined.Person)
@@ -1150,7 +1156,11 @@ private fun AuthenticatedMainScaffold(
                                 Surface(
                                     onClick = {
                                         showQuickMenu = false
-                                        navController.navigate(route) { launchSingleTop = true }
+                                        if (route == "cutoff_settings") {
+                                            showQuickCutoffDialog = true
+                                        } else {
+                                            navController.navigate(route) { launchSingleTop = true }
+                                        }
                                     },
                                     shape = RoundedCornerShape(18.dp),
                                     color = glass.glassSurface.copy(alpha = 0.72f),
@@ -1167,7 +1177,7 @@ private fun AuthenticatedMainScaffold(
                                         Icon(
                                             icon,
                                             contentDescription = label,
-                                            tint = if (route == "ai_parser") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            tint = if (route == "cutoff_settings") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.size(22.dp)
                                         )
                                         Text(
@@ -1184,6 +1194,24 @@ private fun AuthenticatedMainScaffold(
                     }
                 }
             }
+        }
+
+        if (showQuickCutoffDialog) {
+            PerMealCutoffDialog(
+                settings = session.settings,
+                isAdmin = isAdmin,
+                onSave = { b, l, d ->
+                    mainViewModel.setMealCutoffs(b, l, d)
+                    showQuickCutoffDialog = false
+                    mainViewModel.showBannerToast(
+                        if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA)
+                            "মিল কাট-অফ টাইম আপডেট হয়েছে"
+                        else
+                            "Meal cutoff times updated"
+                    )
+                },
+                onDismiss = { showQuickCutoffDialog = false }
+            )
         }
 
         if (showManualAppTour) {

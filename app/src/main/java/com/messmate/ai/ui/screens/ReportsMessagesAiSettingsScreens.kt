@@ -78,6 +78,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -825,11 +833,16 @@ fun AiCommandParserScreen(
     onLoadSession: (String) -> Unit = {},
     onDeleteSession: (String) -> Unit = {},
     onDismissError: () -> Unit,
+    hasSeenAiSwipeHint: Boolean = true,
+    onMarkAiSwipeHintSeen: () -> Unit = {},
     onAddAttachment: (AiAttachmentDto) -> Unit = {},
     onRemoveAttachment: (Int) -> Unit = {}
 ) {
     var inputText by remember { mutableStateOf("") }
     var isInputFocused by remember { mutableStateOf(false) }
+    var isCapsuleExpanded by remember { mutableStateOf(false) }
+    var hadFocusOnce by remember { mutableStateOf(false) }
+    val keyboardController = LocalSoftwareKeyboardController.current
     var showAttachMenu by remember { mutableStateOf(false) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var previewAttachment by remember { mutableStateOf<AiAttachmentDto?>(null) }
@@ -1012,17 +1025,6 @@ fun AiCommandParserScreen(
                 ) {
                     IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
-                    Surface(
-                        onClick = { scope.launch { drawerState.open() } },
-                        shape = CircleShape,
-                        color = glass.glassSurfaceElevated,
-                        border = BorderStroke(1.dp, glass.glassBorderTop),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.Menu, contentDescription = "History", modifier = Modifier.size(19.dp))
-                        }
                     }
                 }
 
@@ -1389,13 +1391,76 @@ fun AiCommandParserScreen(
                 }
             }
 
-            // Bottom Morphing Liquid Capsule: centered compact pill when idle; liquid-expands (+) left, wide prompt center, and Send right when active
-            val isExpanded = isInputFocused || inputText.isNotEmpty() || uiState.attachedFiles.isNotEmpty() || showAttachMenu
+            LaunchedEffect(drawerState.isOpen) {
+                if (drawerState.isOpen && !hasSeenAiSwipeHint) {
+                    onMarkAiSwipeHintSeen()
+                }
+            }
+
+            if (!hasSeenAiSwipeHint) {
+                val hintInf = rememberInfiniteTransition(label = "swipe_hint")
+                val slideDp by hintInf.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 28f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(950, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "swipe_dx"
+                )
+                Surface(
+                    onClick = { onMarkAiSwipeHintSeen() },
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(modifier = Modifier.width(48.dp), contentAlignment = Alignment.CenterStart) {
+                            Icon(
+                                Icons.AutoMirrored.Outlined.ArrowForward,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.offset(x = slideDp.dp).size(20.dp)
+                            )
+                        }
+                        Text(
+                            "চ্যাট হিস্ট্রি দেখতে বাম থেকে ডানে সোয়াইপ করুন",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            "বুঝেছি",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            // Bottom Morphing Liquid Capsule: centered compact pill when idle; liquid-expands (+) left, wide prompt center, and Aurora Send right when active
+            val isExpanded = isCapsuleExpanded || isInputFocused || inputText.isNotEmpty() || uiState.attachedFiles.isNotEmpty() || showAttachMenu
             val plusRotation by animateFloatAsState(
                 targetValue = if (showAttachMenu) 45f else 0f,
                 animationSpec = spring(dampingRatio = 0.75f, stiffness = 500f),
                 label = "plusRot"
             )
+
+            LaunchedEffect(isCapsuleExpanded) {
+                if (isCapsuleExpanded) {
+                    delay(45)
+                    runCatching {
+                        focusRequester.requestFocus()
+                        keyboardController?.show()
+                    }
+                }
+            }
 
             Box(
                 modifier = Modifier
@@ -1407,31 +1472,28 @@ fun AiCommandParserScreen(
                 if (!isExpanded) {
                     Surface(
                         onClick = {
-                            isInputFocused = true
-                            scope.launch {
-                                delay(60)
-                                runCatching { focusRequester.requestFocus() }
-                            }
+                            hadFocusOnce = false
+                            isCapsuleExpanded = true
                         },
                         shape = RoundedCornerShape(50),
                         color = glass.glassSurfaceElevated,
-                        border = BorderStroke(1.dp, glass.glassBorderTop),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)),
                         modifier = Modifier
-                            .width(108.dp)
-                            .height(40.dp)
+                            .width(124.dp)
+                            .height(42.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxSize(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
-                            BanglaAiLogo(size = 22.dp)
+                            BanglaAiLogo(size = 20.dp)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
+                            Text(
+                                "লিখুন...",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -1488,23 +1550,58 @@ fun AiCommandParserScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .focusRequester(focusRequester)
-                                    .onFocusChanged { isInputFocused = it.isFocused }
+                                    .onFocusChanged { fs ->
+                                        isInputFocused = fs.isFocused
+                                        if (fs.isFocused) {
+                                            hadFocusOnce = true
+                                        } else if (hadFocusOnce && inputText.isEmpty() && uiState.attachedFiles.isEmpty() && !showAttachMenu) {
+                                            isCapsuleExpanded = false
+                                            hadFocusOnce = false
+                                        }
+                                    }
                             )
                         }
 
-                        FilledIconButton(
+                        val canSend = (inputText.isNotBlank() || uiState.attachedFiles.isNotEmpty()) && !uiState.isLoading && uiState.pendingToolCall == null
+                        Surface(
                             onClick = {
-                                val toSend = inputText.trim()
-                                if (toSend.isNotEmpty() || uiState.attachedFiles.isNotEmpty()) {
+                                if (canSend) {
+                                    val toSend = inputText.trim()
                                     inputText = ""
                                     showAttachMenu = false
                                     onSendMessage(toSend)
                                 }
                             },
-                            enabled = (inputText.isNotBlank() || uiState.attachedFiles.isNotEmpty()) && !uiState.isLoading && uiState.pendingToolCall == null,
-                            modifier = Modifier.size(48.dp)
+                            enabled = canSend,
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color.Transparent,
+                            border = BorderStroke(
+                                1.dp,
+                                if (canSend) Color.White.copy(alpha = 0.42f) else glass.glassBorderTop
+                            ),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    if (canSend) {
+                                        Brush.linearGradient(
+                                            listOf(Color(0xFF0D9488), Color(0xFF14B8A6), Color(0xFF38BDF8))
+                                        )
+                                    } else {
+                                        Brush.linearGradient(
+                                            listOf(glass.glassSurfaceElevated, glass.glassSurfaceElevated)
+                                        )
+                                    }
+                                )
                         ) {
-                            Icon(Icons.Outlined.Send, contentDescription = "Send", modifier = Modifier.size(20.dp))
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = "Send",
+                                    tint = if (canSend) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -1775,6 +1872,7 @@ fun SettingsAndAdminScreen(
     onReducedMotionChange: (Boolean) -> Unit,
     onNotificationsChange: (Boolean) -> Unit,
     onMealCutoffHourChange: (Int) -> Unit = {},
+    onMealCutoffsChange: (Int, Int, Int) -> Unit = { _, _, _ -> },
     onAdminPaymentNumberChange: (String) -> Unit = {},
     onLinkGoogle: () -> Unit,
     onSetLinkedPassword: (String) -> Unit,
@@ -1912,7 +2010,7 @@ fun SettingsAndAdminScreen(
                     SettingsRowItem(
                         icon = Icons.Outlined.Schedule,
                         title = if (settings.language == AppLanguage.BANGLA) "মিল রিকোয়েস্ট কাট-অফ সময়" else "Meal Request Cutoff Hour",
-                        subtitle = "${settings.mealCutoffHour}:00",
+                        subtitle = if (settings.language == AppLanguage.BANGLA) "সকাল ${formatCutoffTime(settings.breakfastCutoffMinutes)} • দুপুর ${formatCutoffTime(settings.lunchCutoffMinutes)} • রাত ${formatCutoffTime(settings.dinnerCutoffMinutes)}" else "B ${formatCutoffTime(settings.breakfastCutoffMinutes)} • L ${formatCutoffTime(settings.lunchCutoffMinutes)} • D ${formatCutoffTime(settings.dinnerCutoffMinutes)}",
                         onClick = { showCutoffDialog = true }
                     )
                     HorizontalDivider()
@@ -2270,33 +2368,15 @@ fun SettingsAndAdminScreen(
     }
 
     if (showCutoffDialog) {
-        val isBn = settings.language == AppLanguage.BANGLA
-        GlassModalDialog(onDismissRequest = { showCutoffDialog = false }) {
-            Text(
-                if (isBn) "মিল রিকোয়েস্ট কাট-অফ সময়" else "Meal Request Cutoff Hour",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            listOf(8, 9, 10, 11, 12, 16, 18).forEach { hr ->
-                val selected = settings.mealCutoffHour == hr
-                Surface(
-                    onClick = {
-                        onMealCutoffHourChange(hr)
-                        showCutoffDialog = false
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
-                ) {
-                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = selected, onClick = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("$hr:00")
-                    }
-                }
-            }
-        }
+        PerMealCutoffDialog(
+            settings = settings,
+            isAdmin = isAdmin,
+            onSave = { bMin, lMin, dMin ->
+                onMealCutoffsChange(bMin, lMin, dMin)
+                showCutoffDialog = false
+            },
+            onDismiss = { showCutoffDialog = false }
+        )
     }
 
     if (showPaymentNumDialog) {
@@ -2329,4 +2409,115 @@ fun SettingsAndAdminScreen(
         }
     }
 
+}
+
+
+@Composable
+fun PerMealCutoffDialog(
+    settings: AppSettings,
+    isAdmin: Boolean,
+    onSave: (Int, Int, Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val isBn = settings.language == AppLanguage.BANGLA
+    val glass = LocalGlassPalette.current
+    var bMin by remember(settings.breakfastCutoffMinutes) { mutableIntStateOf(settings.breakfastCutoffMinutes) }
+    var lMin by remember(settings.lunchCutoffMinutes) { mutableIntStateOf(settings.lunchCutoffMinutes) }
+    var dMin by remember(settings.dinnerCutoffMinutes) { mutableIntStateOf(settings.dinnerCutoffMinutes) }
+
+    GlassModalDialog(onDismissRequest = onDismiss) {
+        Text(
+            if (isBn) "মিল কাট-অফ সময়" else "Meal Cutoff Times",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            if (isBn) {
+                if (isAdmin) "প্রতিটি বেলার মিল বন্ধের শেষ সময় নির্ধারণ করুন। এই সময়ের পর ওই দিনের রিকোয়েস্ট ব্লক থাকবে।"
+                else "এই সময়ের পর আজকের ওই বেলার মিল অফ রিকোয়েস্ট পাঠানো যাবে না; তবে পরের দিনের জন্য পাঠানো যাবে।"
+            } else {
+                if (isAdmin) "Set the cutoff time for each meal. Requests after cutoff are blocked for that day."
+                else "Requests after a meal's cutoff are blocked for today, but allowed for tomorrow."
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        val rows = listOf(
+            Triple(if (isBn) "সকালের মিল (০.৫)" else "Breakfast (0.5)", bMin, { v: Int -> bMin = v }),
+            Triple(if (isBn) "দুপুরের মিল (১.০)" else "Lunch (1.0)", lMin, { v: Int -> lMin = v }),
+            Triple(if (isBn) "রাতের মিল (০.৫)" else "Dinner (0.5)", dMin, { v: Int -> dMin = v })
+        )
+        val todayIso = remember { java.time.LocalDate.now().toString() }
+        val periodOrder = listOf(MealPeriod.BREAKFAST, MealPeriod.LUNCH, MealPeriod.DINNER)
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            rows.forEachIndexed { idx, (label, mins, setter) ->
+                val period = periodOrder[idx]
+                val passedToday = isMealCutoffPassed(todayIso, period, settings)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = glass.glassSurfaceElevated,
+                    border = BorderStroke(1.dp, glass.glassBorderTop),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            if (!isAdmin) {
+                                Text(
+                                    if (passedToday) (if (isBn) "আজকের সময় শেষ" else "Closed for today")
+                                    else (if (isBn) "আজকের জন্য খোলা" else "Open for today"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (passedToday) glass.negative else glass.positive
+                                )
+                            }
+                        }
+                        if (isAdmin) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                OutlinedButton(
+                                    onClick = { setter((mins - 30).coerceAtLeast(0)) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) { Text("-30m", style = MaterialTheme.typography.labelSmall) }
+                                Text(
+                                    formatCutoffTime(mins),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                OutlinedButton(
+                                    onClick = { setter((mins + 30).coerceAtMost(23 * 60 + 30)) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) { Text("+30m", style = MaterialTheme.typography.labelSmall) }
+                            }
+                        } else {
+                            Text(
+                                formatCutoffTime(mins),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        if (isAdmin) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                GlassPillButton(text = if (isBn) "বাতিল" else "Cancel", primary = false, onClick = onDismiss, modifier = Modifier.weight(1f))
+                GlassPillButton(text = if (isBn) "সেভ করুন" else "Save", primary = true, onClick = { onSave(bMin, lMin, dMin) }, modifier = Modifier.weight(1f))
+            }
+        } else {
+            GlassPillButton(text = if (isBn) "ঠিক আছে" else "OK", primary = true, onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+        }
+    }
 }
