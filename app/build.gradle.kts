@@ -20,8 +20,8 @@ android {
         applicationId = "com.messmate.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "2.0.27"
+        versionCode = 39
+        versionName = "2.0.37"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

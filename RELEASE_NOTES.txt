@@ -1,3 +1,4 @@
-MessMate AI v2.0.27 (Kotlin Release)
-- Bangla AI Chat screen now matches Private Messages 1-to-1 (capsule input bar, timestamps, ticks, long-press copy)
-- Login-style snappy spring bounce (dampingRatio = 0.54f) applied to card entrance & touch across the app
+MessMate AI v2.0.37 (Kotlin Release)
+- Multi-stage bouncy morphing capsule chat bar (squish -> expand -> pop out Add & Send buttons)
+- Reverse collapse animation when tapping outside (buttons tuck in -> box bounces back to capsule)
+- Fixed side button clipping during spring overshoot

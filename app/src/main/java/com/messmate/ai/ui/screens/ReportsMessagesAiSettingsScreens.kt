@@ -47,6 +47,7 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -75,6 +76,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.core.content.FileProvider
 import com.messmate.ai.data.local.entity.AiChatSessionEntity
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -844,11 +846,15 @@ fun AiCommandParserScreen(
     onDismissError: () -> Unit
 ) {
     var inputText by remember { mutableStateOf("") }
+    var isBarExpanded by remember { mutableStateOf(false) }
+    var showQuickActions by remember { mutableStateOf(false) }
+    var collapseTrigger by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
     val glass = LocalGlassPalette.current
     val clipboard = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val focusManager = LocalFocusManager.current
 
     LaunchedEffect(uiState.messages.size, uiState.pendingToolCall, uiState.isLoading) {
         val totalItems = uiState.messages.size + if (uiState.pendingToolCall != null) 1 else 0
@@ -857,7 +863,22 @@ fun AiCommandParserScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(isBarExpanded) {
+                detectTapGestures(
+                    onTap = {
+                        if (isBarExpanded) {
+                            showQuickActions = false
+                            focusManager.clearFocus()
+                            collapseTrigger++
+                        }
+                    }
+                )
+            }
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
         // Header matching PrivateMessagesScreen
         LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -1147,24 +1168,226 @@ fun AiCommandParserScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Exact sleek capsule input bar matching PrivateMessagesScreen
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = glass.glassSurfaceElevated,
-                border = BorderStroke(1.dp, glass.glassBorderTop),
-                modifier = Modifier.weight(1f)
+        if (showQuickActions && isBarExpanded) {
+            val quickTags = if (isAdmin) {
+                listOf("আজকের বাজার যোগ করো", "আমার মিল দেখাও", "জমা এন্ট্রি করো", "ডার্ক থিম")
+            } else {
+                listOf("আমার মিল দেখাও", "মিল বন্ধের রিকোয়েস্ট", "আজকের বাজার", "ডার্ক থিম")
+            }
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
             ) {
+                items(quickTags) { tag ->
+                    AssistChip(
+                        onClick = {
+                            inputText = tag
+                            showQuickActions = false
+                        },
+                        label = { Text(tag, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+        }
+
+        MorphingCapsuleChatBar(
+            inputText = inputText,
+            onInputChange = { inputText = it },
+            enabled = !uiState.isLoading && uiState.pendingToolCall == null,
+            isExpanded = isBarExpanded,
+            collapseTrigger = collapseTrigger,
+            onExpandedChange = { expanded ->
+                isBarExpanded = expanded
+                if (!expanded) showQuickActions = false
+            },
+            onAddClick = { showQuickActions = !showQuickActions },
+            onSendClick = {
+                val toSend = inputText.trim()
+                if (toSend.isNotEmpty()) {
+                    inputText = ""
+                    showQuickActions = false
+                    onSendMessage(toSend)
+                }
+            }
+        )
+        val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        if (!imeVisible) {
+            Spacer(modifier = Modifier.navigationBarsPadding().height(76.dp))
+        }
+    }
+}
+
+@Composable
+private fun MorphingCapsuleChatBar(
+    inputText: String,
+    onInputChange: (String) -> Unit,
+    enabled: Boolean,
+    isExpanded: Boolean,
+    collapseTrigger: Int,
+    onExpandedChange: (Boolean) -> Unit,
+    onAddClick: () -> Unit,
+    onSendClick: () -> Unit
+) {
+    val glass = LocalGlassPalette.current
+    val scope = rememberCoroutineScope()
+    val focusRequester = remember { FocusRequester() }
+    val widthProgress = remember { Animatable(if (isExpanded) 1f else 0f) }
+    val boxScaleX = remember { Animatable(1f) }
+    val boxScaleY = remember { Animatable(1f) }
+    val btnReveal = remember { Animatable(if (isExpanded) 1f else 0f) }
+    val btnScale = remember { Animatable(if (isExpanded) 1f else 0f) }
+    var animating by remember { mutableStateOf(false) }
+
+    fun expandWithBounce() {
+        if (isExpanded || animating) return
+        scope.launch {
+            animating = true
+            onExpandedChange(true)
+            // 1. Squish inward on capsule press
+            coroutineScope {
+                launch { boxScaleX.animateTo(0.88f, tween(80, easing = FastOutSlowInEasing)) }
+                launch { boxScaleY.animateTo(0.90f, tween(80, easing = FastOutSlowInEasing)) }
+            }
+            // 2. Bounce outward & expand horizontally into full chat box
+            coroutineScope {
+                launch { boxScaleX.animateTo(1.035f, spring(dampingRatio = 0.56f, stiffness = 460f)) }
+                launch { boxScaleY.animateTo(1.0f, spring(dampingRatio = 0.65f, stiffness = 460f)) }
+                launch { widthProgress.animateTo(1f, spring(dampingRatio = 0.58f, stiffness = 390f)) }
+            }
+            // 3. Settle box & pop/release the 2 side buttons cleanly without clipping
+            coroutineScope {
+                launch { boxScaleX.animateTo(1.0f, spring(dampingRatio = 0.62f, stiffness = 480f)) }
+                launch { btnReveal.animateTo(1f, spring(dampingRatio = 0.54f, stiffness = 430f)) }
+                launch { btnScale.animateTo(1f, spring(dampingRatio = 0.50f, stiffness = 440f)) }
+            }
+            animating = false
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+
+    fun collapseWithBounce() {
+        if (!isExpanded || animating) return
+        scope.launch {
+            animating = true
+            // 1. Buttons slightly expand outward, then tuck inside the chat box
+            btnScale.animateTo(1.14f, tween(85, easing = FastOutSlowInEasing))
+            coroutineScope {
+                launch { btnScale.animateTo(0f, tween(170, easing = FastOutSlowInEasing)) }
+                launch { btnReveal.animateTo(0f, tween(180, easing = FastOutSlowInEasing)) }
+            }
+            // 2. Chat box slightly expands, then shrinks with bounce back to capsule
+            coroutineScope {
+                launch { boxScaleX.animateTo(1.035f, tween(85, easing = FastOutSlowInEasing)) }
+                launch { boxScaleY.animateTo(1.04f, tween(85, easing = FastOutSlowInEasing)) }
+            }
+            coroutineScope {
+                launch { widthProgress.animateTo(0f, spring(dampingRatio = 0.60f, stiffness = 420f)) }
+                launch { boxScaleX.animateTo(1f, spring(dampingRatio = 0.58f, stiffness = 460f)) }
+                launch { boxScaleY.animateTo(1f, spring(dampingRatio = 0.58f, stiffness = 460f)) }
+            }
+            onExpandedChange(false)
+            animating = false
+        }
+    }
+
+    LaunchedEffect(collapseTrigger) {
+        if (collapseTrigger > 0 && isExpanded) {
+            collapseWithBounce()
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        val fullW = maxWidth
+        val btnSize = 46.dp
+        val gap = 8.dp
+        val collapsedW = 196.dp.coerceAtMost(fullW)
+        val expandedFieldW = (fullW - (btnSize * 2) - (gap * 2)).coerceAtLeast(160.dp)
+        val currentFieldW = androidx.compose.ui.unit.lerp(collapsedW, expandedFieldW, widthProgress.value.coerceIn(0f, 1.06f))
+
+        // Left Add (+) button — rendered unclipped so bounce overshoot never cuts off
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .size(btnSize)
+                .graphicsLayer {
+                    val s = btnScale.value.coerceAtLeast(0f)
+                    scaleX = s
+                    scaleY = s
+                    alpha = btnReveal.value.coerceIn(0f, 1f)
+                    translationX = (1f - btnReveal.value) * 28f
+                }
+        ) {
+            if (btnReveal.value > 0.02f) {
+                Surface(
+                    onClick = { if (enabled) onAddClick() },
+                    shape = CircleShape,
+                    color = glass.glassSurfaceElevated,
+                    border = BorderStroke(1.dp, glass.glassBorderTop),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Outlined.Add,
+                            contentDescription = "Quick Actions",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Center morphing capsule <-> input box
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = glass.glassSurfaceElevated,
+            border = BorderStroke(1.dp, glass.glassBorderTop),
+            modifier = Modifier
+                .width(currentFieldW)
+                .graphicsLayer {
+                    scaleX = boxScaleX.value
+                    scaleY = boxScaleY.value
+                }
+                .then(
+                    if (!isExpanded) {
+                        Modifier.clickable(enabled = enabled) { expandWithBounce() }
+                    } else Modifier
+                )
+        ) {
+            if (!isExpanded && widthProgress.value < 0.25f) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        "বাংলায় লিখুন...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            } else {
                 TextField(
                     value = inputText,
-                    onValueChange = { inputText = it },
+                    onValueChange = onInputChange,
                     placeholder = { Text("বাংলায় লিখুন...") },
                     maxLines = 4,
-                    enabled = !uiState.isLoading && uiState.pendingToolCall == null,
+                    enabled = enabled,
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.Transparent,
                         unfocusedContainerColor = Color.Transparent,
@@ -1173,26 +1396,35 @@ fun AiCommandParserScreen(
                         unfocusedIndicatorColor = Color.Transparent,
                         disabledIndicatorColor = Color.Transparent
                     ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
                 )
             }
-            FilledIconButton(
-                onClick = {
-                    val toSend = inputText.trim()
-                    if (toSend.isNotEmpty()) {
-                        inputText = ""
-                        onSendMessage(toSend)
-                    }
-                },
-                enabled = inputText.isNotBlank() && !uiState.isLoading && uiState.pendingToolCall == null,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(Icons.Outlined.Send, "Send")
-            }
         }
-        val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-        if (!imeVisible) {
-            Spacer(modifier = Modifier.navigationBarsPadding().height(76.dp))
+
+        // Right Send button — rendered unclipped so bounce overshoot never cuts off
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .size(btnSize)
+                .graphicsLayer {
+                    val s = btnScale.value.coerceAtLeast(0f)
+                    scaleX = s
+                    scaleY = s
+                    alpha = btnReveal.value.coerceIn(0f, 1f)
+                    translationX = -(1f - btnReveal.value) * 28f
+                }
+        ) {
+            if (btnReveal.value > 0.02f) {
+                FilledIconButton(
+                    onClick = onSendClick,
+                    enabled = inputText.isNotBlank() && enabled,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send")
+                }
+            }
         }
     }
 }
