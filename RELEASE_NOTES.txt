@@ -1,5 +1,7 @@
-MessMate AI v2.0.28 (Flutter Impeller + True 3D Liquid Glass)
-• Deep neutral charcoal background (#0E0F12 / #18191D) with 28-sigma translucent frosted glass cards
-• Enhanced auth screen with frosted icon fields, inline loading feedback, and immediate shell transition
-• Added network timeouts (12s–30s) across Supabase Auth/queries, Google Sign-In, and mess data sync
-• Ensured android.permission.INTERNET in AndroidManifest.xml and versionCode 30 (2.0.28+30)
+MessMate AI v2.0.29 (Kotlin Release)
+- Clean, stable Kotlin/Jetpack Compose release ready for production
+- 90Hz/120Hz high refresh rate & silky one-time Liquid Glass card rise (no repeat bounce)
+- Zero-flash tab switching with hoisted shared tab ViewModels
+- Keyboard-safe Bangla AI & Messages pill input bar
+- Bangla AI Admin barrier (Admins toggle meals directly via set_meal, no self-requests)
+- Persistent notification deduplication across FCM, Realtime, and Sync
