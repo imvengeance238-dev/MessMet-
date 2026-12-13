@@ -31,7 +31,6 @@ import com.messmate.ai.util.CsvExporter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -198,7 +197,6 @@ data class DashboardUiState(
 )
 
 @HiltViewModel
-@OptIn(FlowPreview::class)
 class DashboardViewModel @Inject constructor(
     private val messRepository: MessRepository,
     private val operationsRepository: OperationsRepository,

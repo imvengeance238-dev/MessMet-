@@ -168,7 +168,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f "flutter_app/pubspec.yaml" ]; then
+          if [ -f "flutter_app/pubspec.yaml" ] && ! grep -qi "Kotlin Release" RELEASE_NOTES.txt 2>/dev/null; then
             echo "Building Flutter APK (Impeller + Liquid Glass)..."
             VER="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
             VCODE="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' app/build.gradle.kts | head -n 1)"

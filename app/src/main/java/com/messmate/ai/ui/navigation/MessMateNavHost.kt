@@ -100,6 +100,7 @@ import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.model.MemberRole
 import com.messmate.ai.domain.model.RefreshThemeMode
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
+import com.messmate.ai.ui.components.LocalAnimatedCardKeys
 import com.messmate.ai.ui.components.elasticLiquidTouch
 import com.messmate.ai.ui.components.LiquidGlassIndication
 import com.messmate.ai.ui.components.LiquidGlassPullIndicator
@@ -631,6 +632,8 @@ private fun AuthenticatedMainScaffold(
                 }
             ) {
                 composable("dashboard") {
+                    val cardKeys = remember { HashSet<Int>() }
+                    CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
                     val dashState = hotDashState
                     val dashAttVm = sharedAttVm
                     val dashMsgVm = sharedMsgVm
@@ -667,6 +670,7 @@ private fun AuthenticatedMainScaffold(
                         onShowToast = mainViewModel::showBannerToast,
                         onNavigateRoute = { route -> navController.navigate(route) { launchSingleTop = true } }
                     )
+                    }
                 }
 
                 composable("profile") {
@@ -765,6 +769,8 @@ private fun AuthenticatedMainScaffold(
                 }
 
                 composable("market") {
+                    val cardKeys = remember { HashSet<Int>() }
+                    CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
                     val vm = sharedMarketVm
                     val purchases = hotMarketPurchases
                     val members = hotAllMembers
@@ -784,6 +790,7 @@ private fun AuthenticatedMainScaffold(
                         onDeletePurchase = { vm.deletePurchase(messId, userUid, userName, it) },
                         onDismissFeedback = vm::clearFeedback
                     )
+                    }
                 }
 
                 composable("expenses") {
@@ -839,6 +846,8 @@ private fun AuthenticatedMainScaffold(
                 }
 
                 composable("bills") {
+                    val cardKeys = remember { HashSet<Int>() }
+                    CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
                     val vm = sharedBillsVm
                     val summary = hotBillsSummary
                     val snapshot = hotBillsSnapshot
@@ -861,9 +870,12 @@ private fun AuthenticatedMainScaffold(
                         onDismissValidation = vm::clearValidation,
                         onDismissFeedback = vm::clearFeedback
                     )
+                    }
                 }
 
                 composable("messages") {
+                    val cardKeys = remember { HashSet<Int>() }
+                    CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
                     val vm = sharedMsgVm
                     val members = hotAllMembers
                     val conversations = hotAdminInbox
@@ -899,6 +911,7 @@ private fun AuthenticatedMainScaffold(
                         onEditMessage = { msg, newText -> vm.editMessage(messId, msg, newText) },
                         onDeleteMessage = { msgId -> vm.deleteMessage(messId, msgId) }
                     )
+                    }
                 }
 
                 composable("reports") {
