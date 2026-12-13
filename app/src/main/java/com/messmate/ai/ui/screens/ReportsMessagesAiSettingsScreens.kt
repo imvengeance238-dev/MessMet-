@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.core.content.FileProvider
 import com.messmate.ai.data.local.SettingsDataStore
@@ -125,6 +126,7 @@ import com.messmate.ai.ui.components.GlassModalDialog
 import com.messmate.ai.ui.components.GlassPillButton
 import com.messmate.ai.ui.components.ErrorBannerGlass
 import com.messmate.ai.ui.components.LiquidGlassCard
+import com.messmate.ai.ui.components.elasticLiquidTouch
 import com.messmate.ai.ui.components.MonthSelectorBar
 import com.messmate.ai.ui.components.ProfileAvatar
 import com.messmate.ai.ui.components.SettingsRowItem
@@ -866,6 +868,7 @@ fun AiCommandParserScreen(
     var inputText by remember { mutableStateOf("") }
     var isInputFocused by remember { mutableStateOf(false) }
     var isCapsuleExpanded by remember { mutableStateOf(false) }
+    var inputAreaHeightPx by remember { mutableIntStateOf(0) }
     var showSideButtons by remember { mutableStateOf(false) }
     var collapseTrigger by remember { mutableIntStateOf(0) }
     var expandTrigger by remember { mutableIntStateOf(0) }
@@ -1550,18 +1553,20 @@ fun AiCommandParserScreen(
                 }
             }
 
-            // Bottom Morphing Liquid Capsule -> Smooth Text Fade -> Empty Capsule Fold
+            // Bottom Morphing Liquid Capsule -> Bouncy Collapse & Side-Ball Tuck + Dynamic Height Tracking
             val isExpanded = isCapsuleExpanded || isInputFocused || showAttachMenu
             val scopeCap = rememberCoroutineScope()
             val widthProgress = remember { Animatable(if (isExpanded) 1f else 0f) }
             val boxScaleX = remember { Animatable(1f) }
             val boxScaleY = remember { Animatable(1f) }
             val textAlpha = remember { Animatable(if (isExpanded) 1f else 0f) }
+            val sideBallScale = remember { Animatable(if (isExpanded) 1f else 0f) }
+            val sideBallSlide = remember { Animatable(if (isExpanded) 0f else 1f) }
             var animatingCap by remember { mutableStateOf(false) }
 
             val plusRotation by animateFloatAsState(
                 targetValue = if (showAttachMenu) 45f else 0f,
-                animationSpec = spring(dampingRatio = 0.62f, stiffness = 480f),
+                animationSpec = spring(dampingRatio = 0.52f, stiffness = 440f),
                 label = "plusRot"
             )
 
@@ -1570,18 +1575,23 @@ fun AiCommandParserScreen(
                 scopeCap.launch {
                     animatingCap = true
                     isCapsuleExpanded = true
+                    showSideButtons = true
+                    sideBallScale.snapTo(0.2f)
+                    sideBallSlide.snapTo(1f)
                     coroutineScope {
                         launch { boxScaleX.animateTo(0.88f, tween(70, easing = FastOutSlowInEasing)) }
                         launch { boxScaleY.animateTo(0.90f, tween(70, easing = FastOutSlowInEasing)) }
                     }
                     coroutineScope {
-                        launch { boxScaleX.animateTo(1.03f, spring(dampingRatio = 0.56f, stiffness = 460f)) }
-                        launch { boxScaleY.animateTo(1.0f, spring(dampingRatio = 0.65f, stiffness = 460f)) }
-                        launch { widthProgress.animateTo(1f, spring(dampingRatio = 0.60f, stiffness = 400f)) }
+                        launch { boxScaleX.animateTo(1.06f, spring(dampingRatio = 0.48f, stiffness = 440f)) }
+                        launch { boxScaleY.animateTo(1.04f, spring(dampingRatio = 0.52f, stiffness = 440f)) }
+                        launch { widthProgress.animateTo(1f, spring(dampingRatio = 0.54f, stiffness = 380f)) }
+                        launch { sideBallSlide.animateTo(0f, spring(dampingRatio = 0.46f, stiffness = 400f)) }
+                        launch { sideBallScale.animateTo(1f, spring(dampingRatio = 0.44f, stiffness = 420f)) }
                     }
-                    showSideButtons = true
                     coroutineScope {
-                        launch { boxScaleX.animateTo(1.0f, spring(dampingRatio = 0.66f, stiffness = 480f)) }
+                        launch { boxScaleX.animateTo(1.0f, spring(dampingRatio = 0.56f, stiffness = 460f)) }
+                        launch { boxScaleY.animateTo(1.0f, spring(dampingRatio = 0.56f, stiffness = 460f)) }
                         launch { textAlpha.animateTo(1f, tween(130, easing = FastOutSlowInEasing)) }
                     }
                     animatingCap = false
@@ -1593,20 +1603,24 @@ fun AiCommandParserScreen(
                 if (!isCapsuleExpanded || animatingCap) return
                 scopeCap.launch {
                     animatingCap = true
-                    // 1. Fade out inner text/placeholder & tuck side buttons BEFORE shrinking
+                    // 1. Fade out text & pop the two side balls outward briefly before tucking into the prompt box
                     coroutineScope {
-                        launch { textAlpha.animateTo(0f, tween(85, easing = FastOutSlowInEasing)) }
-                        launch { showSideButtons = false }
+                        launch { textAlpha.animateTo(0f, tween(80, easing = FastOutSlowInEasing)) }
+                        launch { sideBallScale.animateTo(1.18f, tween(75, easing = FastOutSlowInEasing)) }
                     }
-                    // 2. Fold the empty capsule smoothly down with zero text reflow
+                    // 2. Slide both balls inward into the prompt box while the prompt box swells outward to absorb them
                     coroutineScope {
-                        launch { boxScaleX.animateTo(1.03f, tween(75, easing = FastOutSlowInEasing)) }
-                        launch { boxScaleY.animateTo(1.04f, tween(75, easing = FastOutSlowInEasing)) }
+                        launch { sideBallSlide.animateTo(1f, tween(135, easing = FastOutSlowInEasing)) }
+                        launch { sideBallScale.animateTo(0.15f, tween(135, easing = FastOutSlowInEasing)) }
+                        launch { boxScaleX.animateTo(1.07f, tween(95, easing = FastOutSlowInEasing)) }
+                        launch { boxScaleY.animateTo(1.10f, tween(95, easing = FastOutSlowInEasing)) }
                     }
+                    showSideButtons = false
+                    // 3. Prompt box bounces inward-outward and folds smoothly into the collapsed capsule
                     coroutineScope {
-                        launch { widthProgress.animateTo(0f, spring(dampingRatio = 0.64f, stiffness = 440f)) }
-                        launch { boxScaleX.animateTo(1f, spring(dampingRatio = 0.64f, stiffness = 460f)) }
-                        launch { boxScaleY.animateTo(1f, spring(dampingRatio = 0.64f, stiffness = 460f)) }
+                        launch { widthProgress.animateTo(0f, spring(dampingRatio = 0.50f, stiffness = 350f)) }
+                        launch { boxScaleX.animateTo(1f, spring(dampingRatio = 0.46f, stiffness = 380f)) }
+                        launch { boxScaleY.animateTo(1f, spring(dampingRatio = 0.46f, stiffness = 380f)) }
                     }
                     isCapsuleExpanded = false
                     isInputFocused = false
@@ -1629,16 +1643,17 @@ fun AiCommandParserScreen(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onSizeChanged { inputAreaHeightPx = it.height }
                     .then(if (!imeVisibleCap) Modifier.navigationBarsPadding() else Modifier)
                     .padding(bottom = 2.dp),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.BottomCenter
             ) {
                 val fullW = maxWidth
                 val btnSize = 46.dp
                 val gap = 8.dp
                 val collapsedW = 104.dp.coerceAtMost(fullW)
                 val expandedFieldW = (fullW - (btnSize * 2) - (gap * 2)).coerceAtLeast(160.dp)
-                val currentFieldW = androidx.compose.ui.unit.lerp(collapsedW, expandedFieldW, widthProgress.value.coerceIn(0f, 1.04f))
+                val currentFieldW = androidx.compose.ui.unit.lerp(collapsedW, expandedFieldW, widthProgress.value.coerceIn(0f, 1.06f))
 
                 if (!isExpanded && widthProgress.value < 0.05f) {
                     Surface(
@@ -1649,6 +1664,7 @@ fun AiCommandParserScreen(
                         modifier = Modifier
                             .width(104.dp)
                             .height(36.dp)
+                            .elasticLiquidTouch(maxDragDp = 16f, cancelOnScroll = false)
                     ) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -1658,21 +1674,14 @@ fun AiCommandParserScreen(
                         }
                     }
                 } else {
+                    val densityCap = LocalDensity.current
+                    val slideTravelPx = with(densityCap) { (btnSize + gap).toPx() }
                     Box(
                         modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.BottomCenter
                     ) {
-                        Box(modifier = Modifier.align(Alignment.CenterStart)) {
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = showSideButtons,
-                                enter = scaleIn(
-                                    initialScale = 0.22f,
-                                    animationSpec = spring(dampingRatio = 0.50f, stiffness = 460f)
-                                ) + slideInHorizontally(
-                                    animationSpec = spring(dampingRatio = 0.54f, stiffness = 440f)
-                                ) { it / 2 } + fadeIn(tween(110)),
-                                exit = scaleOut(targetScale = 0.22f, animationSpec = tween(100)) + fadeOut(tween(90))
-                            ) {
+                        if (showSideButtons) {
+                            Box(modifier = Modifier.align(Alignment.BottomStart)) {
                                 Surface(
                                     onClick = { showAttachMenu = !showAttachMenu },
                                     shape = CircleShape,
@@ -1681,7 +1690,15 @@ fun AiCommandParserScreen(
                                         1.dp,
                                         if (showAttachMenu) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else glass.glassBorderTop
                                     ),
-                                    modifier = Modifier.size(btnSize)
+                                    modifier = Modifier
+                                        .size(btnSize)
+                                        .graphicsLayer {
+                                            translationX = sideBallSlide.value * slideTravelPx
+                                            scaleX = sideBallScale.value
+                                            scaleY = sideBallScale.value
+                                            alpha = sideBallScale.value.coerceIn(0f, 1f)
+                                        }
+                                        .elasticLiquidTouch(maxDragDp = 16f, cancelOnScroll = false)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -1740,17 +1757,8 @@ fun AiCommandParserScreen(
                         }
 
                         val canSend = (inputText.isNotBlank() || uiState.attachedFiles.isNotEmpty()) && !uiState.isLoading && uiState.pendingToolCall == null
-                        Box(modifier = Modifier.align(Alignment.CenterEnd)) {
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = showSideButtons,
-                                enter = scaleIn(
-                                    initialScale = 0.22f,
-                                    animationSpec = spring(dampingRatio = 0.50f, stiffness = 460f)
-                                ) + slideInHorizontally(
-                                    animationSpec = spring(dampingRatio = 0.54f, stiffness = 440f)
-                                ) { -it / 2 } + fadeIn(tween(110)),
-                                exit = scaleOut(targetScale = 0.22f, animationSpec = tween(100)) + fadeOut(tween(90))
-                            ) {
+                        if (showSideButtons) {
+                            Box(modifier = Modifier.align(Alignment.BottomEnd)) {
                                 Surface(
                                     onClick = {
                                         if (canSend) {
@@ -1766,6 +1774,13 @@ fun AiCommandParserScreen(
                                     border = BorderStroke(1.dp, if (canSend) Color.White.copy(alpha = 0.42f) else glass.glassBorderTop),
                                     modifier = Modifier
                                         .size(btnSize)
+                                        .graphicsLayer {
+                                            translationX = -sideBallSlide.value * slideTravelPx
+                                            scaleX = sideBallScale.value
+                                            scaleY = sideBallScale.value
+                                            alpha = sideBallScale.value.coerceIn(0f, 1f)
+                                        }
+                                        .elasticLiquidTouch(enabled = canSend, maxDragDp = 16f, cancelOnScroll = false)
                                         .clip(RoundedCornerShape(18.dp))
                                         .background(
                                             if (canSend) {
@@ -1791,96 +1806,116 @@ fun AiCommandParserScreen(
             }
         }
 
-        // Translucent Glassy Floating (+) Popup Menu (does NOT block/cover chat text behind it)
-        AnimatedVisibility(
-            visible = showAttachMenu,
-            enter = fadeIn(tween(160)) + scaleIn(
-                initialScale = 0.65f,
-                transformOrigin = TransformOrigin(0f, 1f),
-                animationSpec = spring(dampingRatio = 0.50f, stiffness = 460f)
-            ),
-            exit = fadeOut(tween(120)) + scaleOut(
-                targetScale = 0.7f,
-                transformOrigin = TransformOrigin(0f, 1f),
-                animationSpec = tween(120)
-            ),
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .navigationBarsPadding()
-                .padding(start = 14.dp, bottom = 68.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.26f),
-                border = BorderStroke(1.dp, glass.glassBorderTop),
-                modifier = Modifier.width(158.dp)
+        // Narrow Vertical Liquid Glass Pill Frame with 3 Round Liquid Glass Buttons directly above (+)
+        var attachMenuRendered by remember { mutableStateOf(false) }
+        val attachMenuScale = remember { Animatable(0f) }
+        val attachMenuAlpha = remember { Animatable(0f) }
+        LaunchedEffect(showAttachMenu) {
+            if (showAttachMenu) {
+                attachMenuRendered = true
+                attachMenuScale.snapTo(0.22f)
+                attachMenuAlpha.snapTo(0f)
+                coroutineScope {
+                    launch { attachMenuAlpha.animateTo(1f, tween(120, easing = FastOutSlowInEasing)) }
+                    launch { attachMenuScale.animateTo(1f, spring(dampingRatio = 0.44f, stiffness = 400f)) }
+                }
+            } else if (attachMenuRendered) {
+                // Expand slightly past normal size, then collapse bouncy-smoothly down into the (+) icon
+                attachMenuScale.animateTo(1.13f, tween(70, easing = FastOutSlowInEasing))
+                coroutineScope {
+                    launch { attachMenuScale.animateTo(0.16f, tween(145, easing = FastOutSlowInEasing)) }
+                    launch { attachMenuAlpha.animateTo(0f, tween(135, easing = FastOutSlowInEasing)) }
+                }
+                attachMenuRendered = false
+            }
+        }
+
+        if (attachMenuRendered) {
+            val densityMenu = LocalDensity.current
+            val bottomClearDp = with(densityMenu) { inputAreaHeightPx.toDp() } + 14.dp
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 14.dp, bottom = bottomClearDp)
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                        scaleX = attachMenuScale.value
+                        scaleY = attachMenuScale.value
+                        alpha = attachMenuAlpha.value.coerceIn(0f, 1f)
+                    }
+                    .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
             ) {
-                Column(
-                    modifier = Modifier.padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Surface(
+                    shape = RoundedCornerShape(32.dp),
+                    color = glass.glassSurfaceElevated.copy(alpha = 0.82f),
+                    border = BorderStroke(
+                        1.dp,
+                        Brush.verticalGradient(listOf(glass.glassBorderTop, glass.glassBorderBottom))
+                    ),
+                    modifier = Modifier.width(62.dp)
                 ) {
-                    Surface(
-                        onClick = {
-                            showAttachMenu = false
-                            runCatching {
-                                val tmp = File(context.cacheDir, "ai_cam_${System.currentTimeMillis()}.jpg")
-                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tmp)
-                                pendingCameraUri = uri
-                                cameraLauncher.launch(uri)
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Camera (round Liquid Glass button)
+                        Surface(
+                            onClick = {
+                                showAttachMenu = false
+                                runCatching {
+                                    val tmp = File(context.cacheDir, "ai_cam_${System.currentTimeMillis()}.jpg")
+                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tmp)
+                                    pendingCameraUri = uri
+                                    cameraLauncher.launch(uri)
+                                }
+                            },
+                            shape = CircleShape,
+                            color = glass.glassSurfaceElevated,
+                            border = BorderStroke(1.dp, glass.glassBorderTop),
+                            modifier = Modifier
+                                .size(46.dp)
+                                .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.CameraAlt, contentDescription = "Camera", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
                             }
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Outlined.CameraAlt, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                            Text("ক্যামেরা", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                         }
-                    }
 
-                    Surface(
-                        onClick = {
-                            showAttachMenu = false
-                            photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFF0EA5E9).copy(alpha = 0.16f),
-                        border = BorderStroke(0.8.dp, Color(0xFF38BDF8).copy(alpha = 0.30f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        // Photos (round Liquid Glass button)
+                        Surface(
+                            onClick = {
+                                showAttachMenu = false
+                                photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                            shape = CircleShape,
+                            color = glass.glassSurfaceElevated,
+                            border = BorderStroke(1.dp, glass.glassBorderTop),
+                            modifier = Modifier
+                                .size(46.dp)
+                                .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
                         ) {
-                            Icon(Icons.Outlined.PhotoLibrary, null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
-                            Text("ফটোজ", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Photos", tint = Color(0xFF38BDF8), modifier = Modifier.size(21.dp))
+                            }
                         }
-                    }
 
-                    Surface(
-                        onClick = {
-                            showAttachMenu = false
-                            filePickerLauncher.launch(arrayOf("*/*"))
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFF8B5CF6).copy(alpha = 0.16f),
-                        border = BorderStroke(0.8.dp, Color(0xFFA78BFA).copy(alpha = 0.30f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        // Files (round Liquid Glass button)
+                        Surface(
+                            onClick = {
+                                showAttachMenu = false
+                                filePickerLauncher.launch(arrayOf("*/*"))
+                            },
+                            shape = CircleShape,
+                            color = glass.glassSurfaceElevated,
+                            border = BorderStroke(1.dp, glass.glassBorderTop),
+                            modifier = Modifier
+                                .size(46.dp)
+                                .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
                         ) {
-                            Icon(Icons.Outlined.AttachFile, null, tint = Color(0xFFA78BFA), modifier = Modifier.size(18.dp))
-                            Text("ফাইলস", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.AttachFile, contentDescription = "Files", tint = Color(0xFFA78BFA), modifier = Modifier.size(21.dp))
+                            }
                         }
                     }
                 }
