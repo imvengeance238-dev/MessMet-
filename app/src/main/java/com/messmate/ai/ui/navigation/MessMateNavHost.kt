@@ -910,6 +910,7 @@ private fun AuthenticatedMainScaffold(
                         onEditMessage = { msg, newText -> vm.editMessage(messId, msg, newText) },
                         onDeleteMessage = { msgId -> vm.deleteMessage(messId, msgId) }
                     )
+                    }
                 }
 
                 composable("reports") {
