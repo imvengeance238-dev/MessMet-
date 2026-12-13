@@ -9,6 +9,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.messmate.ai.data.auth.AuthRepository
 import com.messmate.ai.data.auth.AuthResultState
 import com.messmate.ai.data.local.SettingsDataStore
+import com.messmate.ai.data.remote.AiAttachmentDto
 import com.messmate.ai.data.remote.AiChatMessageDto
 import com.messmate.ai.data.remote.AiContextDto
 import com.messmate.ai.data.remote.AiMemberDto
@@ -631,6 +632,7 @@ data class BanglaAiUiState(
     val sessionId: String = UUID.randomUUID().toString(),
     val messages: List<AiChatBubble> = emptyList(),
     val pendingToolCall: PendingAiToolCall? = null,
+    val attachedFile: AiAttachmentDto? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
@@ -661,6 +663,14 @@ class AiParserViewModel @Inject constructor(
         _uiState.update { it.copy(errorMessage = null) }
     }
 
+    fun attachFile(attachment: AiAttachmentDto) {
+        _uiState.update { it.copy(attachedFile = attachment, errorMessage = null) }
+    }
+
+    fun clearAttachment() {
+        _uiState.update { it.copy(attachedFile = null) }
+    }
+
     fun sendMessage(
         userText: String,
         messId: String,
@@ -672,7 +682,9 @@ class AiParserViewModel @Inject constructor(
         members: List<Member>
     ) {
         val clean = userText.trim()
-        if (clean.isBlank() || _uiState.value.isLoading) return
+        val currentAtt = _uiState.value.attachedFile
+        if ((clean.isBlank() && currentAtt == null) || _uiState.value.isLoading) return
+        val promptText = if (clean.isNotBlank()) clean else "এই ফাইলটি বিশ্লেষণ করে সংক্ষেপে বলো।"
 
         lastIsAdmin = isAdmin
         lastMembers = members
@@ -692,18 +704,20 @@ class AiParserViewModel @Inject constructor(
         )
         lastContext = ctx
 
-        apiHistory.add(AiChatMessageDto(role = "user", content = clean))
+        val displayLabel = if (currentAtt != null) "📎 ${currentAtt.name}\n$promptText" else promptText
+        apiHistory.add(AiChatMessageDto(role = "user", content = promptText))
         _uiState.update {
             it.copy(
-                messages = it.messages + AiChatBubble(isUser = true, text = clean),
+                messages = it.messages + AiChatBubble(isUser = true, text = displayLabel),
                 isLoading = true,
+                attachedFile = null,
                 errorMessage = null,
                 pendingToolCall = null
             )
         }
 
         viewModelScope.launch {
-            callWorker(ctx, messId, userUid, userName, isAdmin, members)
+            callWorker(ctx, messId, userUid, userName, isAdmin, members, attachment = currentAtt)
         }
     }
 
@@ -752,9 +766,10 @@ class AiParserViewModel @Inject constructor(
         userName: String,
         isAdmin: Boolean,
         members: List<Member>,
-        toolDepth: Int = 0
+        toolDepth: Int = 0,
+        attachment: AiAttachmentDto? = null
     ) {
-        val result = banglaAiClient.sendChat(apiHistory.toList(), ctx)
+        val result = banglaAiClient.sendChat(apiHistory.toList(), ctx, attachment = if (toolDepth == 0) attachment else null)
         result.onSuccess { response ->
             when (response) {
                 is AiWorkerResponse.Message -> {

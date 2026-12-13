@@ -43,9 +43,18 @@ data class AiContextDto(
 )
 
 @Serializable
+data class AiAttachmentDto(
+    val name: String,
+    val mimeType: String,
+    val textContent: String? = null,
+    val imageBase64: String? = null
+)
+
+@Serializable
 data class AiChatRequestDto(
     val messages: List<AiChatMessageDto>,
-    val context: AiContextDto
+    val context: AiContextDto,
+    val attachment: AiAttachmentDto? = null
 )
 
 sealed interface AiWorkerResponse {
@@ -80,12 +89,13 @@ class BanglaAiClient @Inject constructor() {
 
     suspend fun sendChat(
         messages: List<AiChatMessageDto>,
-        context: AiContextDto
+        context: AiContextDto,
+        attachment: AiAttachmentDto? = null
     ): Result<AiWorkerResponse> = withContext(Dispatchers.IO) {
         runCatching {
             val payload = json.encodeToString(
                 AiChatRequestDto.serializer(),
-                AiChatRequestDto(messages = messages, context = context)
+                AiChatRequestDto(messages = messages, context = context, attachment = attachment)
             )
             val request = Request.Builder()
                 .url(workerUrl)

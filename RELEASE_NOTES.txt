@@ -1,5 +1,7 @@
-MessMate AI v2.0.30 (Kotlin Release)
-- Fixed 0.0 / ৳0.00 flash on tab switching by hoisting shared tab ViewModels
-- One-time per-screen Liquid Glass card rise animation via LocalAnimatedCardKeys (no repeat bounce on scroll)
-- Hard Admin-vs-Member barrier in Bangla AI (Admins toggle meals directly, never self-request)
-- 90Hz/120Hz display refresh rate & persistent notification deduplication
+MessMate AI v2.0.31 (Kotlin Release)
+- Fixed home Bazar Duty card layout so reminder button never squishes member names
+- Added sleek Bangla AI Assistant hero card on Home & redesigned Bangla AI workspace with hidden bottom navbar
+- Added PDF, image (PNG/JPG), TXT, MD, and CSV file attachment support in Bangla AI
+- WhatsApp-style unread message preview ("You got a message from ...") & green dot navbar badge
+- Restored horizontal swipe on bottom navbar & removed obsolete Navbar Animation setting
+- Major Compose performance optimization (scoped Flow collection + 80% lighter card touch modifier)

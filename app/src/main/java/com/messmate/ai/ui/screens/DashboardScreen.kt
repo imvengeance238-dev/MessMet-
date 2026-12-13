@@ -347,81 +347,113 @@ fun DashboardScreen(
             }
         }
 
-        // Bazar Duty Roster Card
+        // Bazar Duty Roster Card (clean vertical layout so long Bangla button never squishes text)
         if (!dashboard.bazarDutyTodayMember.isNullOrBlank()) {
             item(key = "bazar_duty_roster") {
-                LiquidGlassCard(modifier = Modifier.fillMaxWidth().onGloballyPositioned { onRegisterTourTarget("tour_bazar_roster", it.boundsInRoot()) }) {
+                LiquidGlassCard(modifier = Modifier.fillMaxWidth().then(if (tourActiveTargetKey != null) Modifier.onGloballyPositioned { onRegisterTourTarget("tour_bazar_roster", it.boundsInRoot()) } else Modifier)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            modifier = Modifier.size(40.dp)
                         ) {
-                            Icon(Icons.Outlined.ShoppingBag, null, tint = MaterialTheme.colorScheme.primary)
-                            Column {
-                                Text(
-                                    if (isBangla) "আজকের বাজারের পালা: ${dashboard.bazarDutyTodayMember}" else "Today's Bazar Duty: ${dashboard.bazarDutyTodayMember}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                if (!dashboard.bazarDutyTomorrowMember.isNullOrBlank()) {
-                                    Text(
-                                        if (isBangla) "আগামীকাল: ${dashboard.bazarDutyTomorrowMember}" else "Tomorrow: ${dashboard.bazarDutyTomorrowMember}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.ShoppingBag, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                             }
                         }
-                        val bazarUid = dashboard.bazarDutyTodayUid
-                        if (!bazarUid.isNullOrBlank() && bazarUid != currentUserUid) {
-                            val isAfternoon = java.time.LocalTime.now().hour >= 14
-                            val alreadySent = if (isAfternoon) dashboard.bazarAfternoonSent else dashboard.bazarMorningSent
-                            val btnText = if (alreadySent) {
-                                if (isAfternoon) (if (isBangla) "আজকের রিমাইন্ডার পাঠানো হয়েছে" else "Sent Today")
-                                else (if (isBangla) "সকালের রিমাইন্ডার পাঠানো হয়েছে" else "Sent (AM)")
-                            } else {
-                                if (isBangla) "রিমাইন্ডার" else "Remind"
-                            }
-                            GlassPillButton(
-                                text = btnText,
-                                primary = false,
-                                enabled = !alreadySent,
-                                onClick = {
-                                    onSendBazarReminder(bazarUid, dashboard.bazarDutyTodayMember ?: "")
-                                }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (isBangla) "আজকের বাজারের পালা: ${dashboard.bazarDutyTodayMember}" else "Today's Bazar Duty: ${dashboard.bazarDutyTodayMember}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            if (!dashboard.bazarDutyTomorrowMember.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    if (isBangla) "আগামীকাল: ${dashboard.bazarDutyTomorrowMember}" else "Tomorrow: ${dashboard.bazarDutyTomorrowMember}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
+                    }
+                    val bazarUid = dashboard.bazarDutyTodayUid
+                    if (!bazarUid.isNullOrBlank() && bazarUid != currentUserUid) {
+                        val isAfternoon = java.time.LocalTime.now().hour >= 14
+                        val alreadySent = if (isAfternoon) dashboard.bazarAfternoonSent else dashboard.bazarMorningSent
+                        val btnText = if (alreadySent) {
+                            if (isAfternoon) (if (isBangla) "আজকের রিমাইন্ডার পাঠানো হয়েছে" else "Sent Today")
+                            else (if (isBangla) "সকালের রিমাইন্ডার পাঠানো হয়েছে" else "Sent (AM)")
+                        } else {
+                            if (isBangla) "রিমাইন্ডার পাঠান" else "Send Reminder"
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        GlassPillButton(
+                            text = btnText,
+                            primary = !alreadySent,
+                            enabled = !alreadySent,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                onSendBazarReminder(bazarUid, dashboard.bazarDutyTodayMember ?: "")
+                            }
+                        )
                     }
                 }
             }
         }
 
-        item(key = "quick_actions") {
-            LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
-                Text(s.quickActions, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickActionTile(s.navMeals, Icons.Outlined.Restaurant, Modifier.weight(1f)) { onNavigateRoute("attendance") }
-                    QuickActionTile(s.navMarket, Icons.Outlined.ShoppingBasket, Modifier.weight(1f)) { onNavigateRoute("market") }
-                    QuickActionTile(s.payments, Icons.Outlined.Payments, Modifier.weight(1f)) { onNavigateRoute("payments") }
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickActionTile(s.members, Icons.Outlined.Groups, Modifier.weight(1f)) { onNavigateRoute("members") }
-                    QuickActionTile(s.expenses, Icons.Outlined.ReceiptLong, Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("qa_expenses", it.boundsInRoot()) }) { onNavigateRoute("expenses") }
-                    if (isAdmin) {
-                        QuickActionTile(s.offlineAi, Icons.Outlined.AutoAwesome, Modifier.weight(1f)) { onNavigateRoute("ai_parser") }
-                    } else {
-                        QuickActionTile(s.reports, Icons.Outlined.Assessment, Modifier.weight(1f)) { onNavigateRoute("reports") }
+        // Sleek Bangla AI Assistant Hero Banner (replaces redundant shortcut grid)
+        item(key = "bangla_ai_hero") {
+            LiquidGlassCard(
+                elevated = true,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onNavigateRoute("ai_parser") }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)),
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                        }
                     }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                if (isBangla) "বাংলা AI সহকারী" else "Bangla AI Assistant",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(shape = RoundedCornerShape(50), color = glass.positive.copy(alpha = 0.16f)) {
+                                Text("LIVE", modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, color = glass.positive, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Text(
+                            if (isBangla) "বাজার, মিল, হিসাব বা ফাইল বিশ্লেষণ বাংলায় বলুন" else "Ask or manage meals, market & files in Bangla",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.primary)
                 }
             }
         }
+
 
         if (isAdmin) {
             item(key = "admin_row_1") {
@@ -644,4 +676,3 @@ private fun QuickActionTile(
         }
     }
 }
-

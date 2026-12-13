@@ -40,7 +40,6 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -162,31 +161,17 @@ fun Modifier.elasticLiquidTouch(
     maxDragDp: Float = 16f
 ): Modifier = composed {
     if (!enabled || LocalReducedMotion.current) return@composed this
-    val density = LocalDensity.current
     val touchSlop = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
-    val maxPx = with(density) { (maxDragDp * 0.5f).dp.toPx() }
     var isPressed by remember { mutableStateOf(false) }
-    var dragX by remember { mutableFloatStateOf(0f) }
-    var dragY by remember { mutableFloatStateOf(0f) }
 
     val animScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.964f else 1f,
-        animationSpec = if (isPressed) spring(stiffness = 1600f) else spring(dampingRatio = 0.68f, stiffness = 560f),
+        targetValue = if (isPressed) 0.972f else 1f,
+        animationSpec = if (isPressed) spring(stiffness = 1500f) else spring(dampingRatio = 0.78f, stiffness = 580f),
         label = "elScale"
-    )
-    val animX by animateFloatAsState(
-        targetValue = dragX,
-        animationSpec = if (isPressed) spring(stiffness = 1800f) else spring(dampingRatio = 0.68f, stiffness = 520f),
-        label = "elX"
-    )
-    val animY by animateFloatAsState(
-        targetValue = dragY,
-        animationSpec = if (isPressed) spring(stiffness = 1800f) else spring(dampingRatio = 0.68f, stiffness = 520f),
-        label = "elY"
     )
 
     this
-        .pointerInput(enabled, touchSlop, maxPx) {
+        .pointerInput(enabled, touchSlop) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 isPressed = true
@@ -195,25 +180,16 @@ fun Modifier.elasticLiquidTouch(
                     val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                     if (change == null || !change.pressed || event.type == PointerEventType.Release || event.type == PointerEventType.Exit) {
                         isPressed = false
-                        dragX = 0f
-                        dragY = 0f
                         break
                     }
-                    val delta = change.position - down.position
-                    if (delta.getDistance() > touchSlop * 2.2f) {
+                    if ((change.position - down.position).getDistance() > touchSlop * 1.8f) {
                         isPressed = false
-                        dragX = 0f
-                        dragY = 0f
                         break
                     }
-                    dragX = (maxPx * tanh((delta.x / (maxPx * 2f)).toDouble())).toFloat()
-                    dragY = (maxPx * tanh((delta.y / (maxPx * 2f)).toDouble())).toFloat()
                 }
             }
         }
         .graphicsLayer {
-            translationX = animX
-            translationY = animY
             scaleX = animScale
             scaleY = animScale
         }

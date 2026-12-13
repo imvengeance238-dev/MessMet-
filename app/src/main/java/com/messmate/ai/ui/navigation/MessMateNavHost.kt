@@ -329,31 +329,6 @@ private fun AuthenticatedMainScaffold(
     val sharedBillsVm: PaymentsAndBillingViewModel = hiltViewModel()
     val sharedMsgVm: MessagingViewModel = hiltViewModel()
 
-    val hotDashState by remember(messId, userUid, monthKey) {
-        sharedDashVm.observeDashboard(messId, userUid, monthKey)
-    }.collectAsStateWithLifecycle(initialValue = DashboardUiState(monthKey = monthKey))
-    val hotMarketPurchases by remember(messId, monthKey) {
-        sharedMarketVm.observePurchases(messId, monthKey)
-    }.collectAsStateWithLifecycle(emptyList())
-    val hotAllMembers by remember(messId) {
-        sharedMarketVm.observeMembers(messId)
-    }.collectAsStateWithLifecycle(emptyList())
-    val hotBillsSummary by remember(messId, monthKey) {
-        sharedBillsVm.observeCalculation(messId, monthKey)
-    }.collectAsStateWithLifecycle(MonthlyCalculationSummary(monthKey, 0.0, 0.0, 0.0, 500.0, 0.0, 0.0, emptyList()))
-    val hotBillsSnapshot by remember(messId, monthKey) {
-        sharedBillsVm.observeSnapshot(messId, monthKey)
-    }.collectAsStateWithLifecycle(null)
-    val hotAdminInbox by remember(messId) {
-        sharedMsgVm.observeAdminInbox(messId)
-    }.collectAsStateWithLifecycle(emptyList())
-    val hotAllRequests by remember(messId) {
-        sharedAttVm.observeAllRequests(messId)
-    }.collectAsStateWithLifecycle(emptyList())
-    val hotMemberRequests by remember(messId, userUid) {
-        sharedAttVm.observeMemberRequests(messId, userUid)
-    }.collectAsStateWithLifecycle(emptyList())
-
     var showQuickMenu by remember { mutableStateOf(false) }
 
     val topLevelRoutes = setOf("dashboard", "attendance", "market", "bills", "messages")
@@ -440,7 +415,7 @@ private fun AuthenticatedMainScaffold(
             },
             bottomBar = {
                 val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-                if (!imeVisible) {
+                if (!imeVisible && currentRoute != "ai_parser") {
                     val glass = LocalGlassPalette.current
                     val primaryCol = MaterialTheme.colorScheme.primary
                     val navigateToTab: (String) -> Unit = { targetRoute ->
@@ -469,8 +444,47 @@ private fun AuthenticatedMainScaffold(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        var navWidthPx by remember { mutableIntStateOf(1) }
+                        var dragX by remember { mutableFloatStateOf(0f) }
+                        var isDraggingNav by remember { mutableStateOf(false) }
+                        val navHaptic = LocalHapticFeedback.current
+                        val activeNavIdx = bottomItems.indexOfFirst { it.first == currentRoute }.coerceAtLeast(0)
+                        val dragTargetIdx = if (isDraggingNav && navWidthPx > 0) {
+                            val cellW = navWidthPx.toFloat() / bottomItems.size.coerceAtLeast(1)
+                            ((activeNavIdx * cellW + dragX + cellW * 0.5f) / cellW).toInt().coerceIn(0, bottomItems.lastIndex)
+                        } else activeNavIdx
+
                         Surface(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .onSizeChanged { navWidthPx = it.width.coerceAtLeast(1) }
+                                .pointerInput(bottomItems, currentRoute) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = {
+                                            isDraggingNav = true
+                                            dragX = 0f
+                                        },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragX += dragAmount
+                                        },
+                                        onDragEnd = {
+                                            val cellW = navWidthPx.toFloat() / bottomItems.size.coerceAtLeast(1)
+                                            val targetIdx = ((activeNavIdx * cellW + dragX + cellW * 0.5f) / cellW).toInt().coerceIn(0, bottomItems.lastIndex)
+                                            isDraggingNav = false
+                                            dragX = 0f
+                                            val targetRoute = bottomItems[targetIdx].first
+                                            if (targetRoute != currentRoute) {
+                                                navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                navigateToTab(targetRoute)
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            isDraggingNav = false
+                                            dragX = 0f
+                                        }
+                                    )
+                                },
                             shape = RoundedCornerShape(30.dp),
                             color = glass.glassSurfaceElevated.copy(alpha = 0.90f),
                             border = BorderStroke(
@@ -487,8 +501,8 @@ private fun AuthenticatedMainScaffold(
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                bottomItems.forEach { (route, label, icon) ->
-                                    val selected = route == currentRoute
+                                bottomItems.forEachIndexed { idx, (route, label, icon) ->
+                                    val selected = idx == dragTargetIdx
                                     val badgeCount = when (route) {
                                         "attendance" -> session.pendingRequestsCount
                                         "messages" -> session.unreadMessagesCount
@@ -514,7 +528,18 @@ private fun AuthenticatedMainScaffold(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center
                                     ) {
-                                        if (badgeCount > 0) {
+                                        if (route == "messages" && badgeCount > 0) {
+                                            Box {
+                                                Icon(icon, contentDescription = label, tint = itemColor)
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .size(9.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color(0xFF10B981))
+                                                )
+                                            }
+                                        } else if (badgeCount > 0) {
                                             BadgedBox(badge = { Badge { Text(if (badgeCount > 99) "99+" else "$badgeCount") } }) {
                                                 Icon(icon, contentDescription = label, tint = itemColor)
                                             }
@@ -634,7 +659,7 @@ private fun AuthenticatedMainScaffold(
                 composable("dashboard") {
                     val cardKeys = remember { HashSet<Int>() }
                     CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
-                    val dashState = hotDashState
+                    val dashState by remember(messId, userUid, monthKey) { sharedDashVm.observeDashboard(messId, userUid, monthKey) }.collectAsStateWithLifecycle(initialValue = DashboardUiState(monthKey = monthKey))
                     val dashAttVm = sharedAttVm
                     val dashMsgVm = sharedMsgVm
                     DashboardScreen(
@@ -772,8 +797,8 @@ private fun AuthenticatedMainScaffold(
                     val cardKeys = remember { HashSet<Int>() }
                     CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
                     val vm = sharedMarketVm
-                    val purchases = hotMarketPurchases
-                    val members = hotAllMembers
+                    val purchases by remember(messId, monthKey) { vm.observePurchases(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
+                    val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
 
                     MarketScreen(
@@ -849,8 +874,8 @@ private fun AuthenticatedMainScaffold(
                     val cardKeys = remember { HashSet<Int>() }
                     CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
                     val vm = sharedBillsVm
-                    val summary = hotBillsSummary
-                    val snapshot = hotBillsSnapshot
+                    val summary by remember(messId, monthKey) { vm.observeCalculation(messId, monthKey) }.collectAsStateWithLifecycle(MonthlyCalculationSummary(monthKey, 0.0, 0.0, 0.0, 500.0, 0.0, 0.0, emptyList()))
+                    val snapshot by remember(messId, monthKey) { vm.observeSnapshot(messId, monthKey) }.collectAsStateWithLifecycle(null)
                     val validation by vm.closingValidation.collectAsStateWithLifecycle()
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
 
@@ -877,8 +902,8 @@ private fun AuthenticatedMainScaffold(
                     val cardKeys = remember { HashSet<Int>() }
                     CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
                     val vm = sharedMsgVm
-                    val members = hotAllMembers
-                    val conversations = hotAdminInbox
+                    val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val conversations by remember(messId) { vm.observeAdminInbox(messId) }.collectAsStateWithLifecycle(emptyList())
                     var selectedMemberUid by remember { mutableStateOf<String?>(null) }
                     val threadMemberUid = if (isAdmin) selectedMemberUid else userUid
                     val messages by remember(messId, threadMemberUid) {
@@ -979,7 +1004,9 @@ private fun AuthenticatedMainScaffold(
                         },
                         onCancelTool = vm::cancelPendingTool,
                         onNewChat = vm::startNewChat,
-                        onDismissError = vm::dismissError
+                        onDismissError = vm::dismissError,
+                        onAttachFile = vm::attachFile,
+                        onClearAttachment = vm::clearAttachment
                     )
                 }
 
