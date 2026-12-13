@@ -11,6 +11,18 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import com.messmate.ai.BuildConfig
+import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
@@ -532,68 +544,63 @@ fun BanglaAiLogo(
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
-        val r = w * 0.28f
 
-        // Deep refractive Liquid Glass squircle base
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF0F766E), Color(0xFF14B8A6), Color(0xFF06B6D4)),
-                start = Offset(0f, 0f),
-                end = Offset(w, h)
-            ),
-            cornerRadius = CornerRadius(r, r)
+        // Subtle outer glow
+        drawCircle(
+            color = Color(0x4460A5FA),
+            radius = w * 0.48f,
+            center = Offset(w * 0.48f, h * 0.48f)
         )
-        // Specular top-left glass rim
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.06f))
-            ),
-            cornerRadius = CornerRadius(r, r),
-            style = Stroke(width = w * 0.045f)
-        )
-        // Neural 4-point sparkle star in center
-        val cx = w * 0.50f
+
+        // White speech-bubble silhouette (circular body + rounded bottom-right tail)
+        val cx = w * 0.48f
         val cy = h * 0.48f
-        val arm = w * 0.27f
-        val inner = w * 0.08f
-        val star = Path().apply {
-            moveTo(cx, cy - arm)
-            quadraticBezierTo(cx + inner * 0.35f, cy - inner * 0.35f, cx + arm, cy)
-            quadraticBezierTo(cx + inner * 0.35f, cy + inner * 0.35f, cx, cy + arm)
-            quadraticBezierTo(cx - inner * 0.35f, cy + inner * 0.35f, cx - arm, cy)
-            quadraticBezierTo(cx - inner * 0.35f, cy - inner * 0.35f, cx, cy - arm)
-            close()
-        }
-        drawPath(star, color = Color.White)
-
-        // Small accent satellite spark
-        val sx = w * 0.74f
-        val sy = h * 0.26f
-        val sr = w * 0.075f
-        val mini = Path().apply {
-            moveTo(sx, sy - sr)
-            lineTo(sx + sr * 0.35f, sy - sr * 0.35f)
-            lineTo(sx + sr, sy)
-            lineTo(sx + sr * 0.35f, sy + sr * 0.35f)
-            lineTo(sx, sy + sr)
-            lineTo(sx - sr * 0.35f, sy + sr * 0.35f)
-            lineTo(sx - sr, sy)
-            lineTo(sx - sr * 0.35f, sy - sr * 0.35f)
-            close()
-        }
-        drawPath(mini, color = Color(0xFFCCFBF1))
-
-        // Subtle pulse wave at bottom
-        val wave = Path().apply {
-            moveTo(w * 0.24f, h * 0.80f)
-            quadraticBezierTo(w * 0.38f, h * 0.74f, w * 0.50f, h * 0.80f)
-            quadraticBezierTo(w * 0.62f, h * 0.86f, w * 0.76f, h * 0.80f)
-        }
-        drawPath(
-            wave,
-            color = Color.White.copy(alpha = 0.75f),
-            style = Stroke(width = w * 0.045f, cap = StrokeCap.Round)
+        val r = w * 0.42f
+        drawCircle(
+            color = Color.White,
+            radius = r,
+            center = Offset(cx, cy)
         )
+        val tail = Path().apply {
+            moveTo(cx + r * 0.45f, cy + r * 0.78f)
+            quadraticBezierTo(cx + r * 1.02f, cy + r * 1.04f, cx + r * 1.05f, cy + r * 0.88f)
+            quadraticBezierTo(cx + r * 0.96f, cy + r * 0.42f, cx + r * 0.78f, cy + r * 0.45f)
+            close()
+        }
+        drawPath(tail, color = Color.White)
+
+        val ink = Color(0xFF0A122A)
+
+        fun drawFourPointStar(sx: Float, sy: Float, arm: Float) {
+            val inner = arm * 0.36f
+            val star = Path().apply {
+                moveTo(sx, sy - arm)
+                quadraticBezierTo(sx + inner, sy - inner, sx + arm, sy)
+                quadraticBezierTo(sx + inner, sy + inner, sx, sy + arm)
+                quadraticBezierTo(sx - inner, sy + inner, sx - arm, sy)
+                quadraticBezierTo(sx - inner, sy - inner, sx, sy - arm)
+                close()
+            }
+            drawPath(star, color = ink)
+        }
+
+        // Top row: 4-point sparkle on left + rounded pill bar on right
+        drawFourPointStar(w * 0.31f, h * 0.37f, w * 0.085f)
+        drawRoundRect(
+            color = ink,
+            topLeft = Offset(w * 0.43f, h * 0.305f),
+            size = androidx.compose.ui.geometry.Size(w * 0.31f, h * 0.13f),
+            cornerRadius = CornerRadius(h * 0.065f, h * 0.065f)
+        )
+
+        // Bottom row: rounded pill bar on left + 4-point sparkle on right
+        drawRoundRect(
+            color = ink,
+            topLeft = Offset(w * 0.23f, h * 0.515f),
+            size = androidx.compose.ui.geometry.Size(w * 0.31f, h * 0.13f),
+            cornerRadius = CornerRadius(h * 0.065f, h * 0.065f)
+        )
+        drawFourPointStar(w * 0.65f, h * 0.58f, w * 0.085f)
     }
 }
 
@@ -610,6 +617,8 @@ private fun specialistFileStyle(name: String, mime: String): FileBadgeStyle {
             FileBadgeStyle("PDF", Color(0xFFEF4444), Icons.Outlined.PictureAsPdf)
         ext == "csv" || mime.contains("csv", ignoreCase = true) ->
             FileBadgeStyle("CSV", Color(0xFF10B981), Icons.Outlined.TableChart)
+        ext == "html" || ext == "htm" ->
+            FileBadgeStyle("HTML", Color(0xFFF97316), Icons.Outlined.Language)
         ext == "md" || ext == "markdown" ->
             FileBadgeStyle("MD", Color(0xFF8B5CF6), Icons.Outlined.Code)
         ext == "txt" || mime.startsWith("text/plain", ignoreCase = true) ->
@@ -626,6 +635,7 @@ private fun specialistFileStyle(name: String, mime: String): FileBadgeStyle {
 @Composable
 private fun AiAttachmentCard(
     attachment: AiAttachmentDto,
+    onPreview: () -> Unit = {},
     onRemove: () -> Unit
 ) {
     val glass = LocalGlassPalette.current
@@ -663,6 +673,7 @@ private fun AiAttachmentCard(
     ) {
         if (decodedBitmap != null) {
             Surface(
+                onClick = onPreview,
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, glass.glassBorderTop),
                 modifier = Modifier.fillMaxSize()
@@ -679,6 +690,7 @@ private fun AiAttachmentCard(
                 specialistFileStyle(attachment.name, attachment.mimeType)
             }
             Surface(
+                onClick = onPreview,
                 shape = RoundedCornerShape(16.dp),
                 color = glass.glassSurfaceElevated,
                 border = BorderStroke(1.dp, badge.accent.copy(alpha = 0.42f)),
@@ -779,22 +791,23 @@ private fun readAttachmentFromUri(context: android.content.Context, uri: Uri): A
             AiAttachmentDto(
                 name = name,
                 mimeType = "image/jpeg",
-                imageBase64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                imageBase64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP),
+                localUri = uri.toString()
             )
         } else {
             val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
-            val textContent = if (
-                mime.startsWith("text/") ||
-                name.endsWith(".csv", true) ||
-                name.endsWith(".txt", true) ||
-                name.endsWith(".md", true) ||
-                name.endsWith(".json", true)
-            ) {
-                bytes.toString(Charsets.UTF_8).take(12000)
+            val lower = name.lowercase()
+            val isTextOrCode = mime.startsWith("text/") ||
+                lower.endsWith(".csv") || lower.endsWith(".txt") || lower.endsWith(".md") ||
+                lower.endsWith(".json") || lower.endsWith(".html") || lower.endsWith(".htm") ||
+                lower.endsWith(".xml") || lower.endsWith(".js") || lower.endsWith(".css") ||
+                lower.endsWith(".kt") || lower.endsWith(".py")
+            val textContent = if (isTextOrCode) {
+                bytes.toString(Charsets.UTF_8).take(24000)
             } else {
                 "Attached binary file: $name ($mime, ${bytes.size} bytes)"
             }
-            AiAttachmentDto(name = name, mimeType = mime, textContent = textContent)
+            AiAttachmentDto(name = name, mimeType = mime, textContent = textContent, localUri = uri.toString())
         }
     }.getOrNull()
 }
@@ -819,6 +832,18 @@ fun AiCommandParserScreen(
     var isInputFocused by remember { mutableStateOf(false) }
     var showAttachMenu by remember { mutableStateOf(false) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var previewAttachment by remember { mutableStateOf<AiAttachmentDto?>(null) }
+    var htmlChoiceAttachment by remember { mutableStateOf<AiAttachmentDto?>(null) }
+    val focusRequester = remember { FocusRequester() }
+    val blurRadius by animateDpAsState(
+        targetValue = if (previewAttachment != null || htmlChoiceAttachment != null) 18.dp else 0.dp,
+        animationSpec = tween(220),
+        label = "previewBlur"
+    )
+    BackHandler(enabled = previewAttachment != null || htmlChoiceAttachment != null) {
+        previewAttachment = null
+        htmlChoiceAttachment = null
+    }
 
     val context = LocalContext.current
     val listState = rememberLazyListState()
@@ -852,7 +877,9 @@ fun AiCommandParserScreen(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     ModalNavigationDrawer(
+        modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier,
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet(
@@ -970,9 +997,8 @@ fun AiCommandParserScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Dedicated clean AI chat header (no main settings/profile TopAppBar)
             Row(
@@ -1268,6 +1294,14 @@ fun AiCommandParserScreen(
                     itemsIndexed(uiState.attachedFiles, key = { idx, item -> "${idx}_${item.name}" }) { idx, att ->
                         AiAttachmentCard(
                             attachment = att,
+                            onPreview = {
+                                val lower = att.name.lowercase()
+                                if (lower.endsWith(".html") || lower.endsWith(".htm") || att.mimeType.contains("html", true)) {
+                                    htmlChoiceAttachment = att
+                                } else {
+                                    previewAttachment = att
+                                }
+                            },
                             onRemove = { onRemoveAttachment(idx) }
                         )
                     }
@@ -1370,17 +1404,44 @@ fun AiCommandParserScreen(
                     .padding(bottom = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier
-                        .then(if (isExpanded) Modifier.fillMaxWidth() else Modifier.width(196.dp))
-                        .animateContentSize(spring(dampingRatio = 0.80f, stiffness = 460f)),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AnimatedVisibility(
-                        visible = isExpanded,
-                        enter = fadeIn(tween(180)) + expandHorizontally(spring(dampingRatio = 0.78f, stiffness = 460f)) + scaleIn(initialScale = 0.75f),
-                        exit = fadeOut(tween(140)) + shrinkHorizontally(tween(160)) + scaleOut(targetScale = 0.75f)
+                if (!isExpanded) {
+                    Surface(
+                        onClick = {
+                            isInputFocused = true
+                            scope.launch {
+                                delay(60)
+                                runCatching { focusRequester.requestFocus() }
+                            }
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = glass.glassSurfaceElevated,
+                        border = BorderStroke(1.dp, glass.glassBorderTop),
+                        modifier = Modifier
+                            .width(108.dp)
+                            .height(40.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            BanglaAiLogo(size = 22.dp)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(spring(dampingRatio = 0.80f, stiffness = 460f)),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
                             onClick = { showAttachMenu = !showAttachMenu },
@@ -1401,51 +1462,36 @@ fun AiCommandParserScreen(
                                 )
                             }
                         }
-                    }
 
-                    Surface(
-                        shape = RoundedCornerShape(26.dp),
-                        color = glass.glassSurfaceElevated,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isExpanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else glass.glassBorderTop
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .animateContentSize(spring(dampingRatio = 0.80f, stiffness = 460f))
-                    ) {
-                        TextField(
-                            value = inputText,
-                            onValueChange = { inputText = it },
-                            placeholder = {
-                                Text(
-                                    "বাংলায় লিখুন...",
-                                    maxLines = 1,
-                                    textAlign = if (isExpanded) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            },
-                            maxLines = if (isExpanded) 5 else 1,
-                            enabled = !uiState.isLoading && uiState.pendingToolCall == null,
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                disabledContainerColor = Color.Transparent,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                                disabledIndicatorColor = Color.Transparent
-                            ),
+                        Surface(
+                            shape = RoundedCornerShape(26.dp),
+                            color = glass.glassSurfaceElevated,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .onFocusChanged { isInputFocused = it.isFocused }
-                        )
-                    }
+                                .weight(1f)
+                                .animateContentSize(spring(dampingRatio = 0.80f, stiffness = 460f))
+                        ) {
+                            TextField(
+                                value = inputText,
+                                onValueChange = { inputText = it },
+                                placeholder = { Text("বাংলায় লিখুন...", maxLines = 1) },
+                                maxLines = 5,
+                                enabled = !uiState.isLoading && uiState.pendingToolCall == null,
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    disabledContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    disabledIndicatorColor = Color.Transparent
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequester)
+                                    .onFocusChanged { isInputFocused = it.isFocused }
+                            )
+                        }
 
-                    AnimatedVisibility(
-                        visible = isExpanded,
-                        enter = fadeIn(tween(180)) + expandHorizontally(spring(dampingRatio = 0.78f, stiffness = 460f)) + scaleIn(initialScale = 0.75f),
-                        exit = fadeOut(tween(140)) + shrinkHorizontally(tween(160)) + scaleOut(targetScale = 0.75f)
-                    ) {
                         FilledIconButton(
                             onClick = {
                                 val toSend = inputText.trim()
@@ -1464,6 +1510,246 @@ fun AiCommandParserScreen(
                 }
             }
         }
+    }
+
+    // HTML Open-with-Chrome vs Preview-Code Chooser
+    if (htmlChoiceAttachment != null) {
+        val target = htmlChoiceAttachment!!
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x99040C10))
+                .clickable(onClick = { htmlChoiceAttachment = null }),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = glass.glassSurfaceElevated,
+                border = BorderStroke(1.dp, glass.glassBorderTop),
+                modifier = Modifier
+                    .fillMaxWidth(0.84f)
+                    .clickable(enabled = false, onClick = {})
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        target.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "HTML ফাইলটি কীভাবে দেখতে চান?",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    GlassPillButton(
+                        text = "Open with Chrome",
+                        primary = true,
+                        onClick = {
+                            htmlChoiceAttachment = null
+                            runCatching {
+                                val uri = target.localUri?.let { Uri.parse(it) } ?: run {
+                                    val f = File(context.cacheDir, target.name.ifBlank { "preview.html" })
+                                    f.writeText(target.textContent.orEmpty())
+                                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
+                                }
+                                val chromeIntent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, "text/html")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    setPackage("com.android.chrome")
+                                }
+                                runCatching { context.startActivity(chromeIntent) }.onFailure {
+                                    val fallback = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, "text/html")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(fallback)
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    GlassPillButton(
+                        text = "Preview Code",
+                        primary = false,
+                        onClick = {
+                            htmlChoiceAttachment = null
+                            previewAttachment = target
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+
+    // Centered File Preview Popup Window with Blurred Background (matches screenshot)
+    if (previewAttachment != null) {
+        val att = previewAttachment!!
+        val isPdf = att.name.lowercase().endsWith(".pdf") || att.mimeType.contains("pdf", true)
+        val isImage = att.imageBase64 != null
+
+        var pdfPages by remember(att) { mutableStateOf<List<androidx.compose.ui.graphics.ImageBitmap>>(emptyList()) }
+        var pdfLoading by remember(att) { mutableStateOf(isPdf) }
+
+        LaunchedEffect(att) {
+            if (isPdf && att.localUri != null) {
+                pdfLoading = true
+                pdfPages = withContext(Dispatchers.IO) {
+                    val list = mutableListOf<androidx.compose.ui.graphics.ImageBitmap>()
+                    runCatching {
+                        context.contentResolver.openFileDescriptor(Uri.parse(att.localUri), "r")?.use { pfd ->
+                            PdfRenderer(pfd).use { renderer ->
+                                val maxPages = minOf(renderer.pageCount, 20)
+                                for (i in 0 until maxPages) {
+                                    renderer.openPage(i).use { page ->
+                                        val scale = 2
+                                        val bmp = Bitmap.createBitmap(page.width * scale, page.height * scale, Bitmap.Config.ARGB_8888)
+                                        bmp.eraseColor(android.graphics.Color.WHITE)
+                                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                        list.add(bmp.asImageBitmap())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    list
+                }
+                pdfLoading = false
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xA6040C10))
+                .clickable(onClick = { previewAttachment = null }),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xFF0E1B22),
+                border = BorderStroke(1.dp, glass.glassBorderTop),
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .fillMaxHeight(0.76f)
+                    .clickable(enabled = false, onClick = {})
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Window top bar (••• + filename + close)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF14242D))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            repeat(3) {
+                                Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.55f)))
+                            }
+                        }
+                        Text(
+                            att.name,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
+                        )
+                        IconButton(
+                            onClick = { previewAttachment = null },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                        }
+                    }
+
+                    // Preview Body
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        when {
+                            isImage -> {
+                                val bmp = remember(att.imageBase64) {
+                                    att.imageBase64?.let { b64 ->
+                                        runCatching {
+                                            val b = Base64.decode(b64, Base64.DEFAULT)
+                                            BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap()
+                                        }.getOrNull()
+                                    }
+                                }
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = att.name,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize().padding(12.dp)
+                                    )
+                                }
+                            }
+                            isPdf -> {
+                                if (pdfLoading) {
+                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator()
+                                    }
+                                } else if (pdfPages.isEmpty()) {
+                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Text("PDF প্রিভিউ লোড করা যায়নি", style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                } else {
+                                    LazyColumn(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        itemsIndexed(pdfPages) { idx, pageBmp ->
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Image(
+                                                    bitmap = pageBmp,
+                                                    contentDescription = "Page ${idx + 1}",
+                                                    contentScale = ContentScale.FillWidth,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            else -> {
+                                val scroll = rememberScrollState()
+                                val isCode = att.name.lowercase().let {
+                                    it.endsWith(".html") || it.endsWith(".htm") || it.endsWith(".json") ||
+                                        it.endsWith(".xml") || it.endsWith(".js") || it.endsWith(".css") ||
+                                        it.endsWith(".kt") || it.endsWith(".py") || it.endsWith(".csv")
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(scroll)
+                                        .padding(14.dp)
+                                ) {
+                                    Text(
+                                        text = att.textContent?.ifBlank { "খালি ফাইল" } ?: "প্রিভিউ পাওয়া যায়নি",
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = if (isCode) FontFamily.Monospace else FontFamily.Default
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     }
 }
 

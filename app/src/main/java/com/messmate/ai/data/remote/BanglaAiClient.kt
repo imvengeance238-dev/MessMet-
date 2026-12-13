@@ -47,7 +47,8 @@ data class AiAttachmentDto(
     val name: String,
     val mimeType: String,
     val textContent: String? = null,
-    val imageBase64: String? = null
+    val imageBase64: String? = null,
+    @kotlinx.serialization.Transient val localUri: String? = null
 )
 
 @Serializable

@@ -1,6 +1,5 @@
-MessMate AI v2.0.33 (Kotlin Release)
-- Fixed instant crash when tapping Bangla AI input box or attaching Camera/Photos/Files (removed negative spring overshoot padding)
-- Anchored "আমি বাংলা এআই" banner higher near the top of the empty AI screen
-- Added compact centered idle prompt capsule (~196dp) that liquid-expands with left (+) circle and right Send circle when active
-- Stacked (+) attachment menu vertically (Camera, Photos, Files)
-- Eliminated 0 / ৳0.00 flash and tab-switch lag by pre-collecting hot tab flows in AuthenticatedMainScaffold and removing observeDashboard debounce
+MessMate AI v2.0.34 (Kotlin Release)
+- New Bangla AI speech-bubble icon across AI screen
+- Fixed AI top bar alignment (shifted to top without double status bar padding)
+- Compact dormant bottom capsule (no placeholder text when idle, expands smoothly on tap)
+- Centered blurred-background file preview popup for PDF, TXT/MD/Code, Images, and HTML (Chrome or Code)
