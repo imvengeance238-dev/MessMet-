@@ -1,6 +1,4 @@
-MessMate AI v2.0.40 (Kotlin Release)
-- 3-step sequential bouncy capsule expansion (prompt box overshoots & settles first, then side buttons release & bounce)
-- Corner-aware squish/flatten elasticLiquidTouch on tap & hold across AI & Home buttons
-- Dedicated middle-chat swipe for Chat History drawer & 3-line Menu icon on top-left
-- Home '+' quick menu matches AI attachment bouncy animation
-- Home 'বাংলা AI সহকারী' button press-sink & full-screen expand morph into AI chat
+MessMate AI v2.0.41 (Kotlin Release)
+- Redesigned Admin Home Panel into a clean, unified Mess Overview glass card
+- Removed full-screen AI expand morph in favor of standard smooth navigation transition
+- Fixed AI button hyper-sensitive jump by removing duplicate elasticLiquidTouch modifier

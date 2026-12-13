@@ -382,29 +382,7 @@ private fun AuthenticatedMainScaffold(
         }
     }
 
-    var aiMorphRect by remember { mutableStateOf<Rect?>(null) }
-    var aiMorphActive by remember { mutableStateOf(false) }
-    val aiMorphProgress = remember { Animatable(0f) }
-    val aiMorphAlpha = remember { Animatable(0f) }
-    val aiMorphScope = rememberCoroutineScope()
-    val triggerAiExpandNavigation: (Rect?) -> Unit = { originRect ->
-        if (!aiMorphActive) {
-            aiMorphRect = originRect
-            aiMorphActive = true
-            aiMorphScope.launch {
-                aiMorphProgress.snapTo(0f)
-                aiMorphAlpha.snapTo(1f)
-                val navJob = launch {
-                    delay(145)
-                    navController.navigate("ai_parser") { launchSingleTop = true }
-                }
-                aiMorphProgress.animateTo(1f, spring(dampingRatio = 0.66f, stiffness = 360f))
-                navJob.join()
-                aiMorphAlpha.animateTo(0f, tween(160, easing = FastOutSlowInEasing))
-                aiMorphActive = false
-            }
-        }
-    }
+
     var showQuickCutoffDialog by remember { mutableStateOf(false) }
 
     val topLevelRoutes = setOf("dashboard", "attendance", "market", "bills", "messages")
@@ -780,7 +758,7 @@ private fun AuthenticatedMainScaffold(
                         },
                         onShowToast = mainViewModel::showBannerToast,
                         onNavigateRoute = { route -> navController.navigate(route) { launchSingleTop = true } },
-                        onOpenAiWithExpand = triggerAiExpandNavigation
+                        onOpenAiWithExpand = { navController.navigate("ai_parser") { launchSingleTop = true } }
                     )
                     }
                 }
@@ -1264,40 +1242,6 @@ private fun AuthenticatedMainScaffold(
                 },
                 onDismiss = { showQuickCutoffDialog = false }
             )
-        }
-        if (aiMorphActive) {
-            val glassMorph = LocalGlassPalette.current
-            val densityM = LocalDensity.current
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val fullW = maxWidth
-                val fullH = maxHeight
-                val p = aiMorphProgress.value.coerceIn(0f, 1.06f)
-                val origin = aiMorphRect
-                val startW = if (origin != null) with(densityM) { origin.width.toDp() } else fullW * 0.85f
-                val startH = if (origin != null) with(densityM) { origin.height.toDp() } else 76.dp
-                val startX = if (origin != null) with(densityM) { origin.left.toDp() } else fullW * 0.075f
-                val startY = if (origin != null) with(densityM) { origin.top.toDp() } else fullH * 0.42f
-
-                val curW = androidx.compose.ui.unit.lerp(startW, fullW, p)
-                val curH = androidx.compose.ui.unit.lerp(startH, fullH, p)
-                val curX = androidx.compose.ui.unit.lerp(startX, 0.dp, p)
-                val curY = androidx.compose.ui.unit.lerp(startY, 0.dp, p)
-                val curCorner = androidx.compose.ui.unit.lerp(20.dp, 0.dp, p.coerceIn(0f, 1f))
-
-                Surface(
-                    shape = RoundedCornerShape(curCorner),
-                    color = glassMorph.backdropTop.copy(alpha = (0.94f * aiMorphAlpha.value).coerceIn(0f, 1f)),
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.primary.copy(alpha = (0.45f * (1f - p.coerceIn(0f, 1f)) * aiMorphAlpha.value).coerceIn(0f, 1f))
-                    ),
-                    modifier = Modifier
-                        .offset(x = curX, y = curY)
-                        .size(width = curW, height = curH)
-                ) {
-                    Box(modifier = Modifier.fillMaxSize())
-                }
-            }
         }
 
         if (showManualAppTour) {

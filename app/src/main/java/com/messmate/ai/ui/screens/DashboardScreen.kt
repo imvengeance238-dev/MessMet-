@@ -3,6 +3,7 @@ package com.messmate.ai.ui.screens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -15,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -415,16 +417,12 @@ fun DashboardScreen(
             }
         }
 
-        // Sleek Bangla AI Assistant Hero Banner with press-sink & release-expand morph
+        // Sleek Bangla AI Assistant Banner (uses standard app navigation transition)
         item(key = "bangla_ai_hero") {
-            var aiHeroBounds by remember { mutableStateOf<Rect?>(null) }
             LiquidGlassCard(
                 elevated = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onGloballyPositioned { aiHeroBounds = it.boundsInRoot() }
-                    .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false),
-                onClick = { onOpenAiWithExpand(aiHeroBounds) }
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onNavigateRoute("ai_parser") }
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -467,56 +465,151 @@ fun DashboardScreen(
 
 
         if (isAdmin) {
-            item(key = "admin_row_1") {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MetricTile(
-                        title = s.totalMembers,
-                        value = "${dashboard.totalMembers}",
-                        icon = Icons.Outlined.Groups,
-                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_members", it.boundsInRoot()) }
-                    )
-                    MetricTile(
-                        title = s.todaysMeals,
-                        value = "${dashboard.todayPresentMeals}",
-                        subtitle = "∑ ${dashboard.totalWeightedMeals}",
-                        icon = Icons.Outlined.Restaurant,
-                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_today_meals", it.boundsInRoot()) }
-                    )
-                }
-            }
-            item(key = "admin_row_2") {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MetricTile(
-                        title = s.mealRate,
-                        value = if (dashboard.isClosed) formatTaka(dashboard.currentMealRate) else if (isBangla) "মাস শেষে" else "Month-End",
-                        subtitle = formatTaka(dashboard.marketExpense),
-                        icon = Icons.Outlined.Calculate,
-                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_meal_rate", it.boundsInRoot()) }
-                    )
-                    MetricTile(
-                        title = s.otherExpenses,
-                        value = formatTaka(dashboard.totalOtherExpenses),
-                        icon = Icons.Outlined.ReceiptLong,
-                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_other_expenses", it.boundsInRoot()) }
-                    )
-                }
-            }
-            item(key = "admin_row_3") {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MetricTile(
-                        title = s.payments,
-                        value = formatTaka(dashboard.totalPayments),
-                        icon = Icons.Outlined.Payments,
-                        accentColor = glass.positive,
-                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_payments", it.boundsInRoot()) }
-                    )
-                    MetricTile(
-                        title = s.outstanding,
-                        value = formatTaka(dashboard.totalOutstanding),
-                        subtitle = if (dashboard.pendingRequestsCount > 0) "${dashboard.pendingRequestsCount} req" else null,
-                        icon = Icons.Outlined.AccountBalanceWallet,
-                        accentColor = if (dashboard.totalOutstanding > 0) glass.warning else glass.positive,
-                        modifier = Modifier.weight(1f).onGloballyPositioned { onRegisterTourTarget("metric_outstanding", it.boundsInRoot()) }
+            item(key = "admin_overview_unified") {
+                LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Outlined.Analytics, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Text(
+                                if (isBangla) "মেস ওভারভিউ" else "Mess Overview",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (dashboard.pendingRequestsCount > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = glass.warning.copy(alpha = 0.16f),
+                                onClick = { onNavigateRoute("attendance") }
+                            ) {
+                                Text(
+                                    text = if (isBangla) "${dashboard.pendingRequestsCount} রিকোয়েস্ট" else "${dashboard.pendingRequestsCount} req",
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = glass.warning
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Clean 2x2 unified stat grid
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(glass.glassSurface.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .onGloballyPositioned { onRegisterTourTarget("metric_members", it.boundsInRoot()) }
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Outlined.Groups, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                                Text(s.totalMembers, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text("${dashboard.totalMembers}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(glass.glassSurface.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .onGloballyPositioned { onRegisterTourTarget("metric_today_meals", it.boundsInRoot()) }
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Outlined.Restaurant, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                                Text(s.todaysMeals, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("${dashboard.todayPresentMeals}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("∑ ${dashboard.totalWeightedMeals}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(glass.glassSurface.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .onGloballyPositioned { onRegisterTourTarget("metric_meal_rate", it.boundsInRoot()) }
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Outlined.Calculate, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                                Text(s.mealRate, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                if (dashboard.isClosed) formatTaka(dashboard.currentMealRate) else if (isBangla) "মাস শেষে" else "Month-End",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                (if (isBangla) "বাজার " else "Market ") + formatTaka(dashboard.marketExpense),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(glass.glassSurface.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .onGloballyPositioned { onRegisterTourTarget("metric_other_expenses", it.boundsInRoot()) }
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Outlined.ReceiptLong, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                                Text(s.otherExpenses, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(formatTaka(dashboard.totalOtherExpenses), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HorizontalDivider(color = glass.glassBorderBottom.copy(alpha = 0.25f))
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Unified Collection vs Outstanding Strip
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.onGloballyPositioned { onRegisterTourTarget("metric_payments", it.boundsInRoot()) }) {
+                            Text(s.payments, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatTaka(dashboard.totalPayments), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = glass.positive)
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            modifier = Modifier.onGloballyPositioned { onRegisterTourTarget("metric_outstanding", it.boundsInRoot()) }
+                        ) {
+                            Text(s.outstanding, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                formatTaka(dashboard.totalOutstanding),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (dashboard.totalOutstanding > 0) glass.warning else glass.positive
+                            )
+                        }
+                    }
+                    val totalBillPool = (dashboard.totalPayments + dashboard.totalOutstanding).coerceAtLeast(1.0)
+                    val collectedRatio = (dashboard.totalPayments / totalBillPool).toFloat().coerceIn(0f, 1f)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { collectedRatio },
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+                        color = glass.positive,
+                        trackColor = glass.glassSurface.copy(alpha = 0.55f)
                     )
                 }
             }
