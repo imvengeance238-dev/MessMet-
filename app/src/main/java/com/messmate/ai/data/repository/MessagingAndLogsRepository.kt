@@ -75,7 +75,7 @@ class MessagingAndLogsRepository @Inject constructor(
             )
             notificationAndAuditDao.upsertAuditLog(entity)
             syncManager.enqueueUpsert(
-                entityType = "audit_log",
+                messId = messId,
                 collectionName = SupabaseTables.AUDIT_LOGS,
                 documentId = id,
                 payload = mapOf(
