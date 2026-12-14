@@ -60,12 +60,14 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.layout.offset
@@ -586,25 +588,7 @@ private fun AuthenticatedMainScaffold(
                                         modifier = Modifier
                                             .weight(1f)
                                             .onGloballyPositioned {
-                                                if (showQuickCutoffDialog) {
-            PerMealCutoffDialog(
-                settings = session.settings,
-                isAdmin = isAdmin,
-                onSave = { b, l, d ->
-                    mainViewModel.setMealCutoffs(b, l, d)
-                    showQuickCutoffDialog = false
-                    mainViewModel.showBannerToast(
-                        if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA)
-                            "মিল কাট-অফ টাইম আপডেট হয়েছে"
-                        else
-                            "Meal cutoff times updated"
-                    )
-                },
-                onDismiss = { showQuickCutoffDialog = false }
-            )
-        }
-
-        if (showManualAppTour) {
+                                                if (showManualAppTour) {
                                                     val b = it.boundsInRoot()
                                                     if (tourTargets["nav_$route"] != b) tourTargets["nav_$route"] = b
                                                 }
@@ -1205,6 +1189,23 @@ private fun AuthenticatedMainScaffold(
             }
         }
         LiquidGlassToastBanner(message = updateCheckMessage)
+        if (showQuickCutoffDialog) {
+            PerMealCutoffDialog(
+                settings = session.settings,
+                isAdmin = isAdmin,
+                onSave = { b, l, d ->
+                    mainViewModel.setMealCutoffs(b, l, d)
+                    showQuickCutoffDialog = false
+                    mainViewModel.showBannerToast(
+                        if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA)
+                            "মিল কাট-অফ টাইম আপডেট হয়েছে"
+                        else
+                            "Meal cutoff times updated"
+                    )
+                },
+                onDismiss = { showQuickCutoffDialog = false }
+            )
+        }
         if (showQuickMenu) {
             Box(
                 modifier = Modifier

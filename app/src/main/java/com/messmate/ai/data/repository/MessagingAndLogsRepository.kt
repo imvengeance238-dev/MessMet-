@@ -28,7 +28,7 @@ class MessagingAndLogsRepository @Inject constructor(
     private val supabaseDataSource: SupabaseDataSource,
     private val messDao: MessDao
 ) {
-    fun observeAdminInbox(messId: String): Flow<List&lt;Conversation&gt;> =
+    fun observeAdminInbox(messId: String): Flow<List<Conversation>> =
         messagingDao.observeConversations(messId).map { it.map { e -> e.toDomain() } }
 
     fun observeMemberConversation(messId: String, memberUid: String): Flow<Conversation?> =

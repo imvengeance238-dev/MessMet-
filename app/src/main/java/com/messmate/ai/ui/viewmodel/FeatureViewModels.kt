@@ -191,8 +191,8 @@ data class DashboardUiState(
     val myUnreadMessagesCount: Int = 0,
     val recentAdminMessage: String? = null,
     val isClosed: Boolean = false,
-    val myTodayRecords: List&lt;AttendanceRecord&gt; = emptyList(),
-    val pendingRequests: List&lt;MealCancellationRequest&gt; = emptyList(),
+    val myTodayRecords: List<AttendanceRecord> = emptyList(),
+    val pendingRequests: List<MealCancellationRequest> = emptyList(),
     val bazarDutyTodayMember: String? = null,
     val bazarDutyTodayUid: String? = null,
     val bazarDutyTomorrowMember: String? = null,
@@ -647,9 +647,9 @@ data class PendingAiToolCall(
 
 data class BanglaAiUiState(
     val sessionId: String = UUID.randomUUID().toString(),
-    val messages: List&lt;AiChatBubble&gt; = emptyList(),
+    val messages: List<AiChatBubble> = emptyList(),
     val pendingToolCall: PendingAiToolCall? = null,
-    val attachedFiles: List&lt;AiAttachmentDto&gt; = emptyList(),
+    val attachedFiles: List<AiAttachmentDto> = emptyList(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
@@ -870,10 +870,8 @@ class AiParserViewModel @Inject constructor(
         val aiBubble = msgs[idx]
         val prevUser = msgs.subList(0, idx).lastOrNull { it.isUser }
         val instruction = when (mode.uppercase()) {
-            "SHORTER" -> "তুমি আগের উত্তরটা দিয়েছো: "${aiBubble.text}"
-এটাকে আরও সংক্ষিপ্ত করে মাত্র ১-২ লাইনে মূল কথা বলো।"
-            "LONGER" -> "তুমি আগের উত্তরটা দিয়েছো: "${aiBubble.text}"
-এটাকে আরেকটু বিস্তারিত ও সুন্দরভাবে ব্যাখ্যা করে বলো।"
+            "SHORTER" -> "তুমি আগের উত্তরটা দিয়েছো: \"${aiBubble.text}\"\nএটাকে আরও সংক্ষিপ্ত করে মাত্র ১-২ লাইনে মূল কথা বলো।"
+            "LONGER" -> "তুমি আগের উত্তরটা দিয়েছো: \"${aiBubble.text}\"\nএটাকে আরেকটু বিস্তারিত ও সুন্দরভাবে ব্যাখ্যা করে বলো।"
             else -> prevUser?.rawPrompt?.ifBlank { prevUser.text } ?: "আগের প্রশ্নটির উত্তর আবার দাও।"
         }
         _uiState.update { it.copy(isLoading = true, errorMessage = null, pendingToolCall = null) }
@@ -1089,7 +1087,7 @@ class AiParserViewModel @Inject constructor(
                 if (mealsArr.isEmpty()) {
                     return "[TOOL_RESULT tool=\"send_meal_off_request\" status=\"error\"] No valid meals specified."
                 }
-                val currentSettings = settingsDataStore.settings.first()
+                val currentSettings = settingsDataStore.settingsFlow.first()
                 val start = runCatching { LocalDate.parse(fromStr) }.getOrElse { LocalDate.now() }
                 val end = runCatching { LocalDate.parse(toStr) }.getOrElse { start }
                 var d = start

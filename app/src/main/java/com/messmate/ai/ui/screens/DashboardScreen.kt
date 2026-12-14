@@ -29,6 +29,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.messmate.ai.domain.model.AppSettings
+import com.messmate.ai.domain.model.cutoffMinutesFor
+import com.messmate.ai.domain.model.formatCutoffTime
+import com.messmate.ai.domain.model.isMealCutoffPassed
 import com.messmate.ai.domain.model.AttendanceStatus
 import com.messmate.ai.domain.model.CancellationRequestStatus
 import com.messmate.ai.domain.model.MealCancellationRequest

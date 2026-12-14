@@ -31,9 +31,9 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun AttendanceScreen(
     selectedDateIso: String,
-    members: List&lt;Member&gt;,
-    dateAttendance: List&lt;AttendanceRecord&gt;,
-    requests: List&lt;MealCancellationRequest&gt;,
+    members: List<Member>,
+    dateAttendance: List<AttendanceRecord>,
+    requests: List<MealCancellationRequest>,
     isAdmin: Boolean,
     currentUserUid: String,
     feedback: String?,

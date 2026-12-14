@@ -50,6 +50,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -64,6 +66,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -80,6 +83,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.core.content.FileProvider
 import com.messmate.ai.data.local.entity.AiChatSessionEntity
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -116,6 +120,7 @@ import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.engine.ParsedCommandResult
 import com.messmate.ai.domain.model.*
 import com.messmate.ai.ui.viewmodel.BanglaAiUiState
+import com.messmate.ai.ui.viewmodel.AiChatBubble
 import com.messmate.ai.ui.components.EmptyStateGlass
 import com.messmate.ai.ui.components.GlassModalDialog
 import com.messmate.ai.ui.components.GlassPillButton
@@ -136,12 +141,12 @@ import java.util.Locale
 fun ReportsScreen(
     monthKey: String,
     summary: MonthlyCalculationSummary,
-    purchases: List&lt;MarketPurchase&gt;,
-    payments: List&lt;Payment&gt;,
-    attendance: List&lt;AttendanceRecord&gt;,
-    otherExpenses: List&lt;OtherExpense&gt;,
-    snapshots: List&lt;MonthlySnapshot&gt;,
-    auditLogs: List&lt;AuditLog&gt;,
+    purchases: List<MarketPurchase>,
+    payments: List<Payment>,
+    attendance: List<AttendanceRecord>,
+    otherExpenses: List<OtherExpense>,
+    snapshots: List<MonthlySnapshot>,
+    auditLogs: List<AuditLog>,
     exportStatus: String?,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -231,10 +236,10 @@ fun PrivateMessagesScreen(
     isAdmin: Boolean,
     currentUserUid: String,
     currentUserName: String,
-    members: List&lt;Member&gt;,
-    conversations: List&lt;Conversation&gt;,
+    members: List<Member>,
+    conversations: List<Conversation>,
     selectedMemberUid: String?,
-    messages: List&lt;ChatMessage&gt;,
+    messages: List<ChatMessage>,
     onSelectConversation: (String) -> Unit,
     onClearSelection: () -> Unit,
     onSendMessage: (String, String, String) -> Unit,
@@ -841,11 +846,12 @@ private fun readAttachmentFromUri(context: android.content.Context, uri: Uri): A
     }.getOrNull()
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AiCommandParserScreen(
     isAdmin: Boolean,
     uiState: BanglaAiUiState,
-    sessions: List&lt;AiChatSessionEntity&gt; = emptyList(),
+    sessions: List<AiChatSessionEntity> = emptyList(),
     onBack: () -> Unit = {},
     onSendMessage: (String) -> Unit,
     onConfirmTool: () -> Unit,
@@ -867,6 +873,7 @@ fun AiCommandParserScreen(
     var showSideButtons by remember { mutableStateOf(false) }
     var collapseTrigger by remember { mutableIntStateOf(0) }
     var expandTrigger by remember { mutableIntStateOf(0) }
+    var inputAreaHeightPx by remember { mutableIntStateOf(0) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
@@ -1585,7 +1592,6 @@ fun AiCommandParserScreen(
             val sideBallScale = remember { Animatable(if (isExpanded) 1f else 0f) }
             val sideBallSlide = remember { Animatable(if (isExpanded) 0f else 1f) }
             var animatingCap by remember { mutableStateOf(false) }
-            var inputAreaHeightPx by remember { mutableIntStateOf(0) }
 
             val plusRotation by animateFloatAsState(
                 targetValue = if (showAttachMenu) 45f else 0f,
@@ -2321,9 +2327,9 @@ fun AiCommandParserScreen(
 @Composable
 fun SettingsAndAdminScreen(
     mess: Mess?,
-    allMesses: List&lt;Mess&gt;,
+    allMesses: List<Mess>,
     userProfile: UserProfile?,
-    members: List&lt;Member&gt;,
+    members: List<Member>,
     isAdmin: Boolean,
     settings: AppSettings,
     onOpenProfile: () -> Unit,
@@ -3015,8 +3021,8 @@ fun NotificationsScreen(
     currentUserUid: String,
     isBangla: Boolean,
     pendingUpdate: AppUpdateInfo?,
-    requests: List&lt;MealCancellationRequest&gt;,
-    auditLogs: List&lt;AuditLog&gt;,
+    requests: List<MealCancellationRequest>,
+    auditLogs: List<AuditLog>,
     bazarDutyTodayMember: String?,
     bazarDutyTodayUid: String?,
     onStartUpdate: () -> Unit,
@@ -3185,11 +3191,13 @@ fun NotificationsScreen(
                     CancellationRequestStatus.PENDING -> glass.warning
                     CancellationRequestStatus.APPROVED -> glass.positive
                     CancellationRequestStatus.REJECTED -> glass.negative
+                    CancellationRequestStatus.CANCELLED -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 val statusText = when (req.status) {
                     CancellationRequestStatus.PENDING -> if (isBangla) "অপেক্ষমাণ" else "Pending"
                     CancellationRequestStatus.APPROVED -> if (isBangla) "অনুমোদিত" else "Approved"
                     CancellationRequestStatus.REJECTED -> if (isBangla) "বাতিল" else "Rejected"
+                    CancellationRequestStatus.CANCELLED -> if (isBangla) "বাতিলকৃত" else "Cancelled"
                 }
                 LiquidGlassCard(elevated = isPending, modifier = Modifier.fillMaxWidth()) {
                     Row(
