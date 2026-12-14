@@ -191,8 +191,8 @@ data class DashboardUiState(
     val myUnreadMessagesCount: Int = 0,
     val recentAdminMessage: String? = null,
     val isClosed: Boolean = false,
-    val myTodayRecords: List<AttendanceRecord> = emptyList(),
-    val pendingRequests: List<MealCancellationRequest> = emptyList(),
+    val myTodayRecords: List&lt;AttendanceRecord&gt; = emptyList(),
+    val pendingRequests: List&lt;MealCancellationRequest&gt; = emptyList(),
     val bazarDutyTodayMember: String? = null,
     val bazarDutyTodayUid: String? = null,
     val bazarDutyTomorrowMember: String? = null,
@@ -217,7 +217,7 @@ class DashboardViewModel @Inject constructor(
             operationsRepository.observeAllMealRequests(messId),
             messagingRepository.observeMemberConversation(messId, userUid)
         ) { a, b, c, d, e -> listOf(a, b, c, d, e) }
-        return combine(rawFlows, messagingRepository.observeBazarReminderMessages(messId)) { arr, reminderMsgs ->
+        return combine(rawFlows, messagingRepository.observeAuditLogs(messId)) { arr, auditLogs ->
             @Suppress("UNCHECKED_CAST")
             val activeMembers = arr[0] as List<Member>
             val summary = arr[1] as MonthlyCalculationSummary
@@ -228,14 +228,15 @@ class DashboardViewModel @Inject constructor(
             val myConversation = arr[4] as Conversation?
             val todayZone = java.time.ZoneId.systemDefault()
             val todayLocal = LocalDate.now(todayZone)
-            val todayReminders = reminderMsgs.filter {
-                java.time.Instant.ofEpochMilli(it.sentAt).atZone(todayZone).toLocalDate() == todayLocal
+            val todayReminders = auditLogs.filter {
+                it.actionType == "BAZAR_REMINDER" &&
+                    java.time.Instant.ofEpochMilli(it.timestamp).atZone(todayZone).toLocalDate() == todayLocal
             }
             val morningSent = todayReminders.any {
-                java.time.Instant.ofEpochMilli(it.sentAt).atZone(todayZone).hour < 14
+                java.time.Instant.ofEpochMilli(it.timestamp).atZone(todayZone).hour < 14
             }
             val afternoonSent = todayReminders.any {
-                java.time.Instant.ofEpochMilli(it.sentAt).atZone(todayZone).hour >= 14
+                java.time.Instant.ofEpochMilli(it.timestamp).atZone(todayZone).hour >= 14
             }
             val todayMeals = accountingEngine.calculateWeightedMeals(todayAttendance)
             val totalOutstanding = summary.bills.sumOf { maxOf(0.0, it.remainingBalance) }
@@ -592,6 +593,17 @@ class MessagingViewModel @Inject constructor(
     fun observeMessages(conversationId: String) = messagingRepository.observeMessages(conversationId)
     fun observeMembers(messId: String) = messRepository.observeActiveMembers(messId)
 
+    fun observeAuditLogs(messId: String) = messagingRepository.observeAuditLogs(messId)
+
+    fun sendBazarReminderNotification(
+        messId: String, targetUid: String, targetName: String,
+        senderUid: String, senderName: String
+    ) {
+        viewModelScope.launch {
+            messagingRepository.sendBazarReminderNotification(messId, targetUid, targetName, senderUid, senderName)
+        }
+    }
+
     fun sendMessage(
         messId: String, memberUid: String, memberName: String,
         senderUid: String, senderName: String, senderRole: MemberRole, text: String
@@ -624,8 +636,7 @@ data class AiChatBubble(
     val text: String,
     val isToolStatus: Boolean = false,
     val isFailed: Boolean = false,
-    val rawPrompt: String = "",
-    val timestamp: Long = System.currentTimeMillis()
+    val rawPrompt: String = ""
 )
 
 data class PendingAiToolCall(
@@ -636,9 +647,9 @@ data class PendingAiToolCall(
 
 data class BanglaAiUiState(
     val sessionId: String = UUID.randomUUID().toString(),
-    val messages: List<AiChatBubble> = emptyList(),
+    val messages: List&lt;AiChatBubble&gt; = emptyList(),
     val pendingToolCall: PendingAiToolCall? = null,
-    val attachedFiles: List<AiAttachmentDto> = emptyList(),
+    val attachedFiles: List&lt;AiAttachmentDto&gt; = emptyList(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
@@ -679,7 +690,7 @@ class AiParserViewModel @Inject constructor(
             _uiState.value = BanglaAiUiState(
                 sessionId = sessionId,
                 messages = saved.map { m ->
-                    AiChatBubble(id = m.id, isUser = m.isUser, text = m.text, timestamp = m.createdAt)
+                    AiChatBubble(id = m.id, isUser = m.isUser, text = m.text)
                 }
             )
         }
@@ -859,8 +870,10 @@ class AiParserViewModel @Inject constructor(
         val aiBubble = msgs[idx]
         val prevUser = msgs.subList(0, idx).lastOrNull { it.isUser }
         val instruction = when (mode.uppercase()) {
-            "SHORTER" -> "তুমি আগের উত্তরটা দিয়েছো: \"${aiBubble.text}\"\nএটাকে আরও সংক্ষিপ্ত করে মাত্র ১-২ লাইনে মূল কথা বলো।"
-            "LONGER" -> "তুমি আগের উত্তরটা দিয়েছো: \"${aiBubble.text}\"\nএটাকে আরেকটু বিস্তারিত ও সুন্দরভাবে ব্যাখ্যা করে বলো।"
+            "SHORTER" -> "তুমি আগের উত্তরটা দিয়েছো: "${aiBubble.text}"
+এটাকে আরও সংক্ষিপ্ত করে মাত্র ১-২ লাইনে মূল কথা বলো।"
+            "LONGER" -> "তুমি আগের উত্তরটা দিয়েছো: "${aiBubble.text}"
+এটাকে আরেকটু বিস্তারিত ও সুন্দরভাবে ব্যাখ্যা করে বলো।"
             else -> prevUser?.rawPrompt?.ifBlank { prevUser.text } ?: "আগের প্রশ্নটির উত্তর আবার দাও।"
         }
         _uiState.update { it.copy(isLoading = true, errorMessage = null, pendingToolCall = null) }
@@ -1076,7 +1089,7 @@ class AiParserViewModel @Inject constructor(
                 if (mealsArr.isEmpty()) {
                     return "[TOOL_RESULT tool=\"send_meal_off_request\" status=\"error\"] No valid meals specified."
                 }
-                val currentSettings = settingsDataStore.settingsFlow.first()
+                val currentSettings = settingsDataStore.settings.first()
                 val start = runCatching { LocalDate.parse(fromStr) }.getOrElse { LocalDate.now() }
                 val end = runCatching { LocalDate.parse(toStr) }.getOrElse { start }
                 var d = start

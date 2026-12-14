@@ -29,10 +29,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.messmate.ai.domain.model.AppSettings
-import com.messmate.ai.domain.model.cutoffMinutesFor
-import com.messmate.ai.domain.model.formatCutoffTime
-import com.messmate.ai.domain.model.isMealCutoffPassed
 import com.messmate.ai.domain.model.AttendanceStatus
 import com.messmate.ai.domain.model.CancellationRequestStatus
 import com.messmate.ai.domain.model.MealCancellationRequest
@@ -64,7 +60,8 @@ fun DashboardScreen(
     onShowToast: (String) -> Unit = {},
     tourActiveTargetKey: String? = null,
     onRegisterTourTarget: (String, Rect) -> Unit = { _, _ -> },
-    onOpenAiWithExpand: (Rect?) -> Unit = { onNavigateRoute("ai_parser") }
+    onOpenAiWithExpand: (Rect?) -> Unit = { onNavigateRoute("ai_parser") },
+    onOpenCutoffSettings: () -> Unit = {}
 ) {
     val glass = LocalGlassPalette.current
     val s = LocalStrings.current
@@ -77,12 +74,10 @@ fun DashboardScreen(
     LaunchedEffect(tourActiveTargetKey, showHandoverReminder) {
         val offset = if (showHandoverReminder) 1 else 0
         val idx = when (tourActiveTargetKey) {
-            "tour_month" -> 1 + offset
-            "qa_expenses" -> 3 + offset
-            "metric_members", "metric_today_meals", "metric_my_meals", "metric_my_bill" -> 5 + offset
-            "metric_meal_rate", "metric_other_expenses", "metric_my_payments", "metric_my_due" -> 6 + offset
-            "metric_payments", "metric_outstanding" -> 7 + offset
-            "tour_settings" -> 0
+            "tour_month", "tour_live_balance", "tour_bazar_roster", "tour_settings" -> 0
+            "metric_members", "metric_today_meals", "metric_meal_rate", "metric_other_expenses",
+            "metric_payments", "metric_outstanding", "metric_my_meals", "metric_my_bill" -> 2 + offset
+            "metric_my_payments", "metric_my_due" -> 3 + offset
             else -> null
         }
         if (idx != null) {
@@ -96,8 +91,9 @@ fun DashboardScreen(
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "header") {
+        item(key = "home_unified_hero") {
             LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                // 1. Mess Header & Role
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -136,6 +132,193 @@ fun DashboardScreen(
                         }
                     )
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // 2. Month Selector
+                Box(modifier = Modifier.onGloballyPositioned { onRegisterTourTarget("tour_month", it.boundsInRoot()) }) {
+                    MonthSelectorBar(
+                        monthKey = dashboard.monthKey,
+                        isClosed = dashboard.isClosed,
+                        onPreviousMonth = onPreviousMonth,
+                        onNextMonth = onNextMonth
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // 3. Clean Meal Cutoff Times Pill
+                Surface(
+                    onClick = onOpenCutoffSettings,
+                    shape = RoundedCornerShape(14.dp),
+                    color = glass.glassSurface.copy(alpha = 0.50f),
+                    border = BorderStroke(1.dp, glass.glassBorderTop.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.Schedule,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (isBangla) {
+                                "কাট-অফ: সকাল ${formatCutoffTime(appSettings.breakfastCutoffMinutes)} • দুপুর ${formatCutoffTime(appSettings.lunchCutoffMinutes)} • রাত ${formatCutoffTime(appSettings.dinnerCutoffMinutes)}"
+                            } else {
+                                "Cutoff: B ${formatCutoffTime(appSettings.breakfastCutoffMinutes)} • L ${formatCutoffTime(appSettings.lunchCutoffMinutes)} • D ${formatCutoffTime(appSettings.dinnerCutoffMinutes)}"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (isAdmin) {
+                            Icon(
+                                Icons.Outlined.Edit,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+
+                // 4. Live Balance Summary
+                dashboard.myBill?.let { myBill ->
+                    val totalCredit = myBill.paymentsTotal + myBill.marketPayerCredit
+                    val netDiff = totalCredit - myBill.totalCharges
+                    val isPositive = netDiff >= 0.0
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = glass.glassBorderBottom.copy(alpha = 0.25f))
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { onRegisterTourTarget("tour_live_balance", it.boundsInRoot()) }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                if (isBangla) "আমার চলতি ব্যালেন্স" else "My Live Balance",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = (if (isPositive) glass.positive else glass.warning).copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = (if (isPositive) "+" else "-") + formatTaka(kotlin.math.abs(netDiff)),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isPositive) glass.positive else glass.warning
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text(if (isBangla) "মোট জমা" else "Paid + Credit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(formatTaka(totalCredit), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = glass.positive)
+                                if (myBill.marketPayerCredit > 0.0) {
+                                    Text(
+                                        if (isBangla) "(বাজার ${formatTaka(myBill.marketPayerCredit)})" else "(Mkt ${formatTaka(myBill.marketPayerCredit)})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(if (isBangla) "আমার মিল" else "My Meals", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${dashboard.myWeightedMeals}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(if (isBangla) "সম্ভাব্য বিল" else "Est. Bill", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(formatTaka(myBill.totalCharges), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                // 5. Bazar Duty Roster
+                if (!dashboard.bazarDutyTodayMember.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = glass.glassBorderBottom.copy(alpha = 0.25f))
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (tourActiveTargetKey != null) {
+                                    Modifier.onGloballyPositioned { onRegisterTourTarget("tour_bazar_roster", it.boundsInRoot()) }
+                                } else Modifier
+                            )
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Outlined.ShoppingBag, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    if (isBangla) "আজকের বাজারের পালা: ${dashboard.bazarDutyTodayMember}" else "Today's Bazar Duty: ${dashboard.bazarDutyTodayMember}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (!dashboard.bazarDutyTomorrowMember.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        if (isBangla) "আগামীকাল: ${dashboard.bazarDutyTomorrowMember}" else "Tomorrow: ${dashboard.bazarDutyTomorrowMember}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        val bazarUid = dashboard.bazarDutyTodayUid
+                        if (!bazarUid.isNullOrBlank() && bazarUid != currentUserUid) {
+                            val isAfternoon = java.time.LocalTime.now().hour >= 14
+                            val alreadySent = if (isAfternoon) dashboard.bazarAfternoonSent else dashboard.bazarMorningSent
+                            val btnText = if (alreadySent) {
+                                if (isAfternoon) (if (isBangla) "আজকের রিমাইন্ডার পাঠানো হয়েছে" else "Sent Today")
+                                else (if (isBangla) "সকালের রিমাইন্ডার পাঠানো হয়েছে" else "Sent (AM)")
+                            } else {
+                                if (isBangla) "রিমাইন্ডার পাঠান" else "Send Reminder"
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            GlassPillButton(
+                                text = btnText,
+                                primary = !alreadySent,
+                                enabled = !alreadySent,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    onSendBazarReminder(bazarUid, dashboard.bazarDutyTodayMember ?: "")
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -156,76 +339,6 @@ fun DashboardScreen(
                                 if (isBangla) "মাস শেষে এডমিন হ্যান্ডওভার রিমাইন্ডার" else "Month-end handover reminder",
                                 style = MaterialTheme.typography.bodyMedium
                             )
-                        }
-                    }
-                }
-            }
-        }
-
-        item(key = "month_selector") {
-            Box(modifier = Modifier.onGloballyPositioned { onRegisterTourTarget("tour_month", it.boundsInRoot()) }) {
-                MonthSelectorBar(
-                    monthKey = dashboard.monthKey,
-                    isClosed = dashboard.isClosed,
-                    onPreviousMonth = onPreviousMonth,
-                    onNextMonth = onNextMonth
-                )
-            }
-        }
-
-        // My Live Balance Summary Card (for both Admin & Member)
-        dashboard.myBill?.let { myBill ->
-            item(key = "my_balance_card") {
-                val totalCredit = myBill.paymentsTotal + myBill.marketPayerCredit
-                val netDiff = totalCredit - myBill.totalCharges
-                val isPositive = netDiff >= 0.0
-                LiquidGlassCard(
-                    elevated = true,
-                    modifier = Modifier.fillMaxWidth().onGloballyPositioned { onRegisterTourTarget("tour_live_balance", it.boundsInRoot()) }
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            if (isBangla) "আমার চলতি ব্যালেন্স" else "My Live Balance",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = (if (isPositive) glass.positive else glass.warning).copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = (if (isPositive) "+" else "-") + formatTaka(kotlin.math.abs(netDiff)),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isPositive) glass.positive else glass.warning
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column {
-                            Text(if (isBangla) "মোট জমা" else "Paid + Credit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(formatTaka(totalCredit), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = glass.positive)
-                            if (myBill.marketPayerCredit > 0.0) {
-                                Text(
-                                    if (isBangla) "(বাজার ${formatTaka(myBill.marketPayerCredit)})" else "(Mkt ${formatTaka(myBill.marketPayerCredit)})",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(if (isBangla) "আমার মিল" else "My Meals", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("${dashboard.myWeightedMeals}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(if (isBangla) "সম্ভাব্য বিল" else "Est. Bill", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(formatTaka(myBill.totalCharges), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -356,73 +469,13 @@ fun DashboardScreen(
             }
         }
 
-        // Bazar Duty Roster Card (clean vertical layout so long Bangla button never squishes text)
-        if (!dashboard.bazarDutyTodayMember.isNullOrBlank()) {
-            item(key = "bazar_duty_roster") {
-                LiquidGlassCard(modifier = Modifier.fillMaxWidth().then(if (tourActiveTargetKey != null) Modifier.onGloballyPositioned { onRegisterTourTarget("tour_bazar_roster", it.boundsInRoot()) } else Modifier)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.ShoppingBag, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                if (isBangla) "আজকের বাজারের পালা: ${dashboard.bazarDutyTodayMember}" else "Today's Bazar Duty: ${dashboard.bazarDutyTodayMember}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (!dashboard.bazarDutyTomorrowMember.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    if (isBangla) "আগামীকাল: ${dashboard.bazarDutyTomorrowMember}" else "Tomorrow: ${dashboard.bazarDutyTomorrowMember}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                    val bazarUid = dashboard.bazarDutyTodayUid
-                    if (!bazarUid.isNullOrBlank() && bazarUid != currentUserUid) {
-                        val isAfternoon = java.time.LocalTime.now().hour >= 14
-                        val alreadySent = if (isAfternoon) dashboard.bazarAfternoonSent else dashboard.bazarMorningSent
-                        val btnText = if (alreadySent) {
-                            if (isAfternoon) (if (isBangla) "আজকের রিমাইন্ডার পাঠানো হয়েছে" else "Sent Today")
-                            else (if (isBangla) "সকালের রিমাইন্ডার পাঠানো হয়েছে" else "Sent (AM)")
-                        } else {
-                            if (isBangla) "রিমাইন্ডার পাঠান" else "Send Reminder"
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        GlassPillButton(
-                            text = btnText,
-                            primary = !alreadySent,
-                            enabled = !alreadySent,
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                onSendBazarReminder(bazarUid, dashboard.bazarDutyTodayMember ?: "")
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
         // Sleek Bangla AI Assistant Banner (uses standard app navigation transition)
         item(key = "bangla_ai_hero") {
             LiquidGlassCard(
                 elevated = true,
+                elasticTouch = false,
                 modifier = Modifier.fillMaxWidth(),
-                onClick = { onNavigateRoute("ai_parser") }
+                onClick = { onOpenAiWithExpand(null) }
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

@@ -40,6 +40,7 @@ class MessRealtimeSyncManager @Inject constructor(
     private val paymentDao: PaymentDao,
     private val billingDao: BillingDao,
     private val messagingDao: MessagingDao,
+    private val notificationAndAuditDao: NotificationAndAuditDao,
     private val notificationHelper: NotificationHelper
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -49,8 +50,9 @@ class MessRealtimeSyncManager @Inject constructor(
     private var listenerJob: Job? = null
     private var pollJob: Job? = null
     private var seededInitialIds = false
-    private val seenMessageIds = mutableSetOf<String>()
-    private val seenPendingRequestIds = mutableSetOf<String>()
+    private val seenMessageIds = mutableSetOf&lt;String&gt;()
+    private val seenPendingRequestIds = mutableSetOf&lt;String&gt;()
+    private val seenBazarReminderIds = mutableSetOf&lt;String&gt;()
 
     @Volatile private var currentUserUid: String? = null
     @Volatile private var currentAdminUid: String? = null
@@ -70,6 +72,7 @@ class MessRealtimeSyncManager @Inject constructor(
         seededInitialIds = false
         seenMessageIds.clear()
         seenPendingRequestIds.clear()
+        seenBazarReminderIds.clear()
 
         syncJob = scope.launch {
             pullAllMessData(messId)
@@ -279,6 +282,41 @@ class MessRealtimeSyncManager @Inject constructor(
                     }
                 }
             }
+            val auditRows = supabaseDataSource.getByColumn(SupabaseTables.AUDIT_LOGS, "mess_id", messId).mapNotNull { d ->
+                val id = d.str("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val createdAtStr = d.optStr("created_at").orEmpty()
+                val ts = runCatching { java.time.Instant.parse(createdAtStr).toEpochMilli() }.getOrElse { System.currentTimeMillis() }
+                AuditLogEntity(
+                    id = id,
+                    messId = messId,
+                    actorUid = d.str("actor_uid"),
+                    actorName = d.str("actor_name"),
+                    actionType = d.str("action_type"),
+                    entityType = d.str("entity_type"),
+                    entityId = d.str("entity_id"),
+                    summary = d.str("summary"),
+                    timestamp = ts
+                )
+            }
+            if (auditRows.isNotEmpty()) {
+                auditRows.forEach { notificationAndAuditDao.upsertAuditLog(it) }
+                val myUid = currentUserUid
+                auditRows.filter { it.actionType == "BAZAR_REMINDER" }.forEach { log ->
+                    if (!seededInitialIds) {
+                        seenBazarReminderIds.add(log.id)
+                    } else if (seenBazarReminderIds.add(log.id)) {
+                        if (notificationsEnabled && myUid != null && log.entityId == myUid) {
+                            notificationHelper.showNotification(
+                                log.id.hashCode(),
+                                "আজকের বাজারের পালা",
+                                log.summary,
+                                isReminder = true
+                            )
+                        }
+                    }
+                }
+            }
+
             seededInitialIds = true
         }
     }
@@ -296,6 +334,7 @@ class MessRealtimeSyncManager @Inject constructor(
                         val table = when {
                             "conversation_id" in record && "text" in record -> SupabaseTables.MESSAGES
                             "meal_period" in record && "member_name" in record -> SupabaseTables.MEAL_REQUESTS
+                            "action_type" in record && "summary" in record -> SupabaseTables.AUDIT_LOGS
                             else -> null
                         }
                         if (notificationsEnabled && table == SupabaseTables.MESSAGES) {
@@ -327,6 +366,18 @@ class MessRealtimeSyncManager @Inject constructor(
                                     record.str("id").hashCode(),
                                     "New Meal Off Request",
                                     "${record.str("member_name")}: ${record.str("meal_period")} on ${record.str("date_iso")}"
+                                )
+                            }
+                        } else if (notificationsEnabled && table == SupabaseTables.AUDIT_LOGS && record.str("action_type") == "BAZAR_REMINDER") {
+                            val logId = record.str("id")
+                            val isNewLog = logId.isBlank() || seenBazarReminderIds.add(logId)
+                            val myUid = currentUserUid
+                            if (isNewLog && myUid != null && record.str("entity_id") == myUid) {
+                                notificationHelper.showNotification(
+                                    logId.hashCode(),
+                                    "আজকের বাজারের পালা",
+                                    record.str("summary"),
+                                    isReminder = true
                                 )
                             }
                         }

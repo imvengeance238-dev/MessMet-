@@ -1,4 +1,5 @@
-MessMate AI v2.0.41 (Kotlin Release)
-- Redesigned Admin Home Panel into a clean, unified Mess Overview glass card
-- Removed full-screen AI expand morph in favor of standard smooth navigation transition
-- Fixed AI button hyper-sensitive jump by removing duplicate elasticLiquidTouch modifier
+MessMate AI v2.0.42
+- Removed top-bar Synced badge and added Sync All Data & Reports rows inside Settings
+- Replaced top-bar Report icon with Notification Bell & Notification Center (Meal Off Requests, Bazar Duty Reminders, Instant App Update alerts)
+- Merged Home top cards into a unified Liquid Glass Hero Card with clean Meal Cutoff Times pill
+- Removed cutoff clutter from Attendance date bar and fixed Bangla AI button feel (zero elastic drag)

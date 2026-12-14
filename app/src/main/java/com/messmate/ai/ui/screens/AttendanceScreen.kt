@@ -31,9 +31,9 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun AttendanceScreen(
     selectedDateIso: String,
-    members: List<Member>,
-    dateAttendance: List<AttendanceRecord>,
-    requests: List<MealCancellationRequest>,
+    members: List&lt;Member&gt;,
+    dateAttendance: List&lt;AttendanceRecord&gt;,
+    requests: List&lt;MealCancellationRequest&gt;,
     isAdmin: Boolean,
     currentUserUid: String,
     feedback: String?,
@@ -96,11 +96,6 @@ fun AttendanceScreen(
                     }) { Icon(Icons.Outlined.ChevronLeft, "Previous day") }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(selectedDateIso, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            if (isBangla) "০.৫/১.০/০.৫ • স ${formatCutoffTime(appSettings.breakfastCutoffMinutes)} • দু ${formatCutoffTime(appSettings.lunchCutoffMinutes)} • রা ${formatCutoffTime(appSettings.dinnerCutoffMinutes)}" else "0.5/1.0/0.5 • B ${formatCutoffTime(appSettings.breakfastCutoffMinutes)} • L ${formatCutoffTime(appSettings.lunchCutoffMinutes)} • D ${formatCutoffTime(appSettings.dinnerCutoffMinutes)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isPastCutoffToday) glass.warning else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                     IconButton(
                         enabled = canGoNextDay,

@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import com.messmate.ai.BuildConfig
+import com.messmate.ai.data.update.AppUpdateInfo
 import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -49,8 +50,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -65,7 +64,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -82,7 +80,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.core.content.FileProvider
 import com.messmate.ai.data.local.entity.AiChatSessionEntity
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -119,7 +116,6 @@ import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.engine.ParsedCommandResult
 import com.messmate.ai.domain.model.*
 import com.messmate.ai.ui.viewmodel.BanglaAiUiState
-import com.messmate.ai.ui.viewmodel.AiChatBubble
 import com.messmate.ai.ui.components.EmptyStateGlass
 import com.messmate.ai.ui.components.GlassModalDialog
 import com.messmate.ai.ui.components.GlassPillButton
@@ -140,12 +136,12 @@ import java.util.Locale
 fun ReportsScreen(
     monthKey: String,
     summary: MonthlyCalculationSummary,
-    purchases: List<MarketPurchase>,
-    payments: List<Payment>,
-    attendance: List<AttendanceRecord>,
-    otherExpenses: List<OtherExpense>,
-    snapshots: List<MonthlySnapshot>,
-    auditLogs: List<AuditLog>,
+    purchases: List&lt;MarketPurchase&gt;,
+    payments: List&lt;Payment&gt;,
+    attendance: List&lt;AttendanceRecord&gt;,
+    otherExpenses: List&lt;OtherExpense&gt;,
+    snapshots: List&lt;MonthlySnapshot&gt;,
+    auditLogs: List&lt;AuditLog&gt;,
     exportStatus: String?,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -235,10 +231,10 @@ fun PrivateMessagesScreen(
     isAdmin: Boolean,
     currentUserUid: String,
     currentUserName: String,
-    members: List<Member>,
-    conversations: List<Conversation>,
+    members: List&lt;Member&gt;,
+    conversations: List&lt;Conversation&gt;,
     selectedMemberUid: String?,
-    messages: List<ChatMessage>,
+    messages: List&lt;ChatMessage&gt;,
     onSelectConversation: (String) -> Unit,
     onClearSelection: () -> Unit,
     onSendMessage: (String, String, String) -> Unit,
@@ -367,10 +363,13 @@ fun PrivateMessagesScreen(
         var draft by remember { mutableStateOf("") }
         val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
         val listState = rememberLazyListState()
+        val visibleMessages = remember(messages) {
+            messages.filterNot { it.text.startsWith("আজ আপনার বাজারের পালা") }
+        }
 
-        LaunchedEffect(messages.size) {
-            if (messages.isNotEmpty()) {
-                listState.animateScrollToItem(messages.lastIndex)
+        LaunchedEffect(visibleMessages.size) {
+            if (visibleMessages.isNotEmpty()) {
+                listState.animateScrollToItem(visibleMessages.lastIndex)
             }
         }
 
@@ -419,7 +418,7 @@ fun PrivateMessagesScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(vertical = 4.dp)
             ) {
-                items(messages, key = { it.id }) { msg ->
+                items(visibleMessages, key = { it.id }) { msg ->
                     val isMine = msg.senderUid == currentUserUid
                     val bubbleShape = RoundedCornerShape(
                         topStart = 18.dp,
@@ -842,12 +841,11 @@ private fun readAttachmentFromUri(context: android.content.Context, uri: Uri): A
     }.getOrNull()
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AiCommandParserScreen(
     isAdmin: Boolean,
     uiState: BanglaAiUiState,
-    sessions: List<AiChatSessionEntity> = emptyList(),
+    sessions: List&lt;AiChatSessionEntity&gt; = emptyList(),
     onBack: () -> Unit = {},
     onSendMessage: (String) -> Unit,
     onConfirmTool: () -> Unit,
@@ -869,7 +867,6 @@ fun AiCommandParserScreen(
     var showSideButtons by remember { mutableStateOf(false) }
     var collapseTrigger by remember { mutableIntStateOf(0) }
     var expandTrigger by remember { mutableIntStateOf(0) }
-    var inputAreaHeightPx by remember { mutableIntStateOf(0) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
@@ -1588,6 +1585,7 @@ fun AiCommandParserScreen(
             val sideBallScale = remember { Animatable(if (isExpanded) 1f else 0f) }
             val sideBallSlide = remember { Animatable(if (isExpanded) 0f else 1f) }
             var animatingCap by remember { mutableStateOf(false) }
+            var inputAreaHeightPx by remember { mutableIntStateOf(0) }
 
             val plusRotation by animateFloatAsState(
                 targetValue = if (showAttachMenu) 45f else 0f,
@@ -2323,14 +2321,16 @@ fun AiCommandParserScreen(
 @Composable
 fun SettingsAndAdminScreen(
     mess: Mess?,
-    allMesses: List<Mess>,
+    allMesses: List&lt;Mess&gt;,
     userProfile: UserProfile?,
-    members: List<Member>,
+    members: List&lt;Member&gt;,
     isAdmin: Boolean,
     settings: AppSettings,
     onOpenProfile: () -> Unit,
     onReplayAppTour: () -> Unit,
     onCheckForUpdates: () -> Unit = {},
+    onSyncAllData: () -> Unit = {},
+    onOpenReports: () -> Unit = {},
     onSwitchMess: (String) -> Unit,
     onRenameMess: (String) -> Unit,
     onLeaveMess: () -> Unit,
@@ -2491,6 +2491,22 @@ fun SettingsAndAdminScreen(
                         onClick = { showPaymentNumDialog = true }
                     )
                 }
+                HorizontalDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.CloudSync,
+                    title = if (settings.language == AppLanguage.BANGLA) "সব ডেটা সিঙ্ক করুন" else "Sync All Data",
+                    subtitle = if (settings.language == AppLanguage.BANGLA) "বাকি থাকা লোকাল ও ক্লাউড ডেটা সিঙ্ক করুন" else "Sync any pending local & cloud data",
+                    onClick = onSyncAllData
+                )
+                HorizontalDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.Assessment,
+                    title = if (settings.language == AppLanguage.BANGLA) "রিপোর্ট ও CSV এক্সপোর্ট" else "Reports & CSV Exports",
+                    subtitle = if (settings.language == AppLanguage.BANGLA) "মাসিক হিসাব, স্ন্যাপশট ও অডিট লগ" else "Monthly summary, snapshots & audit log",
+                    onClick = onOpenReports
+                )
                 HorizontalDivider()
 
                 SettingsRowItem(
@@ -2990,4 +3006,261 @@ fun PerMealCutoffDialog(
             GlassPillButton(text = if (isBn) "ঠিক আছে" else "OK", primary = true, onClick = onDismiss, modifier = Modifier.fillMaxWidth())
         }
     }
+}
+
+
+@Composable
+fun NotificationsScreen(
+    isAdmin: Boolean,
+    currentUserUid: String,
+    isBangla: Boolean,
+    pendingUpdate: AppUpdateInfo?,
+    requests: List&lt;MealCancellationRequest&gt;,
+    auditLogs: List&lt;AuditLog&gt;,
+    bazarDutyTodayMember: String?,
+    bazarDutyTodayUid: String?,
+    onStartUpdate: () -> Unit,
+    onReviewMealRequest: (MealCancellationRequest, CancellationRequestStatus) -> Unit,
+    onOpenAttendance: () -> Unit
+) {
+    val glass = LocalGlassPalette.current
+    val timeFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
+
+    val visibleRequests = remember(requests, isAdmin, currentUserUid) {
+        if (isAdmin) requests.sortedByDescending { it.createdAt }
+        else requests.filter { it.memberUid == currentUserUid }.sortedByDescending { it.createdAt }
+    }
+    val bazarReminders = remember(auditLogs, currentUserUid, isAdmin) {
+        auditLogs
+            .filter { it.actionType == "BAZAR_REMINDER" && (isAdmin || it.entityId == currentUserUid) }
+            .sortedByDescending { it.timestamp }
+            .take(20)
+    }
+
+    val hasAnyNotification = pendingUpdate != null ||
+        !bazarDutyTodayMember.isNullOrBlank() ||
+        bazarReminders.isNotEmpty() ||
+        visibleRequests.isNotEmpty()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 116.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (pendingUpdate != null) {
+            item(key = "notif_app_update") {
+                LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.SystemUpdate, null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (isBangla) "অ্যাপ আপডেট (v${pendingUpdate.latestVersion})" else "App Update (v${pendingUpdate.latestVersion})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                if (isBangla) "নতুন ভার্সন available, অ্যাপ continue করতে latest ভার্সনটা আপডেট করুন।"
+                                else "A new version is available. Please update to the latest version to continue.",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    GlassPillButton(
+                        text = if (isBangla) "আপডেট করুন" else "Update Now",
+                        primary = true,
+                        onClick = onStartUpdate,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        if (!bazarDutyTodayMember.isNullOrBlank()) {
+            item(key = "notif_bazar_today") {
+                val isForMe = bazarDutyTodayUid == currentUserUid
+                LiquidGlassCard(elevated = isForMe, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = (if (isForMe) glass.warning else MaterialTheme.colorScheme.primary).copy(alpha = 0.16f),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Outlined.ShoppingBag,
+                                    null,
+                                    tint = if (isForMe) glass.warning else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (isBangla) "আজকের বাজারের পালা" else "Today's Bazar Duty",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                if (isForMe) {
+                                    if (isBangla) "আজ আপনার বাজারের পালা — সময়মতো বাজার করে হিসাব এন্ট্রি করুন।"
+                                    else "It is your turn for bazar duty today."
+                                } else {
+                                    if (isBangla) "আজ বাজার করবেন: $bazarDutyTodayMember"
+                                    else "Assigned today: $bazarDutyTodayMember"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (bazarReminders.isNotEmpty()) {
+            item(key = "notif_bazar_reminders_header") {
+                Text(
+                    if (isBangla) "বাজার রিমাইন্ডার" else "Bazar Reminders",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            items(bazarReminders, key = { "bazar_${it.id}" }) { log ->
+                LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Outlined.NotificationsActive, null, tint = glass.warning, modifier = Modifier.size(20.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(log.summary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${log.actorName} • ${timeFmt.format(Date(log.timestamp))}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (visibleRequests.isNotEmpty()) {
+            item(key = "notif_meal_requests_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (isBangla) "মিল অফ রিকোয়েস্ট" else "Meal Off Requests",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    TextButton(onClick = onOpenAttendance) {
+                        Text(if (isBangla) "মিল ট্যাব" else "Open Meals")
+                    }
+                }
+            }
+            items(visibleRequests.take(30), key = { "req_${it.id}" }) { req ->
+                val isPending = req.status == CancellationRequestStatus.PENDING
+                val statusColor = when (req.status) {
+                    CancellationRequestStatus.PENDING -> glass.warning
+                    CancellationRequestStatus.APPROVED -> glass.positive
+                    CancellationRequestStatus.REJECTED -> glass.negative
+                }
+                val statusText = when (req.status) {
+                    CancellationRequestStatus.PENDING -> if (isBangla) "অপেক্ষমাণ" else "Pending"
+                    CancellationRequestStatus.APPROVED -> if (isBangla) "অনুমোদিত" else "Approved"
+                    CancellationRequestStatus.REJECTED -> if (isBangla) "বাতিল" else "Rejected"
+                }
+                LiquidGlassCard(elevated = isPending, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "${req.memberName} • ${notifPeriodLabel(req.mealPeriod, isBangla)}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "${req.dateIso}${if (req.reason.isNotBlank()) " — ${req.reason}" else ""}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = statusColor.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                statusText,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = statusColor
+                            )
+                        }
+                    }
+                    if (isAdmin && isPending) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { onReviewMealRequest(req, CancellationRequestStatus.REJECTED) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (isBangla) "বাতিল" else "Reject")
+                            }
+                            Button(
+                                onClick = { onReviewMealRequest(req, CancellationRequestStatus.APPROVED) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (isBangla) "অনুমোদন" else "Approve")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!hasAnyNotification) {
+            item(key = "notif_empty") {
+                EmptyStateGlass(
+                    Icons.Outlined.NotificationsNone,
+                    if (isBangla) "কোনো নোটিফিকেশন নেই" else "No notifications yet",
+                    if (isBangla) "মিল রিকোয়েস্ট, বাজারের পালা ও অ্যাপ আপডেট এখানে দেখা যাবে।" else "Meal requests, bazar duty reminders & app updates will appear here."
+                )
+            }
+        }
+    }
+}
+
+private fun notifPeriodLabel(period: MealPeriod, isBangla: Boolean): String = if (isBangla) {
+    when (period) {
+        MealPeriod.BREAKFAST -> "সকাল"
+        MealPeriod.LUNCH -> "দুপুর"
+        MealPeriod.DINNER -> "রাত"
+    }
+} else {
+    period.displayName
 }

@@ -28,7 +28,7 @@ class MessagingAndLogsRepository @Inject constructor(
     private val supabaseDataSource: SupabaseDataSource,
     private val messDao: MessDao
 ) {
-    fun observeAdminInbox(messId: String): Flow<List<Conversation>> =
+    fun observeAdminInbox(messId: String): Flow<List&lt;Conversation&gt;> =
         messagingDao.observeConversations(messId).map { it.map { e -> e.toDomain() } }
 
     fun observeMemberConversation(messId: String, memberUid: String): Flow<Conversation?> =
@@ -50,6 +50,51 @@ class MessagingAndLogsRepository @Inject constructor(
      * One private conversation thread per member, tied to (messId, memberUid)
      * so history persists seamlessly across Admin transfers.
      */
+    suspend fun sendBazarReminderNotification(
+        messId: String,
+        targetUid: String,
+        targetName: String,
+        senderUid: String,
+        senderName: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
+            val now = System.currentTimeMillis()
+            val id = java.util.UUID.randomUUID().toString()
+            val summary = "আজ আপনার বাজারের পালা 🛒 ($targetName)"
+            val entity = com.messmate.ai.data.local.entity.AuditLogEntity(
+                id = id,
+                messId = messId,
+                actorUid = senderUid,
+                actorName = senderName,
+                actionType = "BAZAR_REMINDER",
+                entityType = "bazar_duty",
+                entityId = targetUid,
+                summary = summary,
+                timestamp = now
+            )
+            notificationAndAuditDao.upsertAuditLog(entity)
+            syncManager.enqueueUpsert(
+                entityType = "audit_log",
+                collectionName = SupabaseTables.AUDIT_LOGS,
+                documentId = id,
+                payload = mapOf(
+                    "id" to id,
+                    "mess_id" to messId,
+                    "actor_uid" to senderUid,
+                    "actor_name" to senderName,
+                    "action_type" to "BAZAR_REMINDER",
+                    "entity_type" to "bazar_duty",
+                    "entity_id" to targetUid,
+                    "summary" to summary
+                ),
+                expectedVersion = 0L
+            )
+            syncManager.flushPendingNow()
+            Unit
+        }
+    }
+
     suspend fun sendMessage(
         messId: String,
         memberUid: String,
@@ -192,4 +237,3 @@ class MessagingAndLogsRepository @Inject constructor(
         )
     }
 }
-

@@ -66,7 +66,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.layout.offset
@@ -110,7 +109,6 @@ import com.messmate.ai.ui.components.LiquidGlassToastBanner
 import com.messmate.ai.ui.components.MandatoryUpdateOverlay
 import com.messmate.ai.ui.components.SpotlightAppTourOverlay
 import com.messmate.ai.ui.components.ProfileAvatar
-import com.messmate.ai.ui.components.SyncStatusBadge
 import com.messmate.ai.ui.components.shiftMonthKey
 import com.messmate.ai.ui.screens.*
 import com.messmate.ai.ui.theme.LocalGlassPalette
@@ -358,6 +356,10 @@ private fun AuthenticatedMainScaffold(
     val hotAllRequests by remember(messId) {
         sharedAttVm.observeAllRequests(messId)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val pendingUpdate by mainViewModel.pendingUpdate.collectAsStateWithLifecycle()
+    val hotAuditLogs by remember(messId) {
+        sharedMsgVm.observeAuditLogs(messId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     var showQuickMenu by remember { mutableStateOf(false) }
     var quickMenuRendered by remember { mutableStateOf(false) }
@@ -399,6 +401,7 @@ private fun AuthenticatedMainScaffold(
         currentRoute == "expenses" -> s.expenses
         currentRoute == "payments" -> s.payments
         currentRoute == "reports" -> s.reports
+        currentRoute == "notifications" -> if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA) "নোটিফিকেশন" else "Notifications"
         currentRoute == "ai_parser" -> s.offlineAi
         currentRoute == "settings" -> s.settingsTitle
         currentRoute == "profile" -> s.profileTitle
@@ -439,15 +442,29 @@ private fun AuthenticatedMainScaffold(
                         }
                     },
                     actions = {
-                        SyncStatusBadge(
-                            syncStatus = session.syncStatus,
-                            isMorphingRefreshing = (session.settings.refreshTheme == RefreshThemeMode.HEADER_MORPH) &&
-                                (isRefreshing || ptrState.distanceFraction > 0.1f),
-                            onSyncClick = mainViewModel::triggerManualSync
-                        )
-                        if (currentRoute != "reports") {
-                            IconButton(onClick = { navController.navigate("reports") { launchSingleTop = true } }) {
-                                Icon(Icons.Outlined.Assessment, contentDescription = s.reports)
+                        val todayIso = remember { java.time.LocalDate.now().toString() }
+                        val hasTodayBazarReminder = remember(hotAuditLogs, userUid, todayIso) {
+                            hotAuditLogs.any {
+                                it.actionType == "BAZAR_REMINDER" &&
+                                    it.entityId == userUid &&
+                                    java.time.Instant.ofEpochMilli(it.timestamp)
+                                        .atZone(java.time.ZoneId.systemDefault())
+                                        .toLocalDate()
+                                        .toString() == todayIso
+                            }
+                        }
+                        val notifBadgeCount = (if (pendingUpdate != null) 1 else 0) +
+                            (if (isAdmin) session.pendingRequestsCount else 0) +
+                            (if (hasTodayBazarReminder) 1 else 0)
+                        if (currentRoute != "notifications") {
+                            IconButton(onClick = { navController.navigate("notifications") { launchSingleTop = true } }) {
+                                if (notifBadgeCount > 0) {
+                                    BadgedBox(badge = { Badge { Text(if (notifBadgeCount > 9) "9+" else "$notifBadgeCount") } }) {
+                                        Icon(Icons.Outlined.Notifications, contentDescription = "Notifications")
+                                    }
+                                } else {
+                                    Icon(Icons.Outlined.Notifications, contentDescription = "Notifications")
+                                }
                             }
                         }
                         if (currentRoute != "settings") {
@@ -569,7 +586,25 @@ private fun AuthenticatedMainScaffold(
                                         modifier = Modifier
                                             .weight(1f)
                                             .onGloballyPositioned {
-                                                if (showManualAppTour) {
+                                                if (showQuickCutoffDialog) {
+            PerMealCutoffDialog(
+                settings = session.settings,
+                isAdmin = isAdmin,
+                onSave = { b, l, d ->
+                    mainViewModel.setMealCutoffs(b, l, d)
+                    showQuickCutoffDialog = false
+                    mainViewModel.showBannerToast(
+                        if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA)
+                            "মিল কাট-অফ টাইম আপডেট হয়েছে"
+                        else
+                            "Meal cutoff times updated"
+                    )
+                },
+                onDismiss = { showQuickCutoffDialog = false }
+            )
+        }
+
+        if (showManualAppTour) {
                                                     val b = it.boundsInRoot()
                                                     if (tourTargets["nav_$route"] != b) tourTargets["nav_$route"] = b
                                                 }
@@ -745,20 +780,19 @@ private fun AuthenticatedMainScaffold(
                             dashAttVm.reviewRequest(req, userUid, userName, decision)
                         },
                         onSendBazarReminder = { targetUid, targetName ->
-                            dashMsgVm.sendMessage(
+                            dashMsgVm.sendBazarReminderNotification(
                                 messId = messId,
-                                memberUid = targetUid,
-                                memberName = targetName,
+                                targetUid = targetUid,
+                                targetName = targetName,
                                 senderUid = userUid,
-                                senderName = userName,
-                                senderRole = if (isAdmin) MemberRole.ADMIN else MemberRole.MEMBER,
-                                text = "আজ আপনার বাজারের পালা 🛒 ($targetName)"
+                                senderName = userName
                             )
-                            mainViewModel.showBannerToast(if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA) "$targetName-কে রিমাইন্ডার পাঠানো হয়েছে" else "Reminder sent to $targetName")
+                            mainViewModel.showBannerToast(if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA) "$targetName-কে নোটিফিকেশন পাঠানো হয়েছে" else "Reminder notification sent to $targetName")
                         },
                         onShowToast = mainViewModel::showBannerToast,
                         onNavigateRoute = { route -> navController.navigate(route) { launchSingleTop = true } },
-                        onOpenAiWithExpand = { navController.navigate("ai_parser") { launchSingleTop = true } }
+                        onOpenAiWithExpand = { navController.navigate("ai_parser") { launchSingleTop = true } },
+                        onOpenCutoffSettings = { showQuickCutoffDialog = true }
                     )
                     }
                 }
@@ -1038,7 +1072,44 @@ private fun AuthenticatedMainScaffold(
                     )
                 }
 
-                composable("ai_parser") {
+                composable("notifications") {
+                    val cardKeys = remember { HashSet<Int>() }
+                    CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
+                        NotificationsScreen(
+                            isAdmin = isAdmin,
+                            currentUserUid = userUid,
+                            isBangla = session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA,
+                            pendingUpdate = pendingUpdate,
+                            requests = hotAllRequests,
+                            auditLogs = hotAuditLogs,
+                            bazarDutyTodayMember = hotDashState.bazarDutyTodayMember,
+                            bazarDutyTodayUid = hotDashState.bazarDutyTodayUid,
+                            onStartUpdate = mainViewModel::startMandatoryUpdate,
+                            onReviewMealRequest = { req, decision ->
+                                sharedAttVm.reviewRequest(req, userUid, userName, decision)
+                            },
+                            onOpenAttendance = { navController.navigate("attendance") { launchSingleTop = true } }
+                        )
+                    }
+                }
+
+                composable(
+                    route = "ai_parser",
+                    enterTransition = {
+                        slideInVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) { it / 8 } +
+                            fadeIn(animationSpec = tween(180))
+                    },
+                    exitTransition = {
+                        fadeOut(animationSpec = tween(120))
+                    },
+                    popEnterTransition = {
+                        fadeIn(animationSpec = tween(160))
+                    },
+                    popExitTransition = {
+                        slideOutVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) { it / 8 } +
+                            fadeOut(animationSpec = tween(140))
+                    }
+                ) {
                     val vm: AiParserViewModel = hiltViewModel()
                     val membersVm: MembersViewModel = hiltViewModel()
                     val aiUiState by vm.uiState.collectAsStateWithLifecycle()
@@ -1100,6 +1171,16 @@ private fun AuthenticatedMainScaffold(
                         onOpenProfile = { navController.navigate("profile") { launchSingleTop = true } },
                         onReplayAppTour = { navController.popBackStack("dashboard", false); showManualAppTour = true },
                         onCheckForUpdates = { mainViewModel.checkAppUpdate(manual = true) },
+                        onSyncAllData = {
+                            mainViewModel.triggerManualRefresh()
+                            mainViewModel.showBannerToast(
+                                if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA)
+                                    "সব ডেটা সিঙ্ক করা হচ্ছে..."
+                                else
+                                    "Syncing all data..."
+                            )
+                        },
+                        onOpenReports = { navController.navigate("reports") { launchSingleTop = true } },
                         onSwitchMess = mainViewModel::switchMess,
                         onRenameMess = mainViewModel::renameMess,
                         onLeaveMess = mainViewModel::leaveCurrentMess,
@@ -1227,22 +1308,7 @@ private fun AuthenticatedMainScaffold(
             }
             }
         }
-        if (showQuickCutoffDialog) {
-            PerMealCutoffDialog(
-                settings = session.settings,
-                isAdmin = isAdmin,
-                onSave = { b, l, d ->
-                    mainViewModel.setMealCutoffs(b, l, d)
-                    showQuickCutoffDialog = false
-                    mainViewModel.showBannerToast(
-                        if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA)
-                            "মিল কাট-অফ টাইম আপডেট হয়েছে"
-                        else "Meal cutoff times updated"
-                    )
-                },
-                onDismiss = { showQuickCutoffDialog = false }
-            )
-        }
+
 
         if (showManualAppTour) {
             SpotlightAppTourOverlay(
