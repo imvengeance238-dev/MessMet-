@@ -171,6 +171,16 @@ run {
     val manager = gradle.services.get(org.gradle.internal.logging.LoggingManagerInternal::class.java)
     val pending = StringBuilder()
     var emitted = 0
+    val diagnosticFile = layout.buildDirectory.file("ci-diagnostics.txt").get().asFile
+    gradle.taskGraph.afterTask { _, state ->
+        if (state.failure != null && diagnosticFile.isFile && emitted == 0) {
+            diagnosticFile.readLines().take(45).forEach { line ->
+                val escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                logger.lifecycle("::error::$escaped")
+                emitted++
+            }
+        }
+    }
     manager.addOutputEventListener { event ->
         val chunk = when (event) {
             is org.gradle.internal.logging.events.StyledTextOutputEvent -> event.spans.joinToString("") { it.text }
@@ -184,9 +194,8 @@ run {
                 val line = pending.substring(0, newline).removeSuffix("\r")
                 pending.delete(0, newline + 1)
                 if (emitted < 45 && (line.trimStart().startsWith("e: ") || line.contains("Compilation error") || line.contains("FAILURE:") || line.contains("What went wrong:") || line.contains("Execution failed for task"))) {
-                    val escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-                    System.out.println("::error::$escaped")
-                    emitted++
+                    diagnosticFile.parentFile.mkdirs()
+                    diagnosticFile.appendText(line + "\n")
                 }
                 newline = pending.indexOf("\n")
             }
