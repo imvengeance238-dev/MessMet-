@@ -180,8 +180,16 @@ run {
         if (!summaryPath.isNullOrBlank()) {
             java.io.File(summaryPath).appendText("\n### CI diagnostic\n\n```text\n${text.replace("```", "` ` `")}\n```\n")
         }
-        val escaped = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-        logger.error("::error::$escaped")
+        val clean = text.replace(Regex("\u001B\\[[;\\d]*m"), "")
+        val candidates = clean.lines().filter {
+            val line = it.trimStart()
+            line.startsWith("e: ") || line.startsWith("error:") || line.contains("Unresolved reference") ||
+                line.contains("Type mismatch") || line.contains("Compilation error") || line.contains("Execution failed")
+        }.ifEmpty { clean.lines().filter { it.isNotBlank() }.takeLast(8) }
+        candidates.take(8).forEach { line ->
+            val escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A").take(1800)
+            println("::error::$escaped")
+        }
     }
     gradle.taskGraph.afterTask { task, state ->
         val failure = state.failure
@@ -225,3 +233,5 @@ run {
         managerClass.getMethod("addOutputEventListener", listenerClass).invoke(manager, listener)
     }.onFailure { report("listener setup failed", it.stackTraceToString()) }
 }
+
+println("::notice::CI reporter active for v2.0.30 diagnostics")
