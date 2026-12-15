@@ -172,37 +172,56 @@ run {
     val recent = java.util.ArrayDeque<String>()
     var reported = false
     val summaryPath = System.getenv("GITHUB_STEP_SUMMARY")
+    fun report(title: String, detail: String) {
+        if (reported) return
+        reported = true
+        val tail = synchronized(recent) { recent.toList().takeLast(180) }.joinToString("\n")
+        val text = "CI_DIAGNOSTIC $title\n$detail\n\n$tail\n".take(55000)
+        if (!summaryPath.isNullOrBlank()) {
+            java.io.File(summaryPath).appendText("\n### CI diagnostic\n\n```text\n${text.replace("```", "` ` `")}\n```\n")
+        }
+        val escaped = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        logger.error("::error::$escaped")
+    }
     gradle.taskGraph.afterTask { task, state ->
         val failure = state.failure
-        if (failure != null && !reported) {
-            reported = true
-            val tail = synchronized(recent) { recent.toList().takeLast(180) }.joinToString("\n")
-            val reason = failure.stackTraceToString().take(12000)
-            val report = "CI_DIAGNOSTIC task=${task.path}\n$reason\n\n$tail\n".take(55000)
-            if (!summaryPath.isNullOrBlank()) {
-                java.io.File(summaryPath).appendText("\n### CI diagnostic\n\n```text\n${report.replace("```", "` ` `")}\n```\n")
-            }
-            val escaped = report.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-            logger.error("::error::$escaped")
-        }
+        if (failure != null) report("task=${task.path}", failure.stackTraceToString().take(12000))
     }
-    val manager = gradle.services.get(org.gradle.internal.logging.LoggingManagerInternal::class.java)
-    manager.addOutputEventListener { event ->
-        val chunk = when (event) {
-            is org.gradle.internal.logging.events.StyledTextOutputEvent -> event.spans.joinToString("") { it.text }
-            is org.gradle.internal.logging.events.LogEvent -> event.message
-            else -> null
-        }
-        if (chunk != null) synchronized(recent) {
-            pending.append(chunk)
-            var newline = pending.indexOf("\n")
-            while (newline >= 0) {
-                val line = pending.substring(0, newline).removeSuffix("\r")
-                pending.delete(0, newline + 1)
-                recent.addLast(line)
-                while (recent.size > 260) recent.removeFirst()
-                newline = pending.indexOf("\n")
+    runCatching {
+        val getServices = gradle.javaClass.methods.first { it.name == "getServices" && it.parameterCount == 0 }
+        getServices.isAccessible = true
+        val services = getServices.invoke(gradle)
+        val managerClass = Class.forName("org.gradle.internal.logging.LoggingManagerInternal")
+        val registryClass = Class.forName("org.gradle.internal.service.ServiceRegistry")
+        val manager = registryClass.getMethod("get", Class::class.java).invoke(services, managerClass)
+        val listenerClass = Class.forName("org.gradle.internal.logging.events.OutputEventListener")
+        val listener = java.lang.reflect.Proxy.newProxyInstance(listenerClass.classLoader, arrayOf(listenerClass)) { _, method, args ->
+            if (method.name == "onOutput" && args != null && args.isNotEmpty() && args[0] != null) {
+                val event = args[0]
+                val chunk = try {
+                    when (event.javaClass.name) {
+                        "org.gradle.internal.logging.events.StyledTextOutputEvent" -> {
+                            val spans = event.javaClass.getMethod("getSpans").invoke(event) as List<*>
+                            spans.joinToString("") { span -> span!!.javaClass.getMethod("getText").invoke(span).toString() }
+                        }
+                        "org.gradle.internal.logging.events.LogEvent" -> event.javaClass.getMethod("getMessage").invoke(event)?.toString()
+                        else -> null
+                    }
+                } catch (_: Throwable) { null }
+                if (chunk != null) synchronized(recent) {
+                    pending.append(chunk)
+                    var newline = pending.indexOf("\n")
+                    while (newline >= 0) {
+                        val line = pending.substring(0, newline).removeSuffix("\r")
+                        pending.delete(0, newline + 1)
+                        recent.addLast(line)
+                        while (recent.size > 260) recent.removeFirst()
+                        newline = pending.indexOf("\n")
+                    }
+                }
             }
+            null
         }
-    }
+        managerClass.getMethod("addOutputEventListener", listenerClass).invoke(manager, listener)
+    }.onFailure { report("listener setup failed", it.stackTraceToString()) }
 }
