@@ -165,3 +165,44 @@ dependencies {
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.test)
 }
+
+// Temporary CI diagnostic bridge; removed before publication.
+run {
+    val pending = StringBuilder()
+    val recent = java.util.ArrayDeque<String>()
+    var reported = false
+    val summaryPath = System.getenv("GITHUB_STEP_SUMMARY")
+    gradle.taskGraph.afterTask { task, state ->
+        val failure = state.failure
+        if (failure != null && !reported) {
+            reported = true
+            val tail = synchronized(recent) { recent.toList().takeLast(180) }.joinToString("\n")
+            val reason = failure.stackTraceToString().take(12000)
+            val report = "CI_DIAGNOSTIC task=${task.path}\n$reason\n\n$tail\n".take(55000)
+            if (!summaryPath.isNullOrBlank()) {
+                java.io.File(summaryPath).appendText("\n### CI diagnostic\n\n```text\n${report.replace("```", "` ` `")}\n```\n")
+            }
+            val escaped = report.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            logger.error("::error::$escaped")
+        }
+    }
+    val manager = gradle.services.get(org.gradle.internal.logging.LoggingManagerInternal::class.java)
+    manager.addOutputEventListener { event ->
+        val chunk = when (event) {
+            is org.gradle.internal.logging.events.StyledTextOutputEvent -> event.spans.joinToString("") { it.text }
+            is org.gradle.internal.logging.events.LogEvent -> event.message
+            else -> null
+        }
+        if (chunk != null) synchronized(recent) {
+            pending.append(chunk)
+            var newline = pending.indexOf("\n")
+            while (newline >= 0) {
+                val line = pending.substring(0, newline).removeSuffix("\r")
+                pending.delete(0, newline + 1)
+                recent.addLast(line)
+                while (recent.size > 260) recent.removeFirst()
+                newline = pending.indexOf("\n")
+            }
+        }
+    }
+}
