@@ -1,16 +1,10 @@
 package com.messmate.ai.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
@@ -25,27 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import android.Manifest
-import android.content.Intent
-import android.provider.OpenableColumns
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import android.content.pm.PackageManager
-import android.media.MediaRecorder
-import android.os.Build
-import android.widget.Toast
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
-import com.messmate.ai.data.remote.AiAttachmentDto
-import com.messmate.ai.data.remote.AiSessionSummaryDto
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -452,105 +425,16 @@ fun PrivateMessagesScreen(
 @Composable
 fun AiCommandParserScreen(
     isAdmin: Boolean,
-    currentUserUid: String,
     uiState: BanglaAiUiState,
     onSendMessage: (String) -> Unit,
     onConfirmTool: () -> Unit,
     onCancelTool: () -> Unit,
     onNewChat: () -> Unit,
-    onOpenSession: (String) -> Unit,
-    onDeleteSession: (String) -> Unit,
-    onAttachFile: (String, String, ByteArray) -> Unit,
-    onRemoveAttachment: (String) -> Unit,
-    onOpenAttachment: (AiAttachmentDto, (java.io.File, String) -> Unit) -> Unit,
-    onTranscribeVoice: (ByteArray, String, (String) -> Unit) -> Unit = { _, _, _ -> },
     onDismissError: () -> Unit
 ) {
     var inputText by remember { mutableStateOf("") }
-    var showHistoryModal by remember { mutableStateOf(false) }
-    var sessionPendingDelete by remember { mutableStateOf<AiSessionSummaryDto?>(null) }
     val listState = rememberLazyListState()
     val glass = LocalGlassPalette.current
-    val context = LocalContext.current
-
-    var isRecordingVoice by remember { mutableStateOf(false) }
-    var activeRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
-    var activeAudioFile by remember { mutableStateOf<java.io.File?>(null) }
-
-    val startVoiceCapture: () -> Unit = {
-        runCatching {
-            val outFile = java.io.File(context.cacheDir, "ai_voice_${System.currentTimeMillis()}.m4a")
-            val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                MediaRecorder(context)
-            } else {
-                @Suppress("DEPRECATION")
-                MediaRecorder()
-            }
-            rec.setAudioSource(MediaRecorder.AudioSource.MIC)
-            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            rec.setAudioSamplingRate(16000)
-            rec.setAudioEncodingBitRate(64000)
-            rec.setOutputFile(outFile.absolutePath)
-            rec.prepare()
-            rec.start()
-            activeRecorder = rec
-            activeAudioFile = outFile
-            isRecordingVoice = true
-        }.onFailure {
-            Toast.makeText(context, "মাইক্রোফোন চালু করা যায়নি", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    val stopVoiceCapture: () -> Unit = {
-        val rec = activeRecorder
-        val file = activeAudioFile
-        activeRecorder = null
-        isRecordingVoice = false
-        runCatching { rec?.stop() }
-        runCatching { rec?.release() }
-        if (file != null && file.exists() && file.length() > 256L) {
-            val bytes = file.readBytes()
-            runCatching { file.delete() }
-            onTranscribeVoice(bytes, "audio/mp4") { transcribed ->
-                inputText = if (inputText.isBlank()) transcribed else "$inputText $transcribed"
-            }
-        }
-    }
-
-    val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startVoiceCapture()
-        else Toast.makeText(context, "ভয়েস ইনপুটের জন্য মাইক্রোফোন অনুমতি দিন", Toast.LENGTH_SHORT).show()
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            runCatching { activeRecorder?.stop() }
-            runCatching { activeRecorder?.release() }
-        }
-    }
-
-    val filePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                val cr = context.contentResolver
-                val mime = cr.getType(uri) ?: "application/octet-stream"
-                var name = "attachment"
-                cr.query(uri, null, null, null, null)?.use { cursor ->
-                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0 && cursor.moveToFirst()) {
-                        name = cursor.getString(idx) ?: name
-                    }
-                }
-                val bytes = cr.openInputStream(uri)?.use { it.readBytes() }
-                if (bytes != null && bytes.isNotEmpty()) {
-                    onAttachFile(name, mime, bytes)
-                }
-            }
-        }
-    }
 
     LaunchedEffect(uiState.messages.size, uiState.pendingToolCall, uiState.isLoading) {
         val totalItems = uiState.messages.size + if (uiState.pendingToolCall != null) 1 else 0
@@ -570,20 +454,20 @@ fun AiCommandParserScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Outlined.AutoAwesome,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -604,8 +488,8 @@ fun AiCommandParserScreen(
                             color = glass.positive.copy(alpha = 0.16f)
                         ) {
                             Text(
-                                "DUAL AI",
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                "LIVE",
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = glass.positive
@@ -613,7 +497,7 @@ fun AiCommandParserScreen(
                         }
                     }
                     Text(
-                        if (isAdmin) "বাজার, মিল, জমা ও হিসাব বাংলায় বলুন"
+                        if (isAdmin) "বাজার, মিল, জমা বা হিসাব—সব কথা বলেই করুন"
                         else "মিল রিকোয়েস্ট, হিসাব ও সেটিংস বাংলায় বলুন",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -622,33 +506,18 @@ fun AiCommandParserScreen(
                     )
                 }
                 Surface(
-                    onClick = { showHistoryModal = true },
-                    shape = RoundedCornerShape(50),
-                    color = glass.glassSurfaceElevated,
-                    border = BorderStroke(1.dp, glass.glassBorderTop)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(Icons.Outlined.History, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text("হিস্ট্রি", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                Surface(
                     onClick = onNewChat,
                     shape = RoundedCornerShape(50),
                     color = glass.glassSurfaceElevated,
                     border = BorderStroke(1.dp, glass.glassBorderTop)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(Icons.Outlined.Add, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text("নতুন", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text("নতুন চ্যাট", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -790,45 +659,6 @@ fun AiCommandParserScreen(
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                 }
-                                if (msg.attachments.isNotEmpty()) {
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                        modifier = Modifier.padding(bottom = 6.dp)
-                                    ) {
-                                        msg.attachments.forEach { att ->
-                                            Surface(
-                                                onClick = {
-                                                    onOpenAttachment(att) { file, mime ->
-                                                        runCatching {
-                                                            val contentUri = FileProvider.getUriForFile(
-                                                                context,
-                                                                "${context.packageName}.fileprovider",
-                                                                file
-                                                            )
-                                                            val intent = Intent(Intent.ACTION_VIEW).apply {
-                                                                setDataAndType(contentUri, mime)
-                                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                            }
-                                                            context.startActivity(Intent.createChooser(intent, att.name))
-                                                        }
-                                                    }
-                                                },
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
-                                                border = BorderStroke(1.dp, glass.glassBorderTop)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                                ) {
-                                                    Icon(Icons.Outlined.Description, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                                                    Text(att.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
                                 Text(
                                     text = msg.text,
                                     style = MaterialTheme.typography.bodyLarge,
@@ -876,46 +706,22 @@ fun AiCommandParserScreen(
             }
         }
 
-        if (uiState.isLoading || uiState.isUploadingFile || uiState.isTranscribing || isRecordingVoice) {
-            val statusTxt = when {
-                isRecordingVoice -> "ভয়েস শোনা হচ্ছে... থামাতে আবার ট্যাপ করুন"
-                uiState.isTranscribing -> "Whisper ভয়েস AI বাংলায় লিখছে..."
-                uiState.isUploadingFile -> "ফাইল ক্লাউডে আপলোড হচ্ছে..."
-                else -> "ডুয়াল বাংলা এআই চিন্তা করছে..."
-            }
-            ThinkingOrb3D(label = statusTxt, isRecording = isRecordingVoice)
-        }
-
-        if (uiState.pendingAttachments.isNotEmpty()) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
+        if (uiState.isLoading) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 6.dp)
             ) {
-                items(uiState.pendingAttachments, key = { it.id }) { att ->
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = glass.glassSurfaceElevated,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(Icons.Outlined.AttachFile, null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
-                            Text(att.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
-                            Icon(
-                                Icons.Outlined.Close,
-                                contentDescription = "Remove",
-                                modifier = Modifier.size(14.dp).clickable { onRemoveAttachment(att.id) }
-                            )
-                        }
-                    }
-                }
+                CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
+                Text(
+                    "বাংলা এআই চিন্তা করছে...",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
-        // Sleek pill input bar matching PrivateMessagesScreen + Attach button
+        // Sleek pill input bar matching PrivateMessagesScreen
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -927,59 +733,32 @@ fun AiCommandParserScreen(
                 border = BorderStroke(1.dp, glass.glassBorderTop),
                 modifier = Modifier.weight(1f)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = { filePicker.launch(arrayOf("*/*")) },
-                        enabled = !uiState.isLoading && !uiState.isUploadingFile && uiState.pendingToolCall == null
-                    ) {
-                        Icon(Icons.Outlined.AttachFile, contentDescription = "Attach File", tint = MaterialTheme.colorScheme.primary)
-                    }
-                    TextField(
-                        value = inputText,
-                        onValueChange = { inputText = it },
-                        placeholder = { Text("বাংলায় লিখুন...") },
-                        maxLines = 4,
-                        enabled = !uiState.isLoading && uiState.pendingToolCall == null,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-            FilledTonalIconButton(
-                onClick = {
-                    if (isRecordingVoice) {
-                        stopVoiceCapture()
-                    } else {
-                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                        if (granted) startVoiceCapture()
-                        else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                },
-                enabled = !uiState.isLoading && !uiState.isUploadingFile && !uiState.isTranscribing && uiState.pendingToolCall == null,
-                modifier = Modifier.size(46.dp)
-            ) {
-                Icon(
-                    if (isRecordingVoice) Icons.Outlined.Stop else Icons.Outlined.Mic,
-                    contentDescription = "Voice Input",
-                    tint = if (isRecordingVoice) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                TextField(
+                    value = inputText,
+                    onValueChange = { inputText = it },
+                    placeholder = { Text("বাংলায় লিখুন...") },
+                    maxLines = 4,
+                    enabled = !uiState.isLoading && uiState.pendingToolCall == null,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
             FilledIconButton(
                 onClick = {
                     val toSend = inputText.trim()
-                    if (toSend.isNotEmpty() || uiState.pendingAttachments.isNotEmpty()) {
+                    if (toSend.isNotEmpty()) {
                         inputText = ""
                         onSendMessage(toSend)
                     }
                 },
-                enabled = (inputText.isNotBlank() || uiState.pendingAttachments.isNotEmpty()) && !uiState.isLoading && !uiState.isUploadingFile && uiState.pendingToolCall == null,
+                enabled = inputText.isNotBlank() && !uiState.isLoading && uiState.pendingToolCall == null,
                 modifier = Modifier.size(48.dp)
             ) {
                 Icon(Icons.Outlined.Send, contentDescription = "Send")
@@ -989,188 +768,6 @@ fun AiCommandParserScreen(
         if (!imeVisible) {
             Spacer(modifier = Modifier.navigationBarsPadding().height(76.dp))
         }
-    }
-
-    if (showHistoryModal) {
-        val dateFmt = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
-        GlassModalDialog(onDismissRequest = { showHistoryModal = false }) {
-            Text("ক্লাউড চ্যাট হিস্ট্রি", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                "আপনার সব চ্যাট ও ফাইল ক্লাউডফ্লেয়ারে সুরক্ষিত আছে",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            if (uiState.isLoadingHistory) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Text("হিস্ট্রি লোড হচ্ছে...", style = MaterialTheme.typography.bodySmall)
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-            } else if (uiState.sessions.isEmpty()) {
-                Text("এখনো কোনো সেভ করা চ্যাট নেই।", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(modifier = Modifier.height(10.dp))
-            } else {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(uiState.sessions, key = { it.id }) { sess ->
-                        Surface(
-                            onClick = {
-                                showHistoryModal = false
-                                onOpenSession(sess.id)
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (sess.id == uiState.sessionId) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else glass.glassSurfaceElevated,
-                            border = BorderStroke(1.dp, glass.glassBorderTop),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(sess.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        "${sess.messageCount} মেসেজ • ${if (sess.updatedAt > 0L) dateFmt.format(Date(sess.updatedAt)) else ""}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { sessionPendingDelete = sess },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-            }
-            GlassPillButton(text = "বন্ধ করুন", primary = false, onClick = { showHistoryModal = false }, modifier = Modifier.fillMaxWidth())
-        }
-    }
-
-    if (sessionPendingDelete != null) {
-        val targetSess = sessionPendingDelete!!
-        GlassModalDialog(onDismissRequest = { sessionPendingDelete = null }) {
-            Text("চ্যাট ডিলিট করবেন?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                "\"${targetSess.title}\" চ্যাটটি এবং এর সাথে সংযুক্ত ফাইলগুলো ক্লাউড থেকে স্থায়ীভাবে মুছে যাবে।",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                GlassPillButton(
-                    text = "বাতিল",
-                    primary = false,
-                    onClick = { sessionPendingDelete = null },
-                    modifier = Modifier.weight(1f)
-                )
-                GlassPillButton(
-                    text = "ডিলিট",
-                    primary = true,
-                    onClick = {
-                        onDeleteSession(targetSess.id)
-                        sessionPendingDelete = null
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-
-@Composable
-fun ThinkingOrb3D(
-    label: String,
-    isRecording: Boolean = false
-) {
-    val inf = rememberInfiniteTransition(label = "orb3d")
-    val spinA by inf.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart),
-        label = "spinA"
-    )
-    val spinB by inf.animateFloat(
-        initialValue = 360f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(tween(3100, easing = LinearEasing), RepeatMode.Restart),
-        label = "spinB"
-    )
-    val pulse by inf.animateFloat(
-        initialValue = 0.86f,
-        targetValue = 1.14f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "pulse3d"
-    )
-    val primary = if (isRecording) Color(0xFFF43F5E) else MaterialTheme.colorScheme.primary
-    val accent = if (isRecording) Color(0xFFFB7185) else Color(0xFF38BDF8)
-    val density = LocalDensity.current.density
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-    ) {
-        Box(
-            modifier = Modifier.size(34.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .graphicsLayer {
-                        cameraDistance = 12f * density
-                        rotationY = spinA
-                        rotationX = 58f
-                    }
-                    .border(1.6.dp, primary.copy(alpha = 0.85f), CircleShape)
-            )
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .graphicsLayer {
-                        cameraDistance = 12f * density
-                        rotationX = spinB
-                        rotationY = 58f
-                    }
-                    .border(1.4.dp, accent.copy(alpha = 0.72f), CircleShape)
-            )
-            Canvas(
-                modifier = Modifier
-                    .size(14.dp)
-                    .graphicsLayer {
-                        scaleX = pulse
-                        scaleY = pulse
-                    }
-            ) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.95f), primary, primary.copy(alpha = 0.25f)),
-                        center = Offset(size.width * 0.35f, size.height * 0.35f),
-                        radius = size.minDimension * 0.65f
-                    )
-                )
-            }
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = if (isRecording) primary else MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
