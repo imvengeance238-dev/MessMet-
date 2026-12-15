@@ -1,4 +1,4 @@
-MessMate AI v2.0.30 (Kotlin Release)
+MessMate AI v2.0.43 (Kotlin Release)
 - Dual AI Setup (Gemma 4 26B + Llama 3.3 70B) + Whisper Large v3 Turbo Voice Transcriber AI
 - 3D Orbital Thinking Indicator (ThinkingOrb3D) in Bangla AI
 - In-chat Voice Mic button (records & transcribes Bangla speech automatically)
