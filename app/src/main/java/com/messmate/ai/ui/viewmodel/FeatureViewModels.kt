@@ -9,11 +9,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.messmate.ai.data.auth.AuthRepository
 import com.messmate.ai.data.auth.AuthResultState
 import com.messmate.ai.data.local.SettingsDataStore
-import dagger.hilt.android.qualifiers.ApplicationContext
-import android.content.Context
-import com.messmate.ai.data.remote.AiAttachmentDto
 import com.messmate.ai.data.remote.AiChatMessageDto
-import com.messmate.ai.data.remote.AiSessionSummaryDto
 import com.messmate.ai.data.remote.AiContextDto
 import com.messmate.ai.data.remote.AiMemberDto
 import com.messmate.ai.data.remote.AiWorkerResponse
@@ -34,6 +30,7 @@ import com.messmate.ai.domain.model.*
 import com.messmate.ai.util.CsvExporter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -200,6 +197,7 @@ data class DashboardUiState(
     val bazarAfternoonSent: Boolean = false
 )
 
+@OptIn(FlowPreview::class)
 @HiltViewModel
 class DashboardViewModel @Inject constructor(
     private val messRepository: MessRepository,
@@ -622,7 +620,6 @@ data class AiChatBubble(
     val id: String = UUID.randomUUID().toString(),
     val isUser: Boolean,
     val text: String,
-    val attachments: List<AiAttachmentDto> = emptyList(),
     val isToolStatus: Boolean = false
 )
 
@@ -635,19 +632,13 @@ data class PendingAiToolCall(
 data class BanglaAiUiState(
     val sessionId: String = UUID.randomUUID().toString(),
     val messages: List<AiChatBubble> = emptyList(),
-    val sessions: List<AiSessionSummaryDto> = emptyList(),
-    val pendingAttachments: List<AiAttachmentDto> = emptyList(),
     val pendingToolCall: PendingAiToolCall? = null,
     val isLoading: Boolean = false,
-    val isUploadingFile: Boolean = false,
-    val isLoadingHistory: Boolean = false,
-    val isTranscribing: Boolean = false,
     val errorMessage: String? = null
 )
 
 @HiltViewModel
 class AiParserViewModel @Inject constructor(
-    @ApplicationContext private val appContext: Context,
     private val banglaAiClient: BanglaAiClient,
     private val messRepository: MessRepository,
     private val operationsRepository: OperationsRepository,
@@ -665,185 +656,11 @@ class AiParserViewModel @Inject constructor(
 
     fun startNewChat() {
         apiHistory.clear()
-        _uiState.update {
-            BanglaAiUiState(
-                sessionId = UUID.randomUUID().toString(),
-                sessions = it.sessions
-            )
-        }
-    }
-
-
-    fun transcribeVoice(audioBytes: ByteArray, mimeType: String = "audio/mp4", onResult: (String) -> Unit) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isTranscribing = true, errorMessage = null) }
-            banglaAiClient.transcribeAudio(audioBytes, mimeType, "bn").onSuccess { txt ->
-                _uiState.update { it.copy(isTranscribing = false) }
-                if (txt.isNotBlank()) {
-                    onResult(txt)
-                } else {
-                    _uiState.update { it.copy(errorMessage = "ভয়েস থেকে কোনো কথা বোঝা যায়নি, আবার চেষ্টা করুন।") }
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isTranscribing = false,
-                        errorMessage = err.localizedMessage ?: "ভয়েস ট্রান্সক্রাইব করা যায়নি।"
-                    )
-                }
-            }
-        }
+        _uiState.value = BanglaAiUiState(sessionId = UUID.randomUUID().toString())
     }
 
     fun dismissError() {
         _uiState.update { it.copy(errorMessage = null) }
-    }
-
-    fun loadSessions(userUid: String) {
-        if (userUid.isBlank()) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingHistory = true) }
-            banglaAiClient.listSessions(userUid)
-                .onSuccess { list -> _uiState.update { it.copy(sessions = list, isLoadingHistory = false) } }
-                .onFailure { _uiState.update { it.copy(isLoadingHistory = false) } }
-        }
-    }
-
-    fun openSession(userUid: String, sessionId: String) {
-        if (userUid.isBlank() || sessionId.isBlank()) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingHistory = true, errorMessage = null, pendingToolCall = null) }
-            banglaAiClient.getSessionMessages(userUid, sessionId)
-                .onSuccess { persisted ->
-                    apiHistory.clear()
-                    val bubbles = persisted.map { m ->
-                        val isUser = m.role != "assistant"
-                        apiHistory.add(AiChatMessageDto(role = if (isUser) "user" else "assistant", content = m.content))
-                        AiChatBubble(
-                            id = m.id.ifBlank { UUID.randomUUID().toString() },
-                            isUser = isUser,
-                            text = m.content,
-                            attachments = m.attachments
-                        )
-                    }
-                    _uiState.update {
-                        it.copy(
-                            sessionId = sessionId,
-                            messages = bubbles,
-                            pendingAttachments = emptyList(),
-                            isLoadingHistory = false
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isLoadingHistory = false,
-                            errorMessage = err.localizedMessage ?: "চ্যাট হিস্ট্রি লোড করা যায়নি।"
-                        )
-                    }
-                }
-        }
-    }
-
-    fun deleteSession(userUid: String, sessionId: String) {
-        if (userUid.isBlank() || sessionId.isBlank()) return
-        viewModelScope.launch {
-            banglaAiClient.deleteSession(userUid, sessionId)
-                .onSuccess {
-                    val remaining = _uiState.value.sessions.filterNot { it.id == sessionId }
-                    if (_uiState.value.sessionId == sessionId) {
-                        apiHistory.clear()
-                        _uiState.update {
-                            BanglaAiUiState(
-                                sessionId = UUID.randomUUID().toString(),
-                                sessions = remaining
-                            )
-                        }
-                    } else {
-                        _uiState.update { it.copy(sessions = remaining) }
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(errorMessage = err.localizedMessage ?: "চ্যাট ডিলিট করা যায়নি।")
-                    }
-                }
-        }
-    }
-
-    fun attachFile(userUid: String, fileName: String, mimeType: String, bytes: ByteArray) {
-        if (userUid.isBlank() || bytes.isEmpty()) return
-        if (bytes.size > 6 * 1024 * 1024) {
-            _uiState.update { it.copy(errorMessage = "ফাইল সাইজ সর্বোচ্চ ৬ মেগাবাইট হতে পারবে।") }
-            return
-        }
-        val sid = _uiState.value.sessionId
-        viewModelScope.launch {
-            _uiState.update { it.copy(isUploadingFile = true, errorMessage = null) }
-            banglaAiClient.uploadFile(userUid, sid, fileName, mimeType, bytes)
-                .onSuccess { att ->
-                    runCatching {
-                        banglaAiClient.saveFileLocally(appContext, att.id, att.name, bytes)
-                    }
-                    _uiState.update {
-                        it.copy(
-                            pendingAttachments = it.pendingAttachments + att,
-                            isUploadingFile = false
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isUploadingFile = false,
-                            errorMessage = err.localizedMessage ?: "ফাইল আপলোড করা যায়নি।"
-                        )
-                    }
-                }
-        }
-    }
-
-    private fun localAttachmentFile(attachment: AiAttachmentDto): java.io.File {
-        val safeName = attachment.name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-        return java.io.File(
-            java.io.File(appContext.filesDir, "ai_attachments"),
-            "${attachment.id}_$safeName"
-        )
-    }
-
-    fun removePendingAttachment(fileId: String) {
-        val removed = _uiState.value.pendingAttachments.firstOrNull { it.id == fileId }
-        _uiState.update {
-            it.copy(pendingAttachments = it.pendingAttachments.filterNot { a -> a.id == fileId })
-        }
-        if (removed != null) {
-            viewModelScope.launch(Dispatchers.IO) {
-                runCatching { localAttachmentFile(removed).delete() }
-            }
-        }
-    }
-
-    fun openAttachment(
-        context: Context,
-        userUid: String,
-        attachment: AiAttachmentDto,
-        onReady: (java.io.File, String) -> Unit
-    ) {
-        viewModelScope.launch {
-            val localFile = localAttachmentFile(attachment)
-            if (localFile.exists() && localFile.length() > 0L) {
-                onReady(localFile, attachment.mimeType)
-                return@launch
-            }
-            banglaAiClient.downloadFileToCache(appContext, userUid, attachment)
-                .onSuccess { file ->
-                    onReady(file, attachment.mimeType)
-                }
-                .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.localizedMessage ?: "ফাইল খোলা যায়নি।") }
-                }
-        }
     }
 
     fun sendMessage(
@@ -856,8 +673,7 @@ class AiParserViewModel @Inject constructor(
         language: AppLanguage,
         members: List<Member>
     ) {
-        val attachments = _uiState.value.pendingAttachments
-        val clean = userText.trim().ifBlank { if (attachments.isNotEmpty()) "সংযুক্ত ফাইলটি দেখুন" else "" }
+        val clean = userText.trim()
         if (clean.isBlank() || _uiState.value.isLoading) return
 
         lastIsAdmin = isAdmin
@@ -881,8 +697,7 @@ class AiParserViewModel @Inject constructor(
         apiHistory.add(AiChatMessageDto(role = "user", content = clean))
         _uiState.update {
             it.copy(
-                messages = it.messages + AiChatBubble(isUser = true, text = clean, attachments = attachments),
-                pendingAttachments = emptyList(),
+                messages = it.messages + AiChatBubble(isUser = true, text = clean),
                 isLoading = true,
                 errorMessage = null,
                 pendingToolCall = null
@@ -890,7 +705,7 @@ class AiParserViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            callWorker(ctx, messId, userUid, userName, isAdmin, members, 0, attachments)
+            callWorker(ctx, messId, userUid, userName, isAdmin, members)
         }
     }
 
@@ -939,10 +754,9 @@ class AiParserViewModel @Inject constructor(
         userName: String,
         isAdmin: Boolean,
         members: List<Member>,
-        toolDepth: Int = 0,
-        attachments: List<AiAttachmentDto> = emptyList()
+        toolDepth: Int = 0
     ) {
-        val result = banglaAiClient.sendChat(apiHistory.toList(), ctx, attachments)
+        val result = banglaAiClient.sendChat(apiHistory.toList(), ctx)
         result.onSuccess { response ->
             when (response) {
                 is AiWorkerResponse.Message -> {
@@ -953,7 +767,6 @@ class AiParserViewModel @Inject constructor(
                             isLoading = false
                         )
                     }
-                    loadSessions(userUid)
                 }
                 is AiWorkerResponse.ToolCall -> {
                     if (response.tool == "analyze_meals" && toolDepth < 2) {
@@ -976,21 +789,12 @@ class AiParserViewModel @Inject constructor(
                             )
                         }
                     } else if (isAdmin && response.tool == "send_meal_off_request") {
-                        val fromDate = response.args["fromDate"]?.jsonPrimitive?.contentOrNull ?: LocalDate.now().toString()
-                        val toDate = response.args["toDate"]?.jsonPrimitive?.contentOrNull ?: fromDate
                         val convertedArgs = kotlinx.serialization.json.buildJsonObject {
                             put("memberId", kotlinx.serialization.json.JsonPrimitive(userUid))
-                            put("date", kotlinx.serialization.json.JsonPrimitive(fromDate))
-                            put("fromDate", kotlinx.serialization.json.JsonPrimitive(fromDate))
-                            put("toDate", kotlinx.serialization.json.JsonPrimitive(toDate))
+                            put("date", kotlinx.serialization.json.JsonPrimitive(
+                                response.args["fromDate"]?.jsonPrimitive?.contentOrNull ?: LocalDate.now().toString()
+                            ))
                             response.args["meals"]?.let { put("meals", it) }
-                            val firstMeal = runCatching {
-                                response.args["meals"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull
-                            }.getOrNull() ?: response.args["meal"]?.jsonPrimitive?.contentOrNull
-                            if (!firstMeal.isNullOrBlank()) {
-                                put("meal", kotlinx.serialization.json.JsonPrimitive(firstMeal))
-                            }
-                            put("on", kotlinx.serialization.json.JsonPrimitive(false))
                             put("status", kotlinx.serialization.json.JsonPrimitive("OFF"))
                         }
                         _uiState.update {
@@ -1087,62 +891,26 @@ class AiParserViewModel @Inject constructor(
                 val targetUid = args["memberId"]?.jsonPrimitive?.contentOrNull ?: ""
                 val target = members.firstOrNull { it.uid == targetUid }
                     ?: return "[TOOL_RESULT tool=\"set_meal\" status=\"error\"] Member not found."
-                val fromStr = args["fromDate"]?.jsonPrimitive?.contentOrNull
-                    ?: args["date"]?.jsonPrimitive?.contentOrNull
-                    ?: LocalDate.now().toString()
-                val toStr = args["toDate"]?.jsonPrimitive?.contentOrNull ?: fromStr
-
-                val mealsFromArray = runCatching {
-                    args["meals"]?.jsonArray?.mapNotNull { el ->
-                        runCatching { MealPeriod.valueOf((el.jsonPrimitive.contentOrNull ?: "").uppercase()) }.getOrNull()
-                    }
-                }.getOrNull().orEmpty()
-
-                val mealsToUpdate = if (mealsFromArray.isNotEmpty()) {
-                    mealsFromArray
-                } else {
-                    val mealStr = args["meal"]?.jsonPrimitive?.contentOrNull ?: "LUNCH"
-                    val meal = runCatching { MealPeriod.valueOf(mealStr.uppercase()) }.getOrNull()
-                        ?: return "[TOOL_RESULT tool=\"set_meal\" status=\"error\"] Invalid meal period: $mealStr"
-                    listOf(meal)
-                }
-
-                val on = args["on"]?.jsonPrimitive?.booleanOrNull
-                    ?: args["status"]?.jsonPrimitive?.contentOrNull?.let {
-                        !it.equals("OFF", ignoreCase = true) && !it.equals("ABSENT", ignoreCase = true)
-                    }
-                    ?: true
+                val date = args["date"]?.jsonPrimitive?.contentOrNull ?: LocalDate.now().toString()
+                val mealStr = args["meal"]?.jsonPrimitive?.contentOrNull ?: "LUNCH"
+                val meal = runCatching { MealPeriod.valueOf(mealStr.uppercase()) }.getOrNull()
+                    ?: return "[TOOL_RESULT tool=\"set_meal\" status=\"error\"] Invalid meal period: $mealStr"
+                val on = args["on"]?.jsonPrimitive?.booleanOrNull ?: true
                 val status = if (on) AttendanceStatus.PRESENT else AttendanceStatus.ABSENT
-
-                val start = runCatching { LocalDate.parse(fromStr) }.getOrElse { LocalDate.now() }
-                val end = runCatching { LocalDate.parse(toStr) }.getOrElse { start }
-                var d = start
-                var updatedCount = 0
-                while (!d.isAfter(end) && updatedCount < 42) {
-                    for (meal in mealsToUpdate) {
-                        val res = operationsRepository.setAttendance(
-                            messId = messId,
-                            actorUid = userUid,
-                            actorName = userName,
-                            memberUid = target.uid,
-                            memberName = target.fullName,
-                            dateIso = d.toString(),
-                            mealPeriod = meal,
-                            status = status
-                        )
-                        if (res.isSuccess) {
-                            updatedCount++
-                        } else {
-                            return "[TOOL_RESULT tool=\"set_meal\" status=\"error\"] ${res.exceptionOrNull()?.message}"
-                        }
-                    }
-                    d = d.plusDays(1)
-                }
-
-                if (updatedCount == 1 && fromStr == toStr && mealsToUpdate.size == 1) {
-                    "[TOOL_RESULT tool=\"set_meal\" status=\"success\"] ${target.fullName}'s ${mealsToUpdate.first().name} on $fromStr set to ${status.name}."
+                val res = operationsRepository.setAttendance(
+                    messId = messId,
+                    actorUid = userUid,
+                    actorName = userName,
+                    memberUid = target.uid,
+                    memberName = target.fullName,
+                    dateIso = date,
+                    mealPeriod = meal,
+                    status = status
+                )
+                if (res.isSuccess) {
+                    "[TOOL_RESULT tool=\"set_meal\" status=\"success\"] ${target.fullName}'s ${meal.name} on $date set to ${status.name}."
                 } else {
-                    "[TOOL_RESULT tool=\"set_meal\" status=\"success\"] ${target.fullName}'s $updatedCount meal(s) ($fromStr to $toStr) set to ${status.name}."
+                    "[TOOL_RESULT tool=\"set_meal\" status=\"error\"] ${res.exceptionOrNull()?.message}"
                 }
             }
 
