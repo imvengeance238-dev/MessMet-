@@ -165,3 +165,25 @@ dependencies {
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.test)
 }
+
+// Temporary CI diagnostic bridge: compiler messages become check-run annotations.
+run {
+    val pending = StringBuilder()
+    val emitDiagnostics: (CharSequence) -> Unit = { chunk ->
+        synchronized(pending) {
+            pending.append(chunk)
+            var newline = pending.indexOf("\n")
+            while (newline >= 0) {
+                val line = pending.substring(0, newline).removeSuffix("\r")
+                pending.delete(0, newline + 1)
+                if (line.startsWith("e: ") || line.contains("Compilation error") || line.contains("FAILURE:") || line.contains("What went wrong:")) {
+                    val escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                    println("::error::$escaped")
+                }
+                newline = pending.indexOf("\n")
+            }
+        }
+    }
+    logging.addStandardErrorListener(emitDiagnostics)
+    logging.addStandardOutputListener(emitDiagnostics)
+}
