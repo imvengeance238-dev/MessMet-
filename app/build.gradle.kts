@@ -188,7 +188,7 @@ run {
         }.ifEmpty { clean.lines().filter { it.isNotBlank() }.takeLast(8) }
         candidates.take(8).forEach { line ->
             val escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A").take(1800)
-            println("::error::$escaped")
+            logger.lifecycle("::error::$escaped")
         }
     }
     gradle.taskGraph.afterTask { task, state ->
@@ -234,4 +234,4 @@ run {
     }.onFailure { report("listener setup failed", it.stackTraceToString()) }
 }
 
-println("::notice::CI reporter active for v2.0.30 diagnostics")
+logger.lifecycle("::notice::CI reporter active for v2.0.30 diagnostics")
