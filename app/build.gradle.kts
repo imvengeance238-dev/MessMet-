@@ -166,19 +166,25 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
-// Temporary CI diagnostic bridge: compiler messages become check-run annotations.
+// Temporary CI diagnostic bridge: failing-task output becomes one check-run annotation.
 run {
     val manager = gradle.services.get(org.gradle.internal.logging.LoggingManagerInternal::class.java)
     val pending = StringBuilder()
-    var emitted = 0
-    val diagnosticFile = layout.buildDirectory.file("ci-diagnostics.txt").get().asFile
-    gradle.taskGraph.afterTask { _, state ->
-        if (state.failure != null && diagnosticFile.isFile && emitted == 0) {
-            diagnosticFile.readLines().take(45).forEach { line ->
-                val escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-                logger.lifecycle("::error::$escaped")
-                emitted++
+    val recent = java.util.ArrayDeque<String>()
+    var emitted = false
+    gradle.taskGraph.afterTask { task, state ->
+        val failure = state.failure
+        if (failure != null && !emitted) {
+            emitted = true
+            val lines = synchronized(recent) { recent.toList() }
+            val tail = lines.takeLast(120).joinToString("%0A") { line ->
+                line.replace(Regex("\u001B\\[[;\\d]*m"), "")
+                    .replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                    .replace(":", "%3A").replace(",", "%2C")
             }
+            val reason = (failure.message ?: failure.javaClass.name)
+                .replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            logger.lifecycle("::error::CI task ${task.path} failed: $reason%0A$tail")
         }
     }
     manager.addOutputEventListener { event ->
@@ -187,16 +193,14 @@ run {
             is org.gradle.internal.logging.events.LogEvent -> event.message
             else -> null
         }
-        if (chunk != null) synchronized(pending) {
+        if (chunk != null) synchronized(recent) {
             pending.append(chunk)
             var newline = pending.indexOf("\n")
             while (newline >= 0) {
                 val line = pending.substring(0, newline).removeSuffix("\r")
                 pending.delete(0, newline + 1)
-                if (emitted < 45 && (line.trimStart().startsWith("e: ") || line.contains("Compilation error") || line.contains("FAILURE:") || line.contains("What went wrong:") || line.contains("Execution failed for task"))) {
-                    diagnosticFile.parentFile.mkdirs()
-                    diagnosticFile.appendText(line + "\n")
-                }
+                recent.addLast(line)
+                while (recent.size > 160) recent.removeFirst()
                 newline = pending.indexOf("\n")
             }
         }
