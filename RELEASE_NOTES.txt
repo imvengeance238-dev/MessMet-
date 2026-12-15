@@ -1,5 +1,4 @@
-MessMate AI v2.0.26 (Kotlin Release)
-- Fixed 0.0 / ৳0.00 flash on tab switching by hoisting shared tab ViewModels
-- One-time per-screen Liquid Glass card rise animation via LocalAnimatedCardKeys (no repeat bounce on scroll)
-- Hard Admin-vs-Member barrier in Bangla AI (Admins toggle meals directly, never self-request)
-- 90Hz/120Hz display refresh rate & persistent notification deduplication
+MessMate AI v2.0.30 (Kotlin Release)
+- Dual AI Setup (Gemma 4 26B + Llama 3.3 70B) + Whisper Large v3 Turbo Voice Transcriber AI
+- 3D Orbital Thinking Indicator (ThinkingOrb3D) in Bangla AI
+- In-chat Voice Mic button (records & transcribes Bangla speech automatically)
