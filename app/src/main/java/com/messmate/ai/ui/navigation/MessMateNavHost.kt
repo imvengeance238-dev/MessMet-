@@ -24,7 +24,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,7 +59,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -79,7 +77,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.IntOffset
 import com.messmate.ai.domain.model.NavbarThemeMode
 import kotlin.math.roundToInt
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -111,6 +108,7 @@ import com.messmate.ai.ui.components.LiquidGlassToastBanner
 import com.messmate.ai.ui.components.MandatoryUpdateOverlay
 import com.messmate.ai.ui.components.SpotlightAppTourOverlay
 import com.messmate.ai.ui.components.ProfileAvatar
+import com.messmate.ai.ui.components.SyncStatusBadge
 import com.messmate.ai.ui.components.shiftMonthKey
 import com.messmate.ai.ui.screens.*
 import com.messmate.ai.ui.theme.LocalGlassPalette
@@ -334,60 +332,29 @@ private fun AuthenticatedMainScaffold(
     val hotDashState by remember(messId, userUid, monthKey) {
         sharedDashVm.observeDashboard(messId, userUid, monthKey)
     }.collectAsStateWithLifecycle(initialValue = DashboardUiState(monthKey = monthKey))
-    val hotAllMembers by remember(messId) {
-        sharedMarketVm.observeMembers(messId)
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val hotMarketPurchases by remember(messId, monthKey) {
         sharedMarketVm.observePurchases(messId, monthKey)
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    }.collectAsStateWithLifecycle(emptyList())
+    val hotAllMembers by remember(messId) {
+        sharedMarketVm.observeMembers(messId)
+    }.collectAsStateWithLifecycle(emptyList())
     val hotBillsSummary by remember(messId, monthKey) {
         sharedBillsVm.observeCalculation(messId, monthKey)
-    }.collectAsStateWithLifecycle(
-        initialValue = MonthlyCalculationSummary(monthKey, 0.0, 0.0, 0.0, 500.0, 0.0, 0.0, emptyList())
-    )
+    }.collectAsStateWithLifecycle(MonthlyCalculationSummary(monthKey, 0.0, 0.0, 0.0, 500.0, 0.0, 0.0, emptyList()))
     val hotBillsSnapshot by remember(messId, monthKey) {
         sharedBillsVm.observeSnapshot(messId, monthKey)
-    }.collectAsStateWithLifecycle(initialValue = null)
+    }.collectAsStateWithLifecycle(null)
     val hotAdminInbox by remember(messId) {
         sharedMsgVm.observeAdminInbox(messId)
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val hotAttDateIso by sharedAttVm.selectedDateIso.collectAsStateWithLifecycle()
-    val hotAttDateAttendance by remember(messId, hotAttDateIso) {
-        sharedAttVm.observeDateAttendance(messId, hotAttDateIso)
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    }.collectAsStateWithLifecycle(emptyList())
     val hotAllRequests by remember(messId) {
         sharedAttVm.observeAllRequests(messId)
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val pendingUpdate by mainViewModel.pendingUpdate.collectAsStateWithLifecycle()
-    val hotAuditLogs by remember(messId) {
-        sharedMsgVm.observeAuditLogs(messId)
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    }.collectAsStateWithLifecycle(emptyList())
+    val hotMemberRequests by remember(messId, userUid) {
+        sharedAttVm.observeMemberRequests(messId, userUid)
+    }.collectAsStateWithLifecycle(emptyList())
 
     var showQuickMenu by remember { mutableStateOf(false) }
-    var quickMenuRendered by remember { mutableStateOf(false) }
-    val quickMenuScale = remember { Animatable(0f) }
-    val quickMenuAlpha = remember { Animatable(0f) }
-    LaunchedEffect(showQuickMenu) {
-        if (showQuickMenu) {
-            quickMenuRendered = true
-            quickMenuScale.snapTo(0.22f)
-            quickMenuAlpha.snapTo(0f)
-            coroutineScope {
-                launch { quickMenuAlpha.animateTo(1f, tween(120, easing = FastOutSlowInEasing)) }
-                launch { quickMenuScale.animateTo(1f, spring(dampingRatio = 0.44f, stiffness = 400f)) }
-            }
-        } else if (quickMenuRendered) {
-            quickMenuScale.animateTo(1.13f, tween(70, easing = FastOutSlowInEasing))
-            coroutineScope {
-                launch { quickMenuScale.animateTo(0.16f, tween(145, easing = FastOutSlowInEasing)) }
-                launch { quickMenuAlpha.animateTo(0f, tween(135, easing = FastOutSlowInEasing)) }
-            }
-            quickMenuRendered = false
-        }
-    }
-
-
-    var showQuickCutoffDialog by remember { mutableStateOf(false) }
 
     val topLevelRoutes = setOf("dashboard", "attendance", "market", "bills", "messages")
     val isTopLevel = currentRoute in topLevelRoutes
@@ -403,7 +370,6 @@ private fun AuthenticatedMainScaffold(
         currentRoute == "expenses" -> s.expenses
         currentRoute == "payments" -> s.payments
         currentRoute == "reports" -> s.reports
-        currentRoute == "notifications" -> if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA) "নোটিফিকেশন" else "Notifications"
         currentRoute == "ai_parser" -> s.offlineAi
         currentRoute == "settings" -> s.settingsTitle
         currentRoute == "profile" -> s.profileTitle
@@ -430,7 +396,6 @@ private fun AuthenticatedMainScaffold(
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             topBar = {
-                if (currentRoute != "ai_parser") {
                 TopAppBar(
                     title = { Text(screenTitle) },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -444,29 +409,15 @@ private fun AuthenticatedMainScaffold(
                         }
                     },
                     actions = {
-                        val todayIso = remember { java.time.LocalDate.now().toString() }
-                        val hasTodayBazarReminder = remember(hotAuditLogs, userUid, todayIso) {
-                            hotAuditLogs.any {
-                                it.actionType == "BAZAR_REMINDER" &&
-                                    it.entityId == userUid &&
-                                    java.time.Instant.ofEpochMilli(it.timestamp)
-                                        .atZone(java.time.ZoneId.systemDefault())
-                                        .toLocalDate()
-                                        .toString() == todayIso
-                            }
-                        }
-                        val notifBadgeCount = (if (pendingUpdate != null) 1 else 0) +
-                            (if (isAdmin) session.pendingRequestsCount else 0) +
-                            (if (hasTodayBazarReminder) 1 else 0)
-                        if (currentRoute != "notifications") {
-                            IconButton(onClick = { navController.navigate("notifications") { launchSingleTop = true } }) {
-                                if (notifBadgeCount > 0) {
-                                    BadgedBox(badge = { Badge { Text(if (notifBadgeCount > 9) "9+" else "$notifBadgeCount") } }) {
-                                        Icon(Icons.Outlined.Notifications, contentDescription = "Notifications")
-                                    }
-                                } else {
-                                    Icon(Icons.Outlined.Notifications, contentDescription = "Notifications")
-                                }
+                        SyncStatusBadge(
+                            syncStatus = session.syncStatus,
+                            isMorphingRefreshing = (session.settings.refreshTheme == RefreshThemeMode.HEADER_MORPH) &&
+                                (isRefreshing || ptrState.distanceFraction > 0.1f),
+                            onSyncClick = mainViewModel::triggerManualSync
+                        )
+                        if (currentRoute != "reports") {
+                            IconButton(onClick = { navController.navigate("reports") { launchSingleTop = true } }) {
+                                Icon(Icons.Outlined.Assessment, contentDescription = s.reports)
                             }
                         }
                         if (currentRoute != "settings") {
@@ -486,182 +437,418 @@ private fun AuthenticatedMainScaffold(
                         }
                     }
                 )
-                }
             },
             bottomBar = {
                 val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-                if (!imeVisible && currentRoute != "ai_parser") {
-                    val glass = LocalGlassPalette.current
-                    val primaryCol = MaterialTheme.colorScheme.primary
-                    val navigateToTab: (String) -> Unit = { targetRoute ->
-                        if (targetRoute == "dashboard") {
-                            if (!navController.popBackStack("dashboard", inclusive = false)) {
-                                navController.navigate("dashboard") {
-                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
-                        } else {
-                            navController.navigate(targetRoute) {
-                                popUpTo("dashboard") { saveState = true }
+                if (!imeVisible) {
+                val glass = LocalGlassPalette.current
+                val navHaptic = LocalHapticFeedback.current
+                var barWidthPx by remember { mutableIntStateOf(1) }
+                var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+                var isDraggingBar by remember { mutableStateOf(false) }
+                var lastDragIdx by remember { mutableIntStateOf(-1) }
+                val activeIdx = bottomItems.indexOfFirst { it.first == currentRoute }.coerceAtLeast(0)
+
+                val navigateToTab: (String) -> Unit = { targetRoute ->
+                    if (targetRoute == "dashboard") {
+                        if (!navController.popBackStack("dashboard", inclusive = false)) {
+                            navController.navigate("dashboard") {
+                                popUpTo(navController.graph.startDestinationId) { saveState = true }
                                 launchSingleTop = true
                                 restoreState = true
                             }
                         }
+                    } else {
+                        navController.navigate(targetRoute) {
+                            popUpTo("dashboard") { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
+                }
 
-                    Row(
+                val highlightedIdx = if (isDraggingBar) {
+                    (dragOffsetPx / (barWidthPx / bottomItems.size.toFloat())).toInt().coerceIn(0, bottomItems.lastIndex)
+                } else activeIdx
+                val animIdx by animateFloatAsState(
+                    targetValue = highlightedIdx.toFloat(),
+                    animationSpec = if (isDraggingBar) spring(dampingRatio = 0.92f, stiffness = 2200f)
+                    else spring(dampingRatio = 0.78f, stiffness = 780f),
+                    label = "nav_anim_idx"
+                )
+                val navTheme = session.settings.navbarTheme
+                val primaryCol = MaterialTheme.colorScheme.primary
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .padding(top = if (navTheme == NavbarThemeMode.FLOATING_ORB || navTheme == NavbarThemeMode.LIQUID_HILL) 14.dp else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        var navWidthPx by remember { mutableIntStateOf(1) }
-                        var dragX by remember { mutableFloatStateOf(0f) }
-                        var isDraggingNav by remember { mutableStateOf(false) }
-                        val navHaptic = LocalHapticFeedback.current
-                        val activeNavIdx = bottomItems.indexOfFirst { it.first == currentRoute }.coerceAtLeast(0)
-                        val dragTargetIdx = if (isDraggingNav && navWidthPx > 0) {
-                            val cellW = navWidthPx.toFloat() / bottomItems.size.coerceAtLeast(1)
-                            ((activeNavIdx * cellW + dragX + cellW * 0.5f) / cellW).toInt().coerceIn(0, bottomItems.lastIndex)
-                        } else activeNavIdx
-
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .onSizeChanged { navWidthPx = it.width.coerceAtLeast(1) }
-                                .pointerInput(bottomItems, currentRoute) {
-                                    detectHorizontalDragGestures(
-                                        onDragStart = {
-                                            isDraggingNav = true
-                                            dragX = 0f
-                                        },
-                                        onHorizontalDrag = { change, dragAmount ->
-                                            change.consume()
-                                            dragX += dragAmount
-                                        },
-                                        onDragEnd = {
-                                            val cellW = navWidthPx.toFloat() / bottomItems.size.coerceAtLeast(1)
-                                            val targetIdx = ((activeNavIdx * cellW + dragX + cellW * 0.5f) / cellW).toInt().coerceIn(0, bottomItems.lastIndex)
-                                            isDraggingNav = false
-                                            dragX = 0f
-                                            val targetRoute = bottomItems[targetIdx].first
-                                            if (targetRoute != currentRoute) {
-                                                navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                navigateToTab(targetRoute)
-                                            }
-                                        },
-                                        onDragCancel = {
-                                            isDraggingNav = false
-                                            dragX = 0f
+                            .weight(1f)
+                            .onSizeChanged { barWidthPx = it.width.coerceAtLeast(1) }
+                            .pointerInput(bottomItems, activeIdx) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = { startOffset ->
+                                        isDraggingBar = true
+                                        dragOffsetPx = startOffset.x
+                                        lastDragIdx = activeIdx
+                                    },
+                                    onDragEnd = {
+                                        isDraggingBar = false
+                                        val tabW = barWidthPx / bottomItems.size.toFloat()
+                                        val targetIdx = (dragOffsetPx / tabW).toInt().coerceIn(0, bottomItems.lastIndex)
+                                        val targetRoute = bottomItems[targetIdx].first
+                                        if (targetRoute != currentRoute) {
+                                            navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            navigateToTab(targetRoute)
                                         }
-                                    )
-                                },
-                            shape = RoundedCornerShape(30.dp),
-                            color = glass.glassSurfaceElevated.copy(alpha = 0.90f),
-                            border = BorderStroke(
-                                1.dp,
-                                Brush.verticalGradient(
-                                    listOf(glass.glassBorderTop, glass.glassBorderBottom)
-                                )
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                bottomItems.forEachIndexed { idx, (route, label, icon) ->
-                                    val selected = idx == dragTargetIdx
-                                    val badgeCount = when (route) {
-                                        "attendance" -> session.pendingRequestsCount
-                                        "messages" -> session.unreadMessagesCount
-                                        else -> 0
+                                    },
+                                    onDragCancel = { isDraggingBar = false },
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragOffsetPx = (dragOffsetPx + dragAmount).coerceIn(0f, barWidthPx.toFloat())
+                                        val tabW = barWidthPx / bottomItems.size.toFloat()
+                                        val hoverIdx = (dragOffsetPx / tabW).toInt().coerceIn(0, bottomItems.lastIndex)
+                                        if (hoverIdx != lastDragIdx) {
+                                            lastDragIdx = hoverIdx
+                                            navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
                                     }
-                                    val itemColor = if (selected) primaryCol else MaterialTheme.colorScheme.onSurfaceVariant
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .onGloballyPositioned {
-                                                if (showManualAppTour) {
-                                                    val b = it.boundsInRoot()
-                                                    if (tourTargets["nav_$route"] != b) tourTargets["nav_$route"] = b
-                                                }
-                                            }
-                                            .clip(RoundedCornerShape(22.dp))
-                                            .background(
-                                                if (selected) primaryCol.copy(alpha = 0.18f)
-                                                else Color.Transparent
-                                            )
-                                            .clickable { navigateToTab(route) }
-                                            .padding(vertical = 7.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        if (route == "messages" && badgeCount > 0) {
-                                            Box {
-                                                Icon(icon, contentDescription = label, tint = itemColor)
-                                                Box(
-                                                    modifier = Modifier
-                                                        .align(Alignment.TopEnd)
-                                                        .size(9.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color(0xFF10B981))
+                                )
+                            }
+                            .drawBehind {
+                                val w = size.width
+                                val h = size.height
+                                val tabW = w / bottomItems.size.toFloat()
+                                val cx = (animIdx + 0.5f) * tabW
+                                val r = 30.dp.toPx()
+                                val travel = kotlin.math.abs(animIdx - highlightedIdx.toFloat()).coerceIn(0f, 1.4f)
+
+                                when (navTheme) {
+                                    NavbarThemeMode.SPOTLIGHT_PILL -> {
+                                        // Base frosted glass pill
+                                        drawRoundRect(
+                                            color = glass.glassSurfaceElevated.copy(alpha = 0.78f),
+                                            cornerRadius = CornerRadius(r, r)
+                                        )
+                                        drawRoundRect(
+                                            brush = Brush.verticalGradient(
+                                                listOf(Color.White.copy(alpha = 0.34f), primaryCol.copy(alpha = 0.18f), Color.White.copy(alpha = 0.10f))
+                                            ),
+                                            cornerRadius = CornerRadius(r, r),
+                                            style = Stroke(width = 1.1.dp.toPx())
+                                        )
+                                        // Liquid water-drop bubble that lifts, stretches mid-flight, and squishes into target tab
+                                        val lift = kotlin.math.sin(kotlin.math.min(1f, travel) * kotlin.math.PI).toFloat() * 9.dp.toPx()
+                                        val pillW = (tabW * (0.76f + travel * 0.24f)).coerceAtLeast(52.dp.toPx())
+                                        val pillH = (h - 10.dp.toPx()) * (1f - kotlin.math.min(1f, travel) * 0.14f)
+                                        val left = (cx - pillW / 2f).coerceIn(4.dp.toPx(), (w - pillW - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
+                                        val top = ((h - pillH) / 2f - lift)
+                                        val br = CornerRadius(pillH / 2f, pillH / 2f)
+
+                                        // Soft outer glow
+                                        drawRoundRect(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(primaryCol.copy(alpha = 0.36f), Color.Transparent),
+                                                center = Offset(cx, top + pillH / 2f),
+                                                radius = pillW * 0.85f
+                                            ),
+                                            topLeft = Offset(left - 6.dp.toPx(), top - 6.dp.toPx()),
+                                            size = androidx.compose.ui.geometry.Size(pillW + 12.dp.toPx(), pillH + 12.dp.toPx()),
+                                            cornerRadius = CornerRadius(pillH, pillH)
+                                        )
+                                        // Liquid bubble body
+                                        drawRoundRect(
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    primaryCol.copy(alpha = 0.32f),
+                                                    primaryCol.copy(alpha = 0.18f)
+                                                ),
+                                                startY = top,
+                                                endY = top + pillH
+                                            ),
+                                            topLeft = Offset(left, top),
+                                            size = androidx.compose.ui.geometry.Size(pillW, pillH),
+                                            cornerRadius = br
+                                        )
+                                        // Specular water-drop rim
+                                        drawRoundRect(
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(Color.White.copy(alpha = 0.58f), primaryCol.copy(alpha = 0.40f))
+                                            ),
+                                            topLeft = Offset(left, top),
+                                            size = androidx.compose.ui.geometry.Size(pillW, pillH),
+                                            cornerRadius = br,
+                                            style = Stroke(width = 1.2.dp.toPx())
+                                        )
+                                    }
+                                    NavbarThemeMode.BEAM_CONE -> {
+                                        drawRoundRect(
+                                            color = glass.glassSurfaceElevated.copy(alpha = 0.78f),
+                                            cornerRadius = CornerRadius(r, r)
+                                        )
+                                        val beamPath = Path().apply {
+                                            moveTo(cx - 15.dp.toPx(), 2.dp.toPx())
+                                            lineTo(cx + 15.dp.toPx(), 2.dp.toPx())
+                                            lineTo(cx + 38.dp.toPx(), h - 2.dp.toPx())
+                                            lineTo(cx - 38.dp.toPx(), h - 2.dp.toPx())
+                                            close()
+                                        }
+                                        drawPath(
+                                            path = beamPath,
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color(0xFF5EEAD4).copy(alpha = 0.48f),
+                                                    primaryCol.copy(alpha = 0.16f),
+                                                    Color.Transparent
                                                 )
-                                            }
-                                        } else if (badgeCount > 0) {
+                                            )
+                                        )
+                                        drawRoundRect(
+                                            brush = Brush.verticalGradient(
+                                                listOf(Color.White.copy(alpha = 0.32f), primaryCol.copy(alpha = 0.18f), Color.White.copy(alpha = 0.10f))
+                                            ),
+                                            cornerRadius = CornerRadius(r, r),
+                                            style = Stroke(width = 1.1.dp.toPx())
+                                        )
+                                        // Glowing cyan emitter bar at top
+                                        drawLine(
+                                            color = Color(0xFF5EEAD4).copy(alpha = 0.45f),
+                                            start = Offset(cx - 18.dp.toPx(), 2.dp.toPx()),
+                                            end = Offset(cx + 18.dp.toPx(), 2.dp.toPx()),
+                                            strokeWidth = 6.dp.toPx(),
+                                            cap = StrokeCap.Round
+                                        )
+                                        drawLine(
+                                            color = Color(0xFFCCFBF1),
+                                            start = Offset(cx - 14.dp.toPx(), 2.dp.toPx()),
+                                            end = Offset(cx + 14.dp.toPx(), 2.dp.toPx()),
+                                            strokeWidth = 2.8.dp.toPx(),
+                                            cap = StrokeCap.Round
+                                        )
+                                    }
+                                    NavbarThemeMode.FLOATING_ORB -> {
+                                        val dipW = 34.dp.toPx()
+                                        val dipD = 22.dp.toPx()
+                                        val cornerSafe = 16.dp.toPx()
+                                        val leftStart = (cx - dipW).coerceAtLeast(cornerSafe)
+                                        val rightEnd = (cx + dipW).coerceAtMost(w - cornerSafe)
+                                        val path = Path().apply {
+                                            moveTo(r, 0f)
+                                            if (leftStart > r) lineTo(leftStart, 0f)
+                                            cubicTo(cx - dipW * 0.52f, 0f, cx - dipW * 0.44f, dipD, cx, dipD)
+                                            cubicTo(cx + dipW * 0.44f, dipD, cx + dipW * 0.52f, 0f, rightEnd, 0f)
+                                            if (rightEnd < w - r) lineTo(w - r, 0f)
+                                            quadraticTo(w, 0f, w, r)
+                                            lineTo(w, h - r)
+                                            quadraticTo(w, h, w - r, h)
+                                            lineTo(r, h)
+                                            quadraticTo(0f, h, 0f, h - r)
+                                            lineTo(0f, r)
+                                            quadraticTo(0f, 0f, r, 0f)
+                                            close()
+                                        }
+                                        drawPath(path, color = glass.glassSurfaceElevated.copy(alpha = 0.80f))
+                                        drawPath(
+                                            path,
+                                            brush = Brush.verticalGradient(
+                                                listOf(Color.White.copy(alpha = 0.36f), primaryCol.copy(alpha = 0.22f), Color.White.copy(alpha = 0.12f))
+                                            ),
+                                            style = Stroke(width = 1.2.dp.toPx())
+                                        )
+                                        val orbR = 20.dp.toPx()
+                                        val orbCenter = Offset(cx, -2.dp.toPx())
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(primaryCol.copy(alpha = 0.38f), Color.Transparent),
+                                                center = orbCenter,
+                                                radius = orbR * 1.45f
+                                            ),
+                                            radius = orbR * 1.45f,
+                                            center = orbCenter
+                                        )
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(primaryCol.copy(alpha = 0.58f), glass.glassSurfaceElevated.copy(alpha = 0.94f)),
+                                                center = orbCenter,
+                                                radius = orbR
+                                            ),
+                                            radius = orbR,
+                                            center = orbCenter
+                                        )
+                                        drawCircle(
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(Color.White.copy(alpha = 0.72f), Color(0xFF5EEAD4).copy(alpha = 0.45f))
+                                            ),
+                                            radius = orbR,
+                                            center = orbCenter,
+                                            style = Stroke(width = 1.4.dp.toPx())
+                                        )
+                                    }
+                                    NavbarThemeMode.LIQUID_HILL -> {
+                                        // Base clean glass pill
+                                        drawRoundRect(
+                                            color = glass.glassSurfaceElevated.copy(alpha = 0.78f),
+                                            cornerRadius = CornerRadius(r, r)
+                                        )
+                                        drawRoundRect(
+                                            brush = Brush.verticalGradient(
+                                                listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.10f))
+                                            ),
+                                            cornerRadius = CornerRadius(r, r),
+                                            style = Stroke(width = 1.1.dp.toPx())
+                                        )
+                                        // Glowing bottom light ribbon curving UPWARD into a dome around active tab
+                                        val domeW = 42.dp.toPx()
+                                        val baseY = h - 2.dp.toPx()
+                                        val peakY = 5.dp.toPx()
+                                        val leftStart = (cx - domeW).coerceAtLeast(r * 0.5f)
+                                        val rightEnd = (cx + domeW).coerceAtMost(w - r * 0.5f)
+                                        val ribbonPath = Path().apply {
+                                            moveTo(r * 0.65f, baseY)
+                                            lineTo(leftStart, baseY)
+                                            cubicTo(cx - domeW * 0.48f, baseY, cx - domeW * 0.42f, peakY, cx, peakY)
+                                            cubicTo(cx + domeW * 0.42f, peakY, cx + domeW * 0.48f, baseY, rightEnd, baseY)
+                                            lineTo(w - r * 0.65f, baseY)
+                                        }
+                                        val fillPath = Path().apply {
+                                            addPath(ribbonPath)
+                                            lineTo(w - r * 0.65f, h)
+                                            lineTo(r * 0.65f, h)
+                                            close()
+                                        }
+                                        drawPath(
+                                            path = fillPath,
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(Color(0xFF5EEAD4).copy(alpha = 0.32f), Color.Transparent),
+                                                center = Offset(cx, h * 0.65f),
+                                                radius = domeW * 1.15f
+                                            )
+                                        )
+                                        drawPath(
+                                            path = ribbonPath,
+                                            color = Color(0xFF2DD4BF).copy(alpha = 0.35f),
+                                            style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
+                                        )
+                                        drawPath(
+                                            path = ribbonPath,
+                                            brush = Brush.horizontalGradient(
+                                                colors = listOf(Color(0xFF2DD4BF), Color(0xFF99F6E4), Color(0xFF2DD4BF)),
+                                                startX = cx - domeW,
+                                                endX = cx + domeW
+                                            ),
+                                            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                                        )
+                                    }
+                                }
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            bottomItems.forEachIndexed { idx, (route, label, icon) ->
+                                val selected = idx == highlightedIdx
+                                val badgeCount = when (route) {
+                                    "attendance" -> session.pendingRequestsCount
+                                    "messages" -> session.unreadMessagesCount
+                                    else -> 0
+                                }
+                                val itemColor = if (selected) {
+                                    if (navTheme == NavbarThemeMode.FLOATING_ORB || navTheme == NavbarThemeMode.BEAM_CONE) Color.White else primaryCol
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                val liftPx by animateFloatAsState(
+                                    targetValue = when {
+                                        selected && navTheme == NavbarThemeMode.FLOATING_ORB -> -11f
+                                        selected && navTheme == NavbarThemeMode.LIQUID_HILL -> -5f
+                                        else -> 0f
+                                    },
+                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
+                                    label = "nav_lift"
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .onGloballyPositioned { if (showManualAppTour) { val b = it.boundsInRoot(); if (tourTargets["nav_$route"] != b) tourTargets["nav_$route"] = b } }
+                                        .clip(RoundedCornerShape(22.dp))
+
+                                        .clickable {
+                                            navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            navigateToTab(route)
+                                        }
+                                        .padding(vertical = 7.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Box(modifier = Modifier.graphicsLayer { translationY = liftPx * density }) {
+                                        if (badgeCount > 0) {
                                             BadgedBox(badge = { Badge { Text(if (badgeCount > 99) "99+" else "$badgeCount") } }) {
                                                 Icon(icon, contentDescription = label, tint = itemColor)
                                             }
                                         } else {
                                             Icon(icon, contentDescription = label, tint = itemColor)
                                         }
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = itemColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
                                     }
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) primaryCol else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
+                    }
 
-                        val homePlusRot by animateFloatAsState(
-                            targetValue = if (showQuickMenu) 45f else 0f,
-                            animationSpec = spring(dampingRatio = 0.52f, stiffness = 440f),
-                            label = "homePlusRot"
-                        )
-                        Surface(
-                            onClick = { showQuickMenu = !showQuickMenu },
-                            shape = CircleShape,
-                            color = if (showQuickMenu) primaryCol.copy(alpha = 0.24f) else glass.glassSurfaceElevated.copy(alpha = 0.90f),
-                            border = BorderStroke(
-                                1.dp,
-                                Brush.verticalGradient(
-                                    listOf(glass.glassBorderTop, glass.glassBorderBottom)
+                    val plusRotation by animateFloatAsState(
+                        targetValue = if (showQuickMenu) 45f else 0f,
+                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
+                        label = "quick_fab_rot"
+                    )
+                    Surface(
+                        onClick = {
+                            navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showQuickMenu = !showQuickMenu
+                        },
+                        shape = CircleShape,
+                        color = if (showQuickMenu) primaryCol.copy(alpha = 0.24f) else glass.glassSurfaceElevated.copy(alpha = 0.86f),
+                        border = BorderStroke(
+                            1.dp,
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.42f),
+                                    primaryCol.copy(alpha = if (showQuickMenu) 0.55f else 0.20f)
                                 )
-                            ),
-                            modifier = Modifier
-                                .size(54.dp)
-                                .elasticLiquidTouch(maxDragDp = 16f, cancelOnScroll = false)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Outlined.Add,
-                                    contentDescription = s.quickActions,
-                                    tint = if (showQuickMenu) primaryCol else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(24.dp).rotate(homePlusRot)
-                                )
-                            }
+                            )
+                        ),
+                        modifier = Modifier
+                            .size(54.dp)
+                            .elasticLiquidTouch(maxDragDp = 10f)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Outlined.Add,
+                                contentDescription = s.quickActions,
+                                tint = if (showQuickMenu) primaryCol else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .graphicsLayer { rotationZ = plusRotation }
+                            )
                         }
                     }
+                }
                 }
             }
         ) { innerPadding ->
@@ -751,7 +938,6 @@ private fun AuthenticatedMainScaffold(
                         dashboard = dashState,
                         showHandoverReminder = session.showMonthEndHandoverReminder,
                         mealCutoffHour = session.settings.mealCutoffHour,
-                        appSettings = session.settings,
                         onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
                         onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
                         onRegisterTourTarget = { k, r -> if (showManualAppTour && tourTargets[k] != r) tourTargets[k] = r },
@@ -764,19 +950,19 @@ private fun AuthenticatedMainScaffold(
                             dashAttVm.reviewRequest(req, userUid, userName, decision)
                         },
                         onSendBazarReminder = { targetUid, targetName ->
-                            dashMsgVm.sendBazarReminderNotification(
+                            dashMsgVm.sendMessage(
                                 messId = messId,
-                                targetUid = targetUid,
-                                targetName = targetName,
+                                memberUid = targetUid,
+                                memberName = targetName,
                                 senderUid = userUid,
-                                senderName = userName
+                                senderName = userName,
+                                senderRole = if (isAdmin) MemberRole.ADMIN else MemberRole.MEMBER,
+                                text = "আজ আপনার বাজারের পালা 🛒 ($targetName)"
                             )
-                            mainViewModel.showBannerToast(if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA) "$targetName-কে নোটিফিকেশন পাঠানো হয়েছে" else "Reminder notification sent to $targetName")
+                            mainViewModel.showBannerToast(if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA) "$targetName-কে রিমাইন্ডার পাঠানো হয়েছে" else "Reminder sent to $targetName")
                         },
                         onShowToast = mainViewModel::showBannerToast,
-                        onNavigateRoute = { route -> navController.navigate(route) { launchSingleTop = true } },
-                        onOpenAiWithExpand = { navController.navigate("ai_parser") { launchSingleTop = true } },
-                        onOpenCutoffSettings = { showQuickCutoffDialog = true }
+                        onNavigateRoute = { route -> navController.navigate(route) { launchSingleTop = true } }
                     )
                     }
                 }
@@ -844,11 +1030,11 @@ private fun AuthenticatedMainScaffold(
                 }
 
                 composable("attendance") {
-                    val vm = sharedAttVm
-                    val dateIso = hotAttDateIso
-                    val members = hotAllMembers
-                    val attendance = hotAttDateAttendance
-                    val requests = hotAllRequests
+                    val vm: AttendanceAndRequestsViewModel = hiltViewModel()
+                    val dateIso by vm.selectedDateIso.collectAsStateWithLifecycle()
+                    val members by remember(messId) { vm.observeMembers(messId) }.collectAsStateWithLifecycle(emptyList())
+                    val attendance by remember(messId, dateIso) { vm.observeDateAttendance(messId, dateIso) }.collectAsStateWithLifecycle(emptyList())
+                    val requests by remember(messId) { vm.observeAllRequests(messId) }.collectAsStateWithLifecycle(emptyList())
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
 
                     AttendanceScreen(
@@ -860,7 +1046,6 @@ private fun AuthenticatedMainScaffold(
                         currentUserUid = userUid,
                         feedback = feedback,
                         mealCutoffHour = session.settings.mealCutoffHour,
-                        appSettings = session.settings,
                         onAddGuestMeal = { targetUid, targetName, period, count ->
                             vm.setGuestMeals(messId, userUid, userName, targetUid, targetName, dateIso, period, count)
                         },
@@ -1056,55 +1241,15 @@ private fun AuthenticatedMainScaffold(
                     )
                 }
 
-                composable("notifications") {
-                    val cardKeys = remember { HashSet<Int>() }
-                    CompositionLocalProvider(LocalAnimatedCardKeys provides cardKeys) {
-                        NotificationsScreen(
-                            isAdmin = isAdmin,
-                            currentUserUid = userUid,
-                            isBangla = session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA,
-                            pendingUpdate = pendingUpdate,
-                            requests = hotAllRequests,
-                            auditLogs = hotAuditLogs,
-                            bazarDutyTodayMember = hotDashState.bazarDutyTodayMember,
-                            bazarDutyTodayUid = hotDashState.bazarDutyTodayUid,
-                            onStartUpdate = mainViewModel::startMandatoryUpdate,
-                            onReviewMealRequest = { req, decision ->
-                                sharedAttVm.reviewRequest(req, userUid, userName, decision)
-                            },
-                            onOpenAttendance = { navController.navigate("attendance") { launchSingleTop = true } }
-                        )
-                    }
-                }
-
-                composable(
-                    route = "ai_parser",
-                    enterTransition = {
-                        slideInVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) { it / 8 } +
-                            fadeIn(animationSpec = tween(180))
-                    },
-                    exitTransition = {
-                        fadeOut(animationSpec = tween(120))
-                    },
-                    popEnterTransition = {
-                        fadeIn(animationSpec = tween(160))
-                    },
-                    popExitTransition = {
-                        slideOutVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) { it / 8 } +
-                            fadeOut(animationSpec = tween(140))
-                    }
-                ) {
+                composable("ai_parser") {
                     val vm: AiParserViewModel = hiltViewModel()
                     val membersVm: MembersViewModel = hiltViewModel()
                     val aiUiState by vm.uiState.collectAsStateWithLifecycle()
-                    val aiSessions by vm.sessions.collectAsStateWithLifecycle()
                     val members by remember(messId) { membersVm.observeAllMembers(messId) }.collectAsStateWithLifecycle(emptyList())
 
                     AiCommandParserScreen(
                         isAdmin = isAdmin,
                         uiState = aiUiState,
-                        sessions = aiSessions,
-                        onBack = { navController.popBackStack() },
                         onSendMessage = { msg ->
                             vm.sendMessage(
                                 userText = msg,
@@ -1128,15 +1273,7 @@ private fun AuthenticatedMainScaffold(
                         },
                         onCancelTool = vm::cancelPendingTool,
                         onNewChat = vm::startNewChat,
-                        onLoadSession = vm::loadSession,
-                        onDeleteSession = vm::deleteSession,
-                        onDismissError = vm::dismissError,
-                        hasSeenAiSwipeHint = session.settings.hasSeenAiSwipeHint,
-                        onMarkAiSwipeHintSeen = mainViewModel::markAiSwipeHintSeen,
-                        onAddAttachment = vm::addAttachment,
-                        onRemoveAttachment = vm::removeAttachment,
-                        onRetryMessage = vm::retryFailedMessage,
-                        onRewriteResponse = vm::rewriteAiResponse
+                        onDismissError = vm::dismissError
                     )
                 }
 
@@ -1155,16 +1292,6 @@ private fun AuthenticatedMainScaffold(
                         onOpenProfile = { navController.navigate("profile") { launchSingleTop = true } },
                         onReplayAppTour = { navController.popBackStack("dashboard", false); showManualAppTour = true },
                         onCheckForUpdates = { mainViewModel.checkAppUpdate(manual = true) },
-                        onSyncAllData = {
-                            mainViewModel.triggerManualRefresh()
-                            mainViewModel.showBannerToast(
-                                if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA)
-                                    "সব ডেটা সিঙ্ক করা হচ্ছে..."
-                                else
-                                    "Syncing all data..."
-                            )
-                        },
-                        onOpenReports = { navController.navigate("reports") { launchSingleTop = true } },
                         onSwitchMess = mainViewModel::switchMess,
                         onRenameMess = mainViewModel::renameMess,
                         onLeaveMess = mainViewModel::leaveCurrentMess,
@@ -1176,7 +1303,6 @@ private fun AuthenticatedMainScaffold(
                         onReducedMotionChange = mainViewModel::setReducedMotion,
                         onNotificationsChange = mainViewModel::setNotificationsEnabled,
                         onMealCutoffHourChange = mainViewModel::setMealCutoffHour,
-                        onMealCutoffsChange = mainViewModel::setMealCutoffs,
                         onAdminPaymentNumberChange = mainViewModel::setAdminPaymentNumber,
                         onLinkGoogle = { authViewModel.linkGoogleAccount(context) },
                         onSetLinkedPassword = authViewModel::setOrLinkPassword,
@@ -1189,23 +1315,6 @@ private fun AuthenticatedMainScaffold(
             }
         }
         LiquidGlassToastBanner(message = updateCheckMessage)
-        if (showQuickCutoffDialog) {
-            PerMealCutoffDialog(
-                settings = session.settings,
-                isAdmin = isAdmin,
-                onSave = { b, l, d ->
-                    mainViewModel.setMealCutoffs(b, l, d)
-                    showQuickCutoffDialog = false
-                    mainViewModel.showBannerToast(
-                        if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA)
-                            "মিল কাট-অফ টাইম আপডেট হয়েছে"
-                        else
-                            "Meal cutoff times updated"
-                    )
-                },
-                onDismiss = { showQuickCutoffDialog = false }
-            )
-        }
         if (showQuickMenu) {
             Box(
                 modifier = Modifier
@@ -1217,19 +1326,23 @@ private fun AuthenticatedMainScaffold(
                     ) { showQuickMenu = false }
             )
         }
-        if (quickMenuRendered) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 84.dp)
-                    .graphicsLayer {
-                        transformOrigin = TransformOrigin(0.92f, 1f)
-                        scaleX = quickMenuScale.value
-                        scaleY = quickMenuScale.value
-                        alpha = quickMenuAlpha.value.coerceIn(0f, 1f)
-                    }
-            ) {
+        AnimatedVisibility(
+            visible = showQuickMenu,
+            enter = fadeIn(tween(200)) + scaleIn(
+                initialScale = 0.78f,
+                transformOrigin = TransformOrigin(0.92f, 1f),
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f)
+            ) + slideInVertically(animationSpec = tween(220)) { it / 5 },
+            exit = fadeOut(tween(150)) + scaleOut(
+                targetScale = 0.84f,
+                transformOrigin = TransformOrigin(0.92f, 1f),
+                animationSpec = tween(150)
+            ),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 84.dp)
+        ) {
             val glass = LocalGlassPalette.current
             val quickItems = remember(isAdmin, s) {
                 listOf(
@@ -1238,7 +1351,7 @@ private fun AuthenticatedMainScaffold(
                     Triple("payments", s.payments, Icons.Outlined.Payments),
                     Triple("members", s.members, Icons.Outlined.Groups),
                     Triple("expenses", s.expenses, Icons.Outlined.ReceiptLong),
-                    Triple("cutoff_settings", if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA) "কাট-অফ টাইম" else "Meal Cutoff", Icons.Outlined.Schedule),
+                    Triple("ai_parser", s.offlineAi, Icons.Outlined.AutoAwesome),
                     Triple("reports", s.reports, Icons.Outlined.Assessment),
                     Triple("settings", s.settingsTitle, Icons.Outlined.Settings),
                     Triple("profile", s.profileTitle, Icons.Outlined.Person)
@@ -1269,11 +1382,7 @@ private fun AuthenticatedMainScaffold(
                                 Surface(
                                     onClick = {
                                         showQuickMenu = false
-                                        if (route == "cutoff_settings") {
-                                            showQuickCutoffDialog = true
-                                        } else {
-                                            navController.navigate(route) { launchSingleTop = true }
-                                        }
+                                        navController.navigate(route) { launchSingleTop = true }
                                     },
                                     shape = RoundedCornerShape(18.dp),
                                     color = glass.glassSurface.copy(alpha = 0.72f),
@@ -1290,7 +1399,7 @@ private fun AuthenticatedMainScaffold(
                                         Icon(
                                             icon,
                                             contentDescription = label,
-                                            tint = if (route == "cutoff_settings") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            tint = if (route == "ai_parser") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.size(22.dp)
                                         )
                                         Text(
@@ -1307,9 +1416,7 @@ private fun AuthenticatedMainScaffold(
                     }
                 }
             }
-            }
         }
-
 
         if (showManualAppTour) {
             SpotlightAppTourOverlay(
