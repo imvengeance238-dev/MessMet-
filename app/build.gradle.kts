@@ -168,22 +168,28 @@ dependencies {
 
 // Temporary CI diagnostic bridge: compiler messages become check-run annotations.
 run {
+    val manager = gradle.services.get(org.gradle.internal.logging.LoggingManagerInternal::class.java)
     val pending = StringBuilder()
-    val emitDiagnostics: (CharSequence) -> Unit = { chunk ->
-        synchronized(pending) {
+    var emitted = 0
+    manager.addOutputEventListener { event ->
+        val chunk = when (event) {
+            is org.gradle.internal.logging.events.StyledTextOutputEvent -> event.spans.joinToString("") { it.text }
+            is org.gradle.internal.logging.events.LogEvent -> event.message
+            else -> null
+        }
+        if (chunk != null) synchronized(pending) {
             pending.append(chunk)
             var newline = pending.indexOf("\n")
             while (newline >= 0) {
                 val line = pending.substring(0, newline).removeSuffix("\r")
                 pending.delete(0, newline + 1)
-                if (line.startsWith("e: ") || line.contains("Compilation error") || line.contains("FAILURE:") || line.contains("What went wrong:")) {
+                if (emitted < 45 && (line.trimStart().startsWith("e: ") || line.contains("Compilation error") || line.contains("FAILURE:") || line.contains("What went wrong:") || line.contains("Execution failed for task"))) {
                     val escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-                    println("::error::$escaped")
+                    System.out.println("::error::$escaped")
+                    emitted++
                 }
                 newline = pending.indexOf("\n")
             }
         }
     }
-    logging.addStandardErrorListener(emitDiagnostics)
-    logging.addStandardOutputListener(emitDiagnostics)
 }
