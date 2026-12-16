@@ -25,7 +25,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import com.messmate.ai.BuildConfig
 import com.messmate.ai.data.update.AppUpdateInfo
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.MediaRecorder
+import androidx.core.content.ContextCompat
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -46,8 +50,6 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
@@ -121,7 +123,6 @@ import androidx.compose.ui.unit.dp
 import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.engine.ParsedCommandResult
 import com.messmate.ai.domain.model.*
-import com.messmate.ai.ui.viewmodel.AiParserViewModel
 import com.messmate.ai.ui.viewmodel.BanglaAiUiState
 import com.messmate.ai.ui.viewmodel.AiChatBubble
 import com.messmate.ai.ui.components.EmptyStateGlass
@@ -792,6 +793,36 @@ private fun AiAttachmentCard(
             }
         }
 
+        if (attachment.uploadProgress < 0.99f) {
+            val pct = (attachment.uploadProgress * 100).toInt().coerceIn(1, 99)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0x88040C10)),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        "$pct%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    LinearProgressIndicator(
+                        progress = { attachment.uploadProgress },
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.White.copy(alpha = 0.25f)
+                    )
+                }
+            }
+        }
+
         if (showRemove) {
             // Corner delete (X) button
             Surface(
@@ -837,11 +868,13 @@ private fun readAttachmentFromUri(context: android.content.Context, uri: Uri): A
             } else bmp
             val baos = ByteArrayOutputStream()
             scaled.compress(Bitmap.CompressFormat.JPEG, 78, baos)
+            val jpegBytes = baos.toByteArray()
             AiAttachmentDto(
                 name = name,
                 mimeType = "image/jpeg",
-                imageBase64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP),
-                localUri = uri.toString()
+                imageBase64 = Base64.encodeToString(jpegBytes, Base64.NO_WRAP),
+                localUri = uri.toString(),
+                rawBytes = jpegBytes
             )
         } else {
             val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
@@ -856,7 +889,7 @@ private fun readAttachmentFromUri(context: android.content.Context, uri: Uri): A
             } else {
                 "Attached binary file: $name ($mime, ${bytes.size} bytes)"
             }
-            AiAttachmentDto(name = name, mimeType = mime, textContent = textContent, localUri = uri.toString())
+            AiAttachmentDto(name = name, mimeType = mime, textContent = textContent, localUri = uri.toString(), rawBytes = bytes)
         }
     }.getOrNull()
 }
@@ -1051,48 +1084,6 @@ private fun formatInlineBold(input: String): AnnotatedString {
     }
 }
 
-// Adapter for the branch's existing NavHost contract. Both calls resolve to the
-// same nav-back-stack Hilt ViewModel, enabling Room history, local attachments,
-// and Phase 1 in-place retry/rewrite without changing any navigation file.
-@Suppress("UNUSED_PARAMETER")
-@Composable
-fun AiCommandParserScreen(
-    isAdmin: Boolean,
-    currentUserUid: String,
-    uiState: BanglaAiUiState,
-    onSendMessage: (String) -> Unit,
-    onConfirmTool: () -> Unit,
-    onCancelTool: () -> Unit,
-    onNewChat: () -> Unit,
-    onOpenSession: (String) -> Unit,
-    onDeleteSession: (String) -> Unit,
-    onAttachFile: (String, String, ByteArray) -> Unit,
-    onRemoveAttachment: (String) -> Unit,
-    onOpenAttachment: (AiAttachmentDto, (java.io.File, String) -> Unit) -> Unit,
-    onTranscribeVoice: (ByteArray, String, (String) -> Unit) -> Unit = { _, _, _ -> },
-    onDismissError: () -> Unit
-) {
-    val viewModel: AiParserViewModel = hiltViewModel()
-    val roomSessions by viewModel.sessions.collectAsStateWithLifecycle()
-
-    AiCommandParserScreen(
-        isAdmin = isAdmin,
-        uiState = uiState,
-        sessions = roomSessions,
-        onSendMessage = onSendMessage,
-        onConfirmTool = onConfirmTool,
-        onCancelTool = onCancelTool,
-        onNewChat = onNewChat,
-        onLoadSession = onOpenSession,
-        onDeleteSession = onDeleteSession,
-        onDismissError = onDismissError,
-        onAddAttachment = viewModel::addAttachment,
-        onRemoveAttachment = viewModel::removeAttachment,
-        onRetryMessage = viewModel::retryFailedMessage,
-        onRewriteResponse = viewModel::rewriteAiResponse
-    )
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AiCommandParserScreen(
@@ -1110,9 +1101,12 @@ fun AiCommandParserScreen(
     hasSeenAiSwipeHint: Boolean = true,
     onMarkAiSwipeHintSeen: () -> Unit = {},
     onAddAttachment: (AiAttachmentDto) -> Unit = {},
+    onAddAttachments: (List<AiAttachmentDto>) -> Unit = { list -> list.forEach(onAddAttachment) },
     onRemoveAttachment: (Int) -> Unit = {},
     onRetryMessage: (String) -> Unit = {},
-    onRewriteResponse: (String, String) -> Unit = { _, _ -> }
+    onRewriteResponse: (String, String) -> Unit = { _, _ -> },
+    onTranscribeAudio: (ByteArray) -> Unit = {},
+    onConsumeTranscribedText: () -> Unit = {}
 ) {
     var inputText by remember { mutableStateOf("") }
     var isInputFocused by remember { mutableStateOf(false) }
@@ -1166,21 +1160,100 @@ fun AiCommandParserScreen(
         }
     }
 
-    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) {
-            pendingCameraUri?.let { uri ->
-                readAttachmentFromUri(context, uri)?.let(onAddAttachment)
+    var isRecordingVoice by remember { mutableStateOf(false) }
+    var voiceRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var voiceOutFile by remember { mutableStateOf<File?>(null) }
+
+    fun stopAndTranscribeVoice() {
+        val rec = voiceRecorder
+        val f = voiceOutFile
+        voiceRecorder = null
+        isRecordingVoice = false
+        if (rec != null) {
+            runCatching {
+                rec.stop()
+                rec.release()
+            }
+        }
+        if (f != null && f.exists() && f.length() > 512L) {
+            val bytes = runCatching { f.readBytes() }.getOrNull()
+            runCatching { f.delete() }
+            if (bytes != null && bytes.isNotEmpty()) {
+                onTranscribeAudio(bytes)
             }
         }
     }
-    val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) {
-            readAttachmentFromUri(context, uri)?.let(onAddAttachment)
+
+    fun startVoiceRecording() {
+        runCatching {
+            val outFile = File(context.cacheDir, "voice_${System.currentTimeMillis()}.m4a")
+            val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                MediaRecorder(context)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }
+            rec.setAudioSource(MediaRecorder.AudioSource.MIC)
+            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            rec.setAudioEncodingBitRate(64000)
+            rec.setAudioSamplingRate(16000)
+            rec.setOutputFile(outFile.absolutePath)
+            rec.prepare()
+            rec.start()
+            voiceOutFile = outFile
+            voiceRecorder = rec
+            isRecordingVoice = true
+        }.onFailure {
+            isRecordingVoice = false
+            voiceRecorder = null
+            android.widget.Toast.makeText(context, "মাইক্রোফোন চালু করা যায়নি", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
-    val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            readAttachmentFromUri(context, uri)?.let(onAddAttachment)
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching {
+                voiceRecorder?.stop()
+                voiceRecorder?.release()
+            }
+            voiceRecorder = null
+        }
+    }
+
+    LaunchedEffect(uiState.transcribedTextEvent) {
+        val t = uiState.transcribedTextEvent
+        if (!t.isNullOrBlank()) {
+            inputText = if (inputText.isBlank()) t else "${inputText.trimEnd()} $t"
+            onConsumeTranscribedText()
+        }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            startVoiceRecording()
+        } else {
+            android.widget.Toast.makeText(context, "ভয়েস ইনপুটের জন্য মাইক্রোফোন পারমিশন দিন", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) {
+            pendingCameraUri?.let { uri ->
+                readAttachmentFromUri(context, uri)?.let { onAddAttachments(listOf(it)) }
+            }
+        }
+    }
+    val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        if (uris.isNotEmpty()) {
+            val list = uris.mapNotNull { readAttachmentFromUri(context, it) }
+            if (list.isNotEmpty()) onAddAttachments(list)
+        }
+    }
+    val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            val list = uris.mapNotNull { readAttachmentFromUri(context, it) }
+            if (list.isNotEmpty()) onAddAttachments(list)
         }
     }
 
@@ -1317,7 +1390,8 @@ fun AiCommandParserScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 6.dp),
+                .statusBarsPadding()
+                .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Dedicated clean AI chat header
@@ -1975,7 +2049,50 @@ fun AiCommandParserScreen(
                                     TextField(
                                         value = inputText,
                                         onValueChange = { inputText = it },
-                                        placeholder = { Text("বাংলায় লিখুন...", maxLines = 1) },
+                                        placeholder = {
+                                            Text(
+                                                when {
+                                                    isRecordingVoice -> "শুনছি... কথা বলুন"
+                                                    uiState.isTranscribingVoice -> "ভয়েস লেখা হচ্ছে..."
+                                                    else -> "বাংলায় লিখুন..."
+                                                },
+                                                maxLines = 1
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            if (uiState.isTranscribingVoice) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(18.dp),
+                                                    strokeWidth = 2.dp
+                                                )
+                                            } else {
+                                                IconButton(
+                                                    onClick = {
+                                                        if (isRecordingVoice) {
+                                                            stopAndTranscribeVoice()
+                                                        } else {
+                                                            val hasPerm = ContextCompat.checkSelfPermission(
+                                                                context,
+                                                                Manifest.permission.RECORD_AUDIO
+                                                            ) == PackageManager.PERMISSION_GRANTED
+                                                            if (hasPerm) {
+                                                                startVoiceRecording()
+                                                            } else {
+                                                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                                            }
+                                                        }
+                                                    },
+                                                    modifier = Modifier.size(34.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isRecordingVoice) Icons.Outlined.StopCircle else Icons.Outlined.Mic,
+                                                        contentDescription = if (isRecordingVoice) "Stop recording" else "Voice input",
+                                                        tint = if (isRecordingVoice) Color(0xFFEF4444) else MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                            }
+                                        },
                                         maxLines = 5,
                                         enabled = !uiState.isLoading && uiState.pendingToolCall == null,
                                         colors = TextFieldDefaults.colors(

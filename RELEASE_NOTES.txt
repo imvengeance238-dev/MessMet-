@@ -1,6 +1,7 @@
-MessMate AI v2.0.43 (Kotlin Release - Phase 1 AI Chat UX)
-- Full-width borderless Bangla AI responses with smooth word-by-word rolling reveal
-- 3D multi-orientation 3-dot animated thinking indicator
+MessMate AI v2.0.44 (Kotlin Release - Phase 1 & 2 AI Chat Upgrade)
+- Clean full-screen Bangla AI UI (removed top app bar & bottom navigation bar on AI screen)
+- Multi-file attachment picker (up to 10 images + 5 documents) with per-file upload progress (%)
+- Sent message attachment boxes with tap-to-preview
+- Bangla Voice Transcriber (Mic button -> Whisper AI transcription into chat input)
+- Full-width borderless AI responses with word-by-word rolling reveal & 3D 3-dot thinking indicator
 - In-place Retry / Shorter / Longer response regeneration without duplicating user prompts
-- Sent message attachment boxes with tap-to-preview (no raw filename prefix)
-- Upgraded AI backend token limit & Markdown headline formatting
