@@ -1,6 +1,7 @@
 package com.messmate.ai.ui.viewmodel
 
 import android.content.Context
+import android.util.Base64
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
@@ -36,6 +37,7 @@ import com.messmate.ai.domain.engine.*
 import com.messmate.ai.domain.model.*
 import com.messmate.ai.util.CsvExporter
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
@@ -194,8 +196,8 @@ data class DashboardUiState(
     val myUnreadMessagesCount: Int = 0,
     val recentAdminMessage: String? = null,
     val isClosed: Boolean = false,
-    val myTodayRecords: List&lt;AttendanceRecord&gt; = emptyList(),
-    val pendingRequests: List&lt;MealCancellationRequest&gt; = emptyList(),
+    val myTodayRecords: List<AttendanceRecord> = emptyList(),
+    val pendingRequests: List<MealCancellationRequest> = emptyList(),
     val bazarDutyTodayMember: String? = null,
     val bazarDutyTodayUid: String? = null,
     val bazarDutyTomorrowMember: String? = null,
@@ -648,7 +650,7 @@ data class AiChatBubble(
     val isToolStatus: Boolean = false,
     val isFailed: Boolean = false,
     val rawPrompt: String = "",
-    val attachments: List&lt;AiAttachmentDto&gt; = emptyList(),
+    val attachments: List<AiAttachmentDto> = emptyList(),
     val animateReveal: Boolean = false
 )
 
@@ -660,15 +662,16 @@ data class PendingAiToolCall(
 
 data class BanglaAiUiState(
     val sessionId: String = UUID.randomUUID().toString(),
-    val messages: List&lt;AiChatBubble&gt; = emptyList(),
+    val messages: List<AiChatBubble> = emptyList(),
     val pendingToolCall: PendingAiToolCall? = null,
-    val attachedFiles: List&lt;AiAttachmentDto&gt; = emptyList(),
+    val attachedFiles: List<AiAttachmentDto> = emptyList(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
 
 @HiltViewModel
 class AiParserViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val banglaAiClient: BanglaAiClient,
     private val messRepository: MessRepository,
     private val operationsRepository: OperationsRepository,
@@ -771,6 +774,159 @@ class AiParserViewModel @Inject constructor(
             if (index in state.attachedFiles.indices) {
                 state.copy(attachedFiles = state.attachedFiles.filterIndexed { i, _ -> i != index })
             } else state
+        }
+    }
+
+    // Compatibility with the branch's existing NavHost. Phase 1 stores chat history
+    // in Room and attachments locally instead of the earlier user-scoped worker API.
+    fun loadSessions(userUid: String) {
+        if (userUid.isBlank()) return
+        // [sessions] already observes Room continuously.
+    }
+
+    fun openSession(userUid: String, sessionId: String) {
+        if (userUid.isBlank() || sessionId.isBlank()) return
+        loadSession(sessionId)
+    }
+
+    fun deleteSession(userUid: String, sessionId: String) {
+        if (userUid.isBlank() || sessionId.isBlank()) return
+        deleteSession(sessionId)
+    }
+
+    fun transcribeVoice(
+        audioBytes: ByteArray,
+        mimeType: String = "audio/mp4",
+        onResult: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(errorMessage = null) }
+            banglaAiClient.transcribeAudio(audioBytes, mimeType, "bn")
+                .onSuccess { text ->
+                    if (text.isNotBlank()) onResult(text)
+                    else _uiState.update { it.copy(errorMessage = "ভয়েস থেকে কোনো কথা বোঝা যায়নি, আবার চেষ্টা করুন।") }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(errorMessage = err.localizedMessage ?: "ভয়েস ট্রান্সক্রাইব করা যায়নি।") }
+                }
+        }
+    }
+
+    private val attachmentDirectory: java.io.File
+        get() = java.io.File(appContext.filesDir, "ai_attachments")
+
+    private fun safeAttachmentName(name: String): String =
+        name.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "attachment" }
+
+    private fun persistedAttachmentFile(attachment: AiAttachmentDto): java.io.File? {
+        val raw = attachment.localUri ?: return null
+        if (!raw.startsWith("file:")) return null
+        return runCatching {
+            val file = java.io.File(java.net.URI(raw))
+            val rootPath = attachmentDirectory.canonicalPath + java.io.File.separator
+            file.takeIf { it.canonicalPath.startsWith(rootPath) }
+        }.getOrNull()
+    }
+
+    private fun deletePersistedAttachment(attachment: AiAttachmentDto) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { persistedAttachmentFile(attachment)?.delete() }
+        }
+    }
+
+    fun attachFile(userUid: String, fileName: String, mimeType: String, bytes: ByteArray) {
+        if (userUid.isBlank() || bytes.isEmpty()) return
+        if (bytes.size > 6 * 1024 * 1024) {
+            _uiState.update { it.copy(errorMessage = "ফাইল সাইজ সর্বোচ্চ ৬ মেগাবাইট হতে পারবে।") }
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val id = UUID.randomUUID().toString()
+                    attachmentDirectory.mkdirs()
+                    val localFile = java.io.File(attachmentDirectory, "${id}_${safeAttachmentName(fileName)}")
+                    localFile.writeBytes(bytes)
+                    val lower = fileName.lowercase()
+                    val isImage = mimeType.startsWith("image/")
+                    val isTextOrCode = mimeType.startsWith("text/") || listOf(
+                        ".csv", ".txt", ".md", ".json", ".html", ".htm", ".xml",
+                        ".js", ".css", ".kt", ".py"
+                    ).any(lower::endsWith)
+                    AiAttachmentDto(
+                        name = fileName,
+                        mimeType = mimeType,
+                        textContent = when {
+                            isImage -> null
+                            isTextOrCode -> bytes.toString(Charsets.UTF_8).take(24_000)
+                            else -> "Attached binary file: $fileName ($mimeType, ${bytes.size} bytes)"
+                        },
+                        imageBase64 = if (isImage) Base64.encodeToString(bytes, Base64.NO_WRAP) else null,
+                        localUri = localFile.toURI().toString()
+                    )
+                }
+            }.onSuccess(::addAttachment)
+                .onFailure { err ->
+                    _uiState.update { it.copy(errorMessage = err.localizedMessage ?: "ফাইল যোগ করা যায়নি।") }
+                }
+        }
+    }
+
+    fun removePendingAttachment(fileId: String) {
+        val numericIndex = fileId.toIntOrNull()
+        if (numericIndex != null) {
+            val removed = _uiState.value.attachedFiles.getOrNull(numericIndex)
+            removeAttachment(numericIndex)
+            if (removed != null) deletePersistedAttachment(removed)
+            return
+        }
+        val current = _uiState.value.attachedFiles
+        val index = current.indexOfFirst {
+            it.localUri == fileId || it.name == fileId || it.localUri?.contains("/${fileId}_") == true
+        }
+        if (index >= 0) {
+            val removed = current[index]
+            removeAttachment(index)
+            deletePersistedAttachment(removed)
+        }
+    }
+
+    fun openAttachment(
+        context: Context,
+        userUid: String,
+        attachment: AiAttachmentDto,
+        onReady: (java.io.File, String) -> Unit
+    ) {
+        if (userUid.isBlank()) return
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val existing = persistedAttachmentFile(attachment)
+                    if (existing != null && existing.exists() && existing.length() > 0L) {
+                        existing
+                    } else {
+                        val imageBase64 = attachment.imageBase64
+                        val localUri = attachment.localUri
+                        val textContent = attachment.textContent
+                        val bytes = when {
+                            !imageBase64.isNullOrBlank() -> Base64.decode(imageBase64, Base64.DEFAULT)
+                            localUri?.startsWith("content://") == true ->
+                                context.contentResolver.openInputStream(android.net.Uri.parse(localUri))
+                                    ?.use { it.readBytes() } ?: error("ফাইল পড়া যায়নি।")
+                            textContent != null -> textContent.toByteArray(Charsets.UTF_8)
+                            else -> error("ফাইলের কোনো local copy পাওয়া যায়নি।")
+                        }
+                        attachmentDirectory.mkdirs()
+                        java.io.File(
+                            attachmentDirectory,
+                            "${UUID.randomUUID()}_${safeAttachmentName(attachment.name)}"
+                        ).apply { writeBytes(bytes) }
+                    }
+                }
+            }.onSuccess { file -> onReady(file, attachment.mimeType) }
+                .onFailure { err ->
+                    _uiState.update { it.copy(errorMessage = err.localizedMessage ?: "ফাইল খোলা যায়নি।") }
+                }
         }
     }
 

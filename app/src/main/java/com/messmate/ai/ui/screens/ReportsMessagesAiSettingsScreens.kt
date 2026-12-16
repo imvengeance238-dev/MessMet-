@@ -46,6 +46,8 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
@@ -119,6 +121,7 @@ import androidx.compose.ui.unit.dp
 import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.engine.ParsedCommandResult
 import com.messmate.ai.domain.model.*
+import com.messmate.ai.ui.viewmodel.AiParserViewModel
 import com.messmate.ai.ui.viewmodel.BanglaAiUiState
 import com.messmate.ai.ui.viewmodel.AiChatBubble
 import com.messmate.ai.ui.components.EmptyStateGlass
@@ -141,12 +144,12 @@ import java.util.Locale
 fun ReportsScreen(
     monthKey: String,
     summary: MonthlyCalculationSummary,
-    purchases: List&lt;MarketPurchase&gt;,
-    payments: List&lt;Payment&gt;,
-    attendance: List&lt;AttendanceRecord&gt;,
-    otherExpenses: List&lt;OtherExpense&gt;,
-    snapshots: List&lt;MonthlySnapshot&gt;,
-    auditLogs: List&lt;AuditLog&gt;,
+    purchases: List<MarketPurchase>,
+    payments: List<Payment>,
+    attendance: List<AttendanceRecord>,
+    otherExpenses: List<OtherExpense>,
+    snapshots: List<MonthlySnapshot>,
+    auditLogs: List<AuditLog>,
     exportStatus: String?,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -236,10 +239,10 @@ fun PrivateMessagesScreen(
     isAdmin: Boolean,
     currentUserUid: String,
     currentUserName: String,
-    members: List&lt;Member&gt;,
-    conversations: List&lt;Conversation&gt;,
+    members: List<Member>,
+    conversations: List<Conversation>,
     selectedMemberUid: String?,
-    messages: List&lt;ChatMessage&gt;,
+    messages: List<ChatMessage>,
     onSelectConversation: (String) -> Unit,
     onClearSelection: () -> Unit,
     onSendMessage: (String, String, String) -> Unit,
@@ -1048,11 +1051,53 @@ private fun formatInlineBold(input: String): AnnotatedString {
     }
 }
 
+// Adapter for the branch's existing NavHost contract. Both calls resolve to the
+// same nav-back-stack Hilt ViewModel, enabling Room history, local attachments,
+// and Phase 1 in-place retry/rewrite without changing any navigation file.
+@Suppress("UNUSED_PARAMETER")
+@Composable
+fun AiCommandParserScreen(
+    isAdmin: Boolean,
+    currentUserUid: String,
+    uiState: BanglaAiUiState,
+    onSendMessage: (String) -> Unit,
+    onConfirmTool: () -> Unit,
+    onCancelTool: () -> Unit,
+    onNewChat: () -> Unit,
+    onOpenSession: (String) -> Unit,
+    onDeleteSession: (String) -> Unit,
+    onAttachFile: (String, String, ByteArray) -> Unit,
+    onRemoveAttachment: (String) -> Unit,
+    onOpenAttachment: (AiAttachmentDto, (java.io.File, String) -> Unit) -> Unit,
+    onTranscribeVoice: (ByteArray, String, (String) -> Unit) -> Unit = { _, _, _ -> },
+    onDismissError: () -> Unit
+) {
+    val viewModel: AiParserViewModel = hiltViewModel()
+    val roomSessions by viewModel.sessions.collectAsStateWithLifecycle()
+
+    AiCommandParserScreen(
+        isAdmin = isAdmin,
+        uiState = uiState,
+        sessions = roomSessions,
+        onSendMessage = onSendMessage,
+        onConfirmTool = onConfirmTool,
+        onCancelTool = onCancelTool,
+        onNewChat = onNewChat,
+        onLoadSession = onOpenSession,
+        onDeleteSession = onDeleteSession,
+        onDismissError = onDismissError,
+        onAddAttachment = viewModel::addAttachment,
+        onRemoveAttachment = viewModel::removeAttachment,
+        onRetryMessage = viewModel::retryFailedMessage,
+        onRewriteResponse = viewModel::rewriteAiResponse
+    )
+}
+
 @Composable
 fun AiCommandParserScreen(
     isAdmin: Boolean,
     uiState: BanglaAiUiState,
-    sessions: List&lt;AiChatSessionEntity&gt; = emptyList(),
+    sessions: List<AiChatSessionEntity> = emptyList(),
     onBack: () -> Unit = {},
     onSendMessage: (String) -> Unit,
     onConfirmTool: () -> Unit,
@@ -2483,9 +2528,9 @@ fun AiCommandParserScreen(
 @Composable
 fun SettingsAndAdminScreen(
     mess: Mess?,
-    allMesses: List&lt;Mess&gt;,
+    allMesses: List<Mess>,
     userProfile: UserProfile?,
-    members: List&lt;Member&gt;,
+    members: List<Member>,
     isAdmin: Boolean,
     settings: AppSettings,
     onOpenProfile: () -> Unit,
@@ -3177,8 +3222,8 @@ fun NotificationsScreen(
     currentUserUid: String,
     isBangla: Boolean,
     pendingUpdate: AppUpdateInfo?,
-    requests: List&lt;MealCancellationRequest&gt;,
-    auditLogs: List&lt;AuditLog&gt;,
+    requests: List<MealCancellationRequest>,
+    auditLogs: List<AuditLog>,
     bazarDutyTodayMember: String?,
     bazarDutyTodayUid: String?,
     onStartUpdate: () -> Unit,
