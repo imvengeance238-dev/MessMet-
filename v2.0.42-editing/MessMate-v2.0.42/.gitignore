@@ -1,0 +1,23 @@
+# Gradle and local build output
+.gradle/
+**/build/
+local.properties
+.cxx/
+.externalNativeBuild/
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+.DS_Store
+
+# Private signing material (the fixed debug key is intentionally committed)
+keystore.properties
+*.jks
+*.keystore
+!signing/debug.jks
+!signing/debug.keystore
+signing/release-keystore.base64
+
+# OS and temporary files
+*.log
+*.tmp

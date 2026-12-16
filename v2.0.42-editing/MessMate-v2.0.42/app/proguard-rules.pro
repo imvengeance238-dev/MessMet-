@@ -1,0 +1,4 @@
+-keepattributes *Annotation*
+-keep class com.messmate.ai.domain.model.** { *; }
+-keep class com.messmate.ai.data.remote.dto.** { *; }
+-dontwarn javax.annotation.**
