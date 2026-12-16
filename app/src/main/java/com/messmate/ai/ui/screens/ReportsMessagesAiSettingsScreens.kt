@@ -28,7 +28,10 @@ import com.messmate.ai.data.update.AppUpdateInfo
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
 import android.media.MediaRecorder
+import java.util.concurrent.atomic.AtomicBoolean
 import androidx.core.content.ContextCompat
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -125,7 +128,9 @@ import com.messmate.ai.domain.engine.ParsedCommandResult
 import com.messmate.ai.domain.model.*
 import com.messmate.ai.ui.viewmodel.BanglaAiUiState
 import com.messmate.ai.ui.viewmodel.AiChatBubble
+import com.messmate.ai.ui.components.AiRichContentRenderer
 import com.messmate.ai.ui.components.EmptyStateGlass
+import com.messmate.ai.ui.components.formatAiInlineBold
 import com.messmate.ai.ui.components.GlassModalDialog
 import com.messmate.ai.ui.components.GlassPillButton
 import com.messmate.ai.ui.components.ErrorBannerGlass
@@ -1161,63 +1166,134 @@ fun AiCommandParserScreen(
     }
 
     var isRecordingVoice by remember { mutableStateOf(false) }
-    var voiceRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
-    var voiceOutFile by remember { mutableStateOf<File?>(null) }
+    var audioRecordRef by remember { mutableStateOf<AudioRecord?>(null) }
+    val recordingActiveFlag = remember { AtomicBoolean(false) }
+    var pcmBufferStream by remember { mutableStateOf<ByteArrayOutputStream?>(null) }
+    var recordingThread by remember { mutableStateOf<Thread?>(null) }
+
+    fun buildWavBytes(pcmData: ByteArray, sampleRate: Int = 16000): ByteArray {
+        val totalAudioLen = pcmData.size
+        val totalDataLen = totalAudioLen + 36
+        val byteRate = sampleRate * 2
+        val header = ByteArray(44)
+        header[0] = 'R'.code.toByte(); header[1] = 'I'.code.toByte(); header[2] = 'F'.code.toByte(); header[3] = 'F'.code.toByte()
+        header[4] = (totalDataLen and 0xff).toByte()
+        header[5] = ((totalDataLen shr 8) and 0xff).toByte()
+        header[6] = ((totalDataLen shr 16) and 0xff).toByte()
+        header[7] = ((totalDataLen shr 24) and 0xff).toByte()
+        header[8] = 'W'.code.toByte(); header[9] = 'A'.code.toByte(); header[10] = 'V'.code.toByte(); header[11] = 'E'.code.toByte()
+        header[12] = 'f'.code.toByte(); header[13] = 'm'.code.toByte(); header[14] = 't'.code.toByte(); header[15] = ' '.code.toByte()
+        header[16] = 16; header[17] = 0; header[18] = 0; header[19] = 0
+        header[20] = 1; header[21] = 0
+        header[22] = 1; header[23] = 0
+        header[24] = (sampleRate and 0xff).toByte()
+        header[25] = ((sampleRate shr 8) and 0xff).toByte()
+        header[26] = ((sampleRate shr 16) and 0xff).toByte()
+        header[27] = ((sampleRate shr 24) and 0xff).toByte()
+        header[28] = (byteRate and 0xff).toByte()
+        header[29] = ((byteRate shr 8) and 0xff).toByte()
+        header[30] = ((byteRate shr 16) and 0xff).toByte()
+        header[31] = ((byteRate shr 24) and 0xff).toByte()
+        header[32] = 2; header[33] = 0
+        header[34] = 16; header[35] = 0
+        header[36] = 'd'.code.toByte(); header[37] = 'a'.code.toByte(); header[38] = 't'.code.toByte(); header[39] = 'a'.code.toByte()
+        header[40] = (totalAudioLen and 0xff).toByte()
+        header[41] = ((totalAudioLen shr 8) and 0xff).toByte()
+        header[42] = ((totalAudioLen shr 16) and 0xff).toByte()
+        header[43] = ((totalAudioLen shr 24) and 0xff).toByte()
+        return header + pcmData
+    }
 
     fun stopAndTranscribeVoice() {
-        val rec = voiceRecorder
-        val f = voiceOutFile
-        voiceRecorder = null
+        recordingActiveFlag.set(false)
         isRecordingVoice = false
+        val rec = audioRecordRef
+        val th = recordingThread
+        val stream = pcmBufferStream
+        audioRecordRef = null
+        recordingThread = null
+        pcmBufferStream = null
+        runCatching { th?.join(400) }
         if (rec != null) {
             runCatching {
-                rec.stop()
+                if (rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                    rec.stop()
+                }
                 rec.release()
             }
         }
-        if (f != null && f.exists() && f.length() > 512L) {
-            val bytes = runCatching { f.readBytes() }.getOrNull()
-            runCatching { f.delete() }
-            if (bytes != null && bytes.isNotEmpty()) {
-                onTranscribeAudio(bytes)
-            }
+        val pcmBytes = runCatching { stream?.toByteArray() }.getOrNull()
+        if (pcmBytes != null && pcmBytes.size > 3200) {
+            onTranscribeAudio(buildWavBytes(pcmBytes, 16000))
+        } else if (pcmBytes != null && pcmBytes.isNotEmpty()) {
+            android.widget.Toast.makeText(context, "আরেকটু স্পষ্ট করে কথা বলুন", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
+    @Suppress("MissingPermission")
     fun startVoiceRecording() {
         runCatching {
-            val outFile = File(context.cacheDir, "voice_${System.currentTimeMillis()}.m4a")
-            val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                MediaRecorder(context)
-            } else {
-                @Suppress("DEPRECATION")
-                MediaRecorder()
+            val sampleRate = 16000
+            val minBuf = AudioRecord.getMinBufferSize(
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT
+            ).coerceAtLeast(4096)
+            var rec = AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                minBuf * 2
+            )
+            if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                rec.release()
+                rec = AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    minBuf * 2
+                )
             }
-            rec.setAudioSource(MediaRecorder.AudioSource.MIC)
-            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            rec.setAudioEncodingBitRate(64000)
-            rec.setAudioSamplingRate(16000)
-            rec.setOutputFile(outFile.absolutePath)
-            rec.prepare()
-            rec.start()
-            voiceOutFile = outFile
-            voiceRecorder = rec
+            check(rec.state == AudioRecord.STATE_INITIALIZED) { "AudioRecord init failed" }
+            val baos = ByteArrayOutputStream()
+            recordingActiveFlag.set(true)
+            rec.startRecording()
+            val th = Thread {
+                val buf = ByteArray(minBuf)
+                while (recordingActiveFlag.get()) {
+                    val read = rec.read(buf, 0, buf.size)
+                    if (read > 0) {
+                        baos.write(buf, 0, read)
+                    }
+                }
+            }.apply { start() }
+            pcmBufferStream = baos
+            audioRecordRef = rec
+            recordingThread = th
             isRecordingVoice = true
         }.onFailure {
+            recordingActiveFlag.set(false)
             isRecordingVoice = false
-            voiceRecorder = null
+            audioRecordRef = null
+            pcmBufferStream = null
+            recordingThread = null
             android.widget.Toast.makeText(context, "মাইক্রোফোন চালু করা যায়নি", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
     DisposableEffect(Unit) {
         onDispose {
+            recordingActiveFlag.set(false)
+            runCatching { recordingThread?.join(250) }
             runCatching {
-                voiceRecorder?.stop()
-                voiceRecorder?.release()
+                audioRecordRef?.stop()
+                audioRecordRef?.release()
             }
-            voiceRecorder = null
+            audioRecordRef = null
+            recordingThread = null
+            pcmBufferStream = null
         }
     }
 
@@ -1390,8 +1466,7 @@ fun AiCommandParserScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 6.dp),
+                .padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Dedicated clean AI chat header
@@ -1494,6 +1569,8 @@ fun AiCommandParserScreen(
                     .pointerInput(drawerState.isOpen) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
+                            val edgePx = 42.dp.toPx()
+                            if (down.position.x > edgePx) return@awaitEachGesture
                             var totalDx = 0f
                             var totalDy = 0f
                             val thresholdPx = 56.dp.toPx()
@@ -1664,8 +1741,9 @@ fun AiCommandParserScreen(
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(6.dp))
-                                    WordRollingRichText(
-                                        text = msg.text,
+                                    AiRichContentRenderer(
+                                        messageId = msg.id,
+                                        rawText = msg.text,
                                         animateReveal = msg.animateReveal,
                                         modifier = Modifier.fillMaxWidth()
                                     )

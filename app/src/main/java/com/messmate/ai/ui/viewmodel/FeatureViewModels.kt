@@ -840,8 +840,7 @@ class AiParserViewModel @Inject constructor(
         if (audioBytes.isEmpty() || _uiState.value.isTranscribingVoice) return
         _uiState.update { it.copy(isTranscribingVoice = true, errorMessage = null) }
         viewModelScope.launch {
-            val langCode = if (language == AppLanguage.BANGLA) "bn" else "en"
-            banglaAiClient.transcribeAudio(audioBytes, langCode)
+            banglaAiClient.transcribeAudio(audioBytes, language = "multi", mimeType = "audio/wav")
                 .onSuccess { text ->
                     _uiState.update {
                         it.copy(

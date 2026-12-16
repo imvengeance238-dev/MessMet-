@@ -1,7 +1,6 @@
-MessMate AI v2.0.44 (Kotlin Release - Phase 1 & 2 AI Chat Upgrade)
-- Clean full-screen Bangla AI UI (removed top app bar & bottom navigation bar on AI screen)
-- Multi-file attachment picker (up to 10 images + 5 documents) with per-file upload progress (%)
-- Sent message attachment boxes with tap-to-preview
-- Bangla Voice Transcriber (Mic button -> Whisper AI transcription into chat input)
-- Full-width borderless AI responses with word-by-word rolling reveal & 3D 3-dot thinking indicator
-- In-place Retry / Shorter / Longer response regeneration without duplicating user prompts
+MessMate v2.0.45 (Build 47 - Kotlin Release)
+- Phase 3 Dynamic AI UI: Checklists (persistent), Comparison Tables, Bar/Line Charts, Flowcharts, Timelines, Summary Cards & Accordions
+- Bangla AI Header Alignment: Removed duplicate top status bar spacing
+- Drawer Swipe Fix: Recent Chats drawer opens only on intentional left-edge swipes
+- Notification Badge Fix: Viewing notifications marks them as read and clears Home badge
+- Voice Transcriber Upgrade: Lossless 16kHz PCM WAV recording + Deepgram Nova-3 multilingual STT (Bangla + English)

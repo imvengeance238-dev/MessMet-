@@ -445,19 +445,36 @@ private fun AuthenticatedMainScaffold(
                     },
                     actions = {
                         val todayIso = remember { java.time.LocalDate.now().toString() }
-                        val hasTodayBazarReminder = remember(hotAuditLogs, userUid, todayIso) {
-                            hotAuditLogs.any {
-                                it.actionType == "BAZAR_REMINDER" &&
-                                    it.entityId == userUid &&
-                                    java.time.Instant.ofEpochMilli(it.timestamp)
-                                        .atZone(java.time.ZoneId.systemDefault())
-                                        .toLocalDate()
-                                        .toString() == todayIso
+                        val notifPrefs = remember { context.getSharedPreferences("messmate_notif_state", Context.MODE_PRIVATE) }
+                        var seenNotifKeys by remember {
+                            mutableStateOf(notifPrefs.getStringSet("seen_keys", emptySet())?.toSet() ?: emptySet())
+                        }
+                        val currentNotifKeys = remember(pendingUpdate, isAdmin, hotAllRequests, hotAuditLogs, userUid, todayIso) {
+                            buildSet {
+                                pendingUpdate?.let { add("upd_${it.latestVersion}") }
+                                if (isAdmin) {
+                                    hotAllRequests
+                                        .filter { it.status == com.messmate.ai.domain.model.CancellationRequestStatus.PENDING }
+                                        .forEach { add("req_${it.id}") }
+                                }
+                                hotAuditLogs.filter {
+                                    it.actionType == "BAZAR_REMINDER" &&
+                                        it.entityId == userUid &&
+                                        java.time.Instant.ofEpochMilli(it.timestamp)
+                                            .atZone(java.time.ZoneId.systemDefault())
+                                            .toLocalDate()
+                                            .toString() == todayIso
+                                }.forEach { add("bazar_${it.id}") }
                             }
                         }
-                        val notifBadgeCount = (if (pendingUpdate != null) 1 else 0) +
-                            (if (isAdmin) session.pendingRequestsCount else 0) +
-                            (if (hasTodayBazarReminder) 1 else 0)
+                        LaunchedEffect(currentRoute, currentNotifKeys) {
+                            if (currentRoute == "notifications" && currentNotifKeys.isNotEmpty()) {
+                                val merged = (seenNotifKeys + currentNotifKeys)
+                                seenNotifKeys = merged
+                                notifPrefs.edit().putStringSet("seen_keys", merged).apply()
+                            }
+                        }
+                        val notifBadgeCount = currentNotifKeys.count { it !in seenNotifKeys }
                         if (currentRoute != "notifications") {
                             IconButton(onClick = { navController.navigate("notifications") { launchSingleTop = true } }) {
                                 if (notifBadgeCount > 0) {

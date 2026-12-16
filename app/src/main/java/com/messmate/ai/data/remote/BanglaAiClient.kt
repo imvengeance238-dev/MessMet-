@@ -226,13 +226,15 @@ class BanglaAiClient @Inject constructor() {
 
     suspend fun transcribeAudio(
         audioBytes: ByteArray,
-        language: String = "bn"
+        language: String = "multi",
+        mimeType: String = "audio/wav"
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val b64 = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
             val payload = kotlinx.serialization.json.buildJsonObject {
                 put("audioBase64", kotlinx.serialization.json.JsonPrimitive(b64))
                 put("language", kotlinx.serialization.json.JsonPrimitive(language))
+                put("mimeType", kotlinx.serialization.json.JsonPrimitive(mimeType))
             }.toString()
             val request = Request.Builder()
                 .url("$baseWorkerUrl/transcribe")
