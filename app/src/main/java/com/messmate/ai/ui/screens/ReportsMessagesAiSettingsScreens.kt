@@ -1093,6 +1093,7 @@ fun AiCommandParserScreen(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AiCommandParserScreen(
     isAdmin: Boolean,
@@ -1332,7 +1333,7 @@ fun AiCommandParserScreen(
                         dismissInputAndCollapse()
                         scope.launch { drawerState.open() }
                     },
-                    modifier = Modifier.size(38.dp).elasticLiquidTouch(maxDragDp = 10f, cancelOnScroll = false)
+                    modifier = Modifier.size(38.dp).elasticLiquidTouch(maxDragDp = 10f)
                 ) {
                     Icon(Icons.Outlined.Menu, contentDescription = "Chat History")
                 }
@@ -1906,7 +1907,7 @@ fun AiCommandParserScreen(
                         modifier = Modifier
                             .width(104.dp)
                             .height(36.dp)
-                            .elasticLiquidTouch(maxDragDp = 16f, cancelOnScroll = false)
+                            .elasticLiquidTouch(maxDragDp = 16f)
                     ) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -1940,7 +1941,7 @@ fun AiCommandParserScreen(
                                             scaleY = sideBallScale.value
                                             alpha = sideBallScale.value.coerceIn(0f, 1f)
                                         }
-                                        .elasticLiquidTouch(maxDragDp = 16f, cancelOnScroll = false)
+                                        .elasticLiquidTouch(maxDragDp = 16f)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -2022,7 +2023,7 @@ fun AiCommandParserScreen(
                                             scaleY = sideBallScale.value
                                             alpha = sideBallScale.value.coerceIn(0f, 1f)
                                         }
-                                        .elasticLiquidTouch(enabled = canSend, maxDragDp = 16f, cancelOnScroll = false)
+                                        .elasticLiquidTouch(enabled = canSend, maxDragDp = 16f)
                                         .clip(RoundedCornerShape(18.dp))
                                         .background(
                                             if (canSend) {
@@ -2085,7 +2086,7 @@ fun AiCommandParserScreen(
                         scaleY = attachMenuScale.value
                         alpha = attachMenuAlpha.value.coerceIn(0f, 1f)
                     }
-                    .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
+                    .elasticLiquidTouch(maxDragDp = 14f)
             ) {
                 Surface(
                     shape = RoundedCornerShape(32.dp),
@@ -2117,7 +2118,7 @@ fun AiCommandParserScreen(
                             border = BorderStroke(1.dp, glass.glassBorderTop),
                             modifier = Modifier
                                 .size(46.dp)
-                                .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
+                                .elasticLiquidTouch(maxDragDp = 14f)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.CameraAlt, contentDescription = "Camera", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
@@ -2135,7 +2136,7 @@ fun AiCommandParserScreen(
                             border = BorderStroke(1.dp, glass.glassBorderTop),
                             modifier = Modifier
                                 .size(46.dp)
-                                .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
+                                .elasticLiquidTouch(maxDragDp = 14f)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Photos", tint = Color(0xFF38BDF8), modifier = Modifier.size(21.dp))
@@ -2153,7 +2154,7 @@ fun AiCommandParserScreen(
                             border = BorderStroke(1.dp, glass.glassBorderTop),
                             modifier = Modifier
                                 .size(46.dp)
-                                .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
+                                .elasticLiquidTouch(maxDragDp = 14f)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.AttachFile, contentDescription = "Files", tint = Color(0xFFA78BFA), modifier = Modifier.size(21.dp))
