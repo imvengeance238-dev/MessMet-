@@ -650,7 +650,7 @@ private fun AuthenticatedMainScaffold(
                             ),
                             modifier = Modifier
                                 .size(54.dp)
-                                .elasticLiquidTouch(maxDragDp = 16f, cancelOnScroll = false)
+                                .elasticLiquidTouch(maxDragDp = 16f)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
