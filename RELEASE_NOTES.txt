@@ -1,4 +1,6 @@
-MessMate AI v2.0.43 (Kotlin Release)
-- Dual AI Setup (Gemma 4 26B + Llama 3.3 70B) + Whisper Large v3 Turbo Voice Transcriber AI
-- 3D Orbital Thinking Indicator (ThinkingOrb3D) in Bangla AI
-- In-chat Voice Mic button (records & transcribes Bangla speech automatically)
+MessMate AI v2.0.43 (Kotlin Release - Phase 1 AI Chat UX)
+- Full-width borderless Bangla AI responses with smooth word-by-word rolling reveal
+- 3D multi-orientation 3-dot animated thinking indicator
+- In-place Retry / Shorter / Longer response regeneration without duplicating user prompts
+- Sent message attachment boxes with tap-to-preview (no raw filename prefix)
+- Upgraded AI backend token limit & Markdown headline formatting
