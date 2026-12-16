@@ -1,0 +1,70 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // User profile: owner can read/write their own profile
+    match /users/{uid} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Mess workspaces: any signed-in user can read (needed to look up by inviteCode) and create
+    match /messes/{messId} {
+      allow read, create: if isSignedIn();
+      allow update, delete: if isSignedIn() && (
+        resource.data.currentAdminUid == request.auth.uid ||
+        request.resource.data.currentAdminUid == request.auth.uid
+      );
+    }
+
+    // Members, attendance, requests, market, expenses, payments, bills, snapshots, messages, logs:
+    // Signed-in users can read & write their mess documents
+    match /members/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /attendance/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /mealRequests/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /marketPurchases/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /gasConfigs/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /rentConfigs/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /expenses/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /payments/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /monthlyBills/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /monthlySnapshots/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /conversations/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /messages/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /notifications/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /auditLogs/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /appSettings/{docId} {
+      allow read, write: if isSignedIn();
+    }
+  }
+}

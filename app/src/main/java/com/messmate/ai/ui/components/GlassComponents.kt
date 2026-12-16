@@ -283,6 +283,7 @@ fun LiquidGlassCard(
     elevated: Boolean = false,
     animateSize: Boolean = false,
     animateEntrance: Boolean = true,
+    elasticTouch: Boolean = true,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -326,7 +327,7 @@ fun LiquidGlassCard(
 
     Surface(
         modifier = animatedModifier
-            .elasticLiquidTouch(enabled = onClick != null, maxDragDp = 14f)
+            .elasticLiquidTouch(enabled = onClick != null && elasticTouch, maxDragDp = 14f)
             .graphicsLayer {
                 clip = true
                 this.shape = shape

@@ -1,0 +1,1342 @@
+=== FILE: .gitattributes ===
+# Signing keys and wrapper binaries must survive every checkout byte-for-byte.
+*.jks binary
+*.keystore binary
+gradle/wrapper/gradle-wrapper.jar binary
+
+gradlew text eol=lf
+gradlew.bat text eol=crlf
+=== END FILE: .gitattributes ===
+
+=== FILE: .github/workflows/android-build.yml ===
+name: Android build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test, assemble, and verify signing
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Select permanent or optional release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            chmod 600 "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "PERMANENT_DEBUG_SIGNING=false" >> "$GITHUB_ENV"
+            echo "Using the release keystore supplied by KEYSTORE_BASE64."
+          else
+            # Never use the runner's automatically generated ~/.android/debug.keystore.
+            echo "KEYSTORE_PATH=" >> "$GITHUB_ENV"
+            echo "PERMANENT_DEBUG_SIGNING=true" >> "$GITHUB_ENV"
+            echo "::notice::KEYSTORE_BASE64 is not set; BOTH debug and release will use permanent signing/debug.jks."
+          fi
+
+      - name: Verify permanent debug keystore
+        shell: bash
+        run: |
+          output="$("$JAVA_HOME/bin/keytool" -list -v \
+            -keystore signing/debug.jks -storepass android -alias messmate-debug)"
+          sha1="$(printf '%s\n' "$output" | awk '$1 == "SHA1:" { print $2; exit }')"
+          sha256="$(printf '%s\n' "$output" | awk '$1 == "SHA256:" { print $2; exit }')"
+          test "$sha1" = "CB:CC:98:D6:05:48:6F:43:39:EF:FB:F2:2E:CE:00:36:9C:FD:9F:BC"
+          test "$sha256" = "66:86:90:77:40:BC:8F:B3:20:B0:63:18:D3:F7:0A:E6:63:29:94:9E:DE:70:4F:DF:32:ED:B9:CE:D2:04:C1:34"
+          printf 'Permanent keystore SHA-1: %s\nPermanent keystore SHA-256: %s\n' "$sha1" "$sha256"
+
+      - name: Run debug unit tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Assemble debug APK
+        run: ./gradlew assembleDebug
+
+      - name: Assemble release APK
+        run: ./gradlew assembleRelease
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - name: Verify APK signatures with apksigner
+        shell: bash
+        run: |
+          set -euo pipefail
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::No executable apksigner found under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          echo "Using $APKSIGNER"
+
+          format_fingerprint() {
+            printf '%s' "$1" | tr -d ':' | tr '[:lower:]' '[:upper:]' | sed 's/../&:/g; s/:$//'
+          }
+
+          for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
+            name="$(basename "$apk")"
+            set +e
+            output="$("$APKSIGNER" verify --print-certs "$apk" 2>&1)"
+            verify_rc=$?
+            set -e
+            printf '%s\n' "$output"
+            if [ "$verify_rc" -ne 0 ]; then
+              echo "::error::apksigner verify failed for $name with exit code $verify_rc"
+              exit "$verify_rc"
+            fi
+
+            raw_sha1="$(printf '%s\n' "$output" | grep -oE 'SHA-?1 digest: [0-9a-fA-F:]+' | head -n 1 | sed 's/.*digest: *//' || true)"
+            raw_sha256="$(printf '%s\n' "$output" | grep -oE 'SHA-?256 digest: [0-9a-fA-F:]+' | head -n 1 | sed 's/.*digest: *//' || true)"
+            sha1="$(format_fingerprint "$raw_sha1")"
+            sha256="$(format_fingerprint "$raw_sha256")"
+
+            echo "CERT $name SHA1=$sha1 (apksigner verify --print-certs)"
+            echo "CERT $name SHA256=$sha256 (apksigner verify --print-certs)"
+            echo "::notice::CERT $name SHA1=$sha1 (apksigner verify --print-certs)"
+            echo "::notice::CERT $name SHA256=$sha256 (apksigner verify --print-certs)"
+
+            if [ "${#sha1}" -ne 59 ] || [ "${#sha256}" -ne 95 ]; then
+              echo "::error::Could not parse SHA-1/SHA-256 from apksigner output for $name"
+              exit 1
+            fi
+            if [ "${PERMANENT_DEBUG_SIGNING:-false}" = "true" ]; then
+              if [ "$sha1" != "CB:CC:98:D6:05:48:6F:43:39:EF:FB:F2:2E:CE:00:36:9C:FD:9F:BC" ] || \
+                 [ "$sha256" != "66:86:90:77:40:BC:8F:B3:20:B0:63:18:D3:F7:0A:E6:63:29:94:9E:DE:70:4F:DF:32:ED:B9:CE:D2:04:C1:34" ]; then
+                echo "::error::$name does not use permanent signing/debug.jks"
+                exit 1
+              fi
+            fi
+            {
+              echo "### $name"
+              echo "- SHA-1: \`$sha1\`"
+              echo "- SHA-256: \`$sha256\`"
+              echo "- Verified with: \`apksigner verify --print-certs\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Clean up optional release keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+=== END FILE: .github/workflows/android-build.yml ===
+
+=== FILE: .github/workflows/flutter-build.yml ===
+name: Flutter Android build
+
+on:
+  push:
+    branches: ["main", "arena/**"]
+    paths:
+      - "flutter_app/**"
+      - ".github/workflows/flutter-build.yml"
+      - ".github/workflows/release-apk.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "flutter_app/**"
+      - ".github/workflows/flutter-build.yml"
+      - ".github/workflows/release-apk.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Analyze and build Flutter debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.3"
+          channel: "stable"
+          cache: true
+
+      - name: Verify flutter_app analyze and debug APK build
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd flutter_app
+          flutter create --platforms android --org com.messmate --project-name messmate_ai .
+          rm -f test/widget_test.dart
+          if [ -f "../app/google-services.json" ]; then
+            cp ../app/google-services.json android/app/google-services.json
+          fi
+          if [ -d "../app/src/main/res/mipmap-anydpi-v26" ]; then
+            mkdir -p android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/drawable
+            cp ../app/src/main/res/mipmap-anydpi-v26/*.xml android/app/src/main/res/mipmap-anydpi-v26/
+            cp ../app/src/main/res/drawable/ic_launcher_*.xml android/app/src/main/res/drawable/
+          fi
+          python3 - <<'PY'
+          import pathlib, re
+          manifest = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          m_txt = manifest.read_text(encoding="utf-8")
+          if "android.permission.INTERNET" not in m_txt:
+              m_txt = m_txt.replace("<application", '    <uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+          m_txt = re.sub(r'android:label="[^"]*"', 'android:label="MessMate AI"', m_txt)
+          manifest.write_text(m_txt, encoding="utf-8")
+          assert "android.permission.INTERNET" in manifest.read_text(encoding="utf-8")
+
+          g_kts = pathlib.Path("android/app/build.gradle.kts")
+          if g_kts.exists():
+              txt = g_kts.read_text(encoding="utf-8")
+              txt = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.messmate.ai"', txt)
+              txt = re.sub(r'minSdk\s*=\s*[^\n]+', 'minSdk = 26', txt)
+              txt = re.sub(r'targetSdk\s*=\s*[^\n]+', 'targetSdk = 35', txt)
+              g_kts.write_text(txt, encoding="utf-8")
+          PY
+          set +e
+          {
+            flutter pub get &&
+            flutter analyze --no-fatal-infos &&
+            flutter build apk --release
+          } 2>&1 | tee /tmp/flutter-ci-build.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            ERR_MSG=$(grep -vE '^\s*info\s+•' /tmp/flutter-ci-build.log | tail -n 60 | python3 -c 'import sys; print(sys.stdin.read().replace("%","%25").replace("\r","").replace("\n","%0A"))')
+            echo "::error::$ERR_MSG"
+            exit "$rc"
+          fi
+
+      - name: Upload Flutter release APK artifact (debug-signed CI check)
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-app-debug-apk
+          path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+=== END FILE: .github/workflows/flutter-build.yml ===
+
+=== FILE: .github/workflows/release-apk.yml ===
+name: Release Signed APK
+
+on:
+  push:
+    tags:
+      - '**'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v2.0.0). Leave blank to auto-detect from versionName.'
+        required: false
+        default: ''
+      prerelease:
+        description: 'Mark GitHub Release as pre-release'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build signed release APK and publish GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.3"
+          channel: "stable"
+          cache: true
+
+      - name: Decode and verify release keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${RELEASE_KEYSTORE_BASE64:-}" ] || [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+            echo "::error::Missing required GitHub Secrets. Configure RELEASE_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD."
+            exit 1
+          fi
+
+          KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          export KEYSTORE_FILE
+          python3 - <<'PY'
+          import base64, binascii, os, re, sys
+
+          raw = os.environ["RELEASE_KEYSTORE_BASE64"]
+          cleaned = re.sub(r'-----BEGIN [^-]+-----|-----END [^-]+-----', '', raw)
+          cleaned = re.sub(r'\s+', '', cleaned).strip('"\'')
+          # Pad base64 if trailing '=' padding was omitted during copy-paste
+          if len(cleaned) % 4 != 0:
+              cleaned += '=' * (4 - (len(cleaned) % 4))
+
+          try:
+              data = base64.b64decode(cleaned, validate=True)
+          except binascii.Error as exc:
+              print(f"::error::RELEASE_KEYSTORE_BASE64 decode failed ({exc}); cleaned length={len(cleaned)}")
+              sys.exit(1)
+
+          if len(data) < 32:
+              print(f"::error::Decoded release keystore is unexpectedly small ({len(data)} bytes)")
+              sys.exit(1)
+
+          magic = data[:4].hex()
+          if not (data.startswith(b'\xfe\xed\xfe\xed') or data[:2] == b'\x30\x82'):
+              print(f"::error::Decoded RELEASE_KEYSTORE_BASE64 is not a JKS (feedfeed) or PKCS12 (3082) keystore (magic=0x{magic}, size={len(data)} bytes)")
+              sys.exit(1)
+
+          with open(os.environ["KEYSTORE_FILE"], "wb") as f:
+              f.write(data)
+          PY
+          chmod 600 "$KEYSTORE_FILE"
+
+          CLEAN_ALIAS="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+          if [ -z "$CLEAN_ALIAS" ]; then
+            echo "::error::KEY_ALIAS is empty after trimming whitespace."
+            exit 1
+          fi
+          if [ "$CLEAN_ALIAS" != "$KEY_ALIAS" ]; then
+            echo "KEY_ALIAS=$CLEAN_ALIAS" >> "$GITHUB_ENV"
+          fi
+
+          set +e
+          keytool_out="$("$JAVA_HOME/bin/keytool" -list -v \
+            -keystore "$KEYSTORE_FILE" \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -alias "$CLEAN_ALIAS" 2>&1)"
+          keytool_rc=$?
+          set -e
+
+          if [ "$keytool_rc" -ne 0 ]; then
+            export KEYTOOL_OUT="$keytool_out"
+            export KEYTOOL_RC="$keytool_rc"
+            export CLEAN_ALIAS
+            python3 - <<'PY'
+          import os
+          msg = os.environ.get("KEYTOOL_OUT", "")
+          for secret_name in ("KEYSTORE_PASSWORD", "KEY_PASSWORD", "KEY_ALIAS", "CLEAN_ALIAS"):
+              val = os.environ.get(secret_name, "")
+              if val:
+                  msg = msg.replace(val, "***")
+          first_line = next((ln.strip() for ln in msg.splitlines() if ln.strip()), "unknown keytool error")
+          print(f"::error::keytool verification failed (exit {os.environ.get('KEYTOOL_RC', '')}): {first_line}")
+          PY
+            set +e
+            list_only="$("$JAVA_HOME/bin/keytool" -list -keystore "$KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" 2>&1)"
+            list_rc=$?
+            set -e
+            if [ "$list_rc" -eq 0 ]; then
+              entry_count="$(printf '%s\n' "$list_only" | grep -c 'PrivateKeyEntry' || true)"
+              echo "::error::Keystore password worked (PrivateKeyEntry count=$entry_count), so KEY_ALIAS did not match the alias inside the keystore."
+            else
+              echo "::error::Keystore could not be opened with KEYSTORE_PASSWORD."
+            fi
+            exit "$keytool_rc"
+          fi
+
+          key_sha256="$(printf '%s\n' "$keytool_out" | awk '$1 == "SHA256:" { print $2; exit }' | tr '[:lower:]' '[:upper:]')"
+          if [ -z "$key_sha256" ]; then
+            echo "::error::Could not read SHA-256 certificate fingerprint from decoded release keystore."
+            exit 1
+          fi
+          if [ "$key_sha256" = "66:86:90:77:40:BC:8F:B3:20:B0:63:18:D3:F7:0A:E6:63:29:94:9E:DE:70:4F:DF:32:ED:B9:CE:D2:04:C1:34" ]; then
+            echo "::error::RELEASE_KEYSTORE_BASE64 decoded to the public debug keystore. Supply a private release keystore."
+            exit 1
+          fi
+
+          detected_type="$(printf '%s\n' "$keytool_out" | sed -nE 's/^Keystore type:[[:space:]]*//p' | head -n 1 | tr '[:lower:]' '[:upper:]' | xargs)"
+          case "$detected_type" in
+            PKCS12|JKS) echo "KEYSTORE_TYPE=$detected_type" >> "$GITHUB_ENV" ;;
+            *) echo "KEYSTORE_TYPE=JKS" >> "$GITHUB_ENV" ;;
+          esac
+
+          echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+          echo "RELEASE_CERT_SHA256=$key_sha256" >> "$GITHUB_ENV"
+          echo "Decoded release keystore (${detected_type:-JKS}) SHA-256: $key_sha256"
+
+      - name: Build signed release APK (Flutter or Gradle)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f "flutter_app/pubspec.yaml" ] && ! grep -qi "Kotlin Release" RELEASE_NOTES.txt 2>/dev/null; then
+            echo "Building Flutter APK (Impeller + Liquid Glass)..."
+            VER="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
+            VCODE="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' app/build.gradle.kts | head -n 1)"
+            VER="${VER:-2.0.27}"
+            VCODE="${VCODE:-29}"
+
+            cd flutter_app
+            flutter create --platforms android --org com.messmate --project-name messmate_ai .
+            rm -f test/widget_test.dart
+            if [ -f "../app/google-services.json" ]; then
+              cp ../app/google-services.json android/app/google-services.json
+            fi
+            if [ -d "../app/src/main/res/mipmap-anydpi-v26" ]; then
+              mkdir -p android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/drawable
+              cp ../app/src/main/res/mipmap-anydpi-v26/*.xml android/app/src/main/res/mipmap-anydpi-v26/
+              cp ../app/src/main/res/drawable/ic_launcher_*.xml android/app/src/main/res/drawable/
+            fi
+
+            python3 - <<'PY'
+          import pathlib, re
+
+          manifest = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          m_txt = manifest.read_text(encoding="utf-8")
+          if "android.permission.INTERNET" not in m_txt:
+              m_txt = m_txt.replace("<manifest", '<manifest\n    xmlns:tools="http://schemas.android.com/tools"', 1) if "xmlns:tools" not in m_txt else m_txt
+              m_txt = m_txt.replace("<application", '    <uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+          m_txt = re.sub(r'android:label="[^"]*"', 'android:label="MessMate AI"', m_txt)
+          manifest.write_text(m_txt, encoding="utf-8")
+          assert "android.permission.INTERNET" in manifest.read_text(encoding="utf-8")
+
+          g_kts = pathlib.Path("android/app/build.gradle.kts")
+          g_grv = pathlib.Path("android/app/build.gradle")
+          if g_kts.exists():
+              txt = g_kts.read_text(encoding="utf-8")
+              txt = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.messmate.ai"', txt)
+              txt = re.sub(r'minSdk\s*=\s*[^\n]+', 'minSdk = 26', txt)
+              txt = re.sub(r'targetSdk\s*=\s*[^\n]+', 'targetSdk = 35', txt)
+              signing_block = '''    signingConfigs {
+                  create("release") {
+                      val ksPath = System.getenv("KEYSTORE_PATH")?.trim()
+                      val ksPass = System.getenv("KEYSTORE_PASSWORD")
+                      val ksAlias = System.getenv("KEY_ALIAS")?.trim()
+                      val ksKeyPass = System.getenv("KEY_PASSWORD")
+                      val ksType = System.getenv("KEYSTORE_TYPE")?.trim()?.takeIf { it.isNotEmpty() } ?: "JKS"
+                      if (!ksPath.isNullOrEmpty()) {
+                          storeFile = file(ksPath)
+                      }
+                      storePassword = ksPass
+                      keyAlias = ksAlias
+                      keyPassword = ksKeyPass
+                      storeType = ksType
+                  }
+              }
+              buildTypes {'''
+              if 'create("release")' not in txt:
+                  txt = txt.replace("    buildTypes {", signing_block, 1)
+              txt = re.sub(r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)', 'signingConfig = signingConfigs.getByName("release")', txt)
+              g_kts.write_text(txt, encoding="utf-8")
+          elif g_grv.exists():
+              txt = g_grv.read_text(encoding="utf-8")
+              txt = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.messmate.ai"', txt)
+              txt = re.sub(r'minSdk\s*=\s*[^\n]+|minSdkVersion\s+[^\n]+', 'minSdk = 26', txt)
+              txt = re.sub(r'targetSdk\s*=\s*[^\n]+|targetSdkVersion\s+[^\n]+', 'targetSdk = 35', txt)
+              signing_block = '''    signingConfigs {
+                  release {
+                      storeFile file(System.getenv("KEYSTORE_PATH"))
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                      storeType System.getenv("KEYSTORE_TYPE") ?: "JKS"
+                  }
+              }
+              buildTypes {'''
+              if 'signingConfigs {' not in txt:
+                  txt = txt.replace("    buildTypes {", signing_block, 1)
+              txt = re.sub(r'signingConfig\s+signingConfigs\.debug', 'signingConfig signingConfigs.release', txt)
+              g_grv.write_text(txt, encoding="utf-8")
+          PY
+
+            set +e
+            {
+              flutter pub get &&
+              flutter analyze --no-fatal-infos &&
+              flutter build apk --release --build-name="$VER" --build-number="$VCODE"
+            } 2>&1 | tee /tmp/flutter-release.log
+            rc=${PIPESTATUS[0]}
+            set -e
+            if [ "$rc" -ne 0 ]; then
+              ERR_MSG=$(grep -vE '^\s*info\s+•' /tmp/flutter-release.log | tail -n 60 | python3 -c 'import sys; print(sys.stdin.read().replace("%","%25").replace("\r","").replace("\n","%0A"))')
+              echo "::error::$ERR_MSG"
+              exit "$rc"
+            fi
+            cd ..
+            mkdir -p app/build/outputs/apk/release
+            cp flutter_app/build/app/outputs/flutter-apk/app-release.apk app/build/outputs/apk/release/app-release.apk
+          else
+            ./gradlew testDebugUnitTest
+            ./gradlew assembleRelease
+          fi
+
+      - name: Verify signed release APK with apksigner
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error::Missing $APK_PATH"
+            exit 1
+          fi
+
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::No executable apksigner found under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+
+          output="$("$APKSIGNER" verify --print-certs "$APK_PATH" 2>&1)"
+          printf '%s\n' "$output"
+
+          raw_sha256="$(printf '%s\n' "$output" | grep -oE 'SHA-?256 digest: [0-9a-fA-F:]+' | head -n 1 | sed 's/.*digest: *//' || true)"
+          apk_sha256="$(printf '%s' "$raw_sha256" | tr -d ':' | tr '[:lower:]' '[:upper:]' | sed 's/../&:/g; s/:$//')"
+          if [ "$apk_sha256" != "$RELEASE_CERT_SHA256" ]; then
+            echo "::error::APK signature SHA-256 ($apk_sha256) does not match release keystore ($RELEASE_CERT_SHA256)"
+            exit 1
+          fi
+          echo "APK_SHA256_SUM=$(sha256sum "$APK_PATH" | awk '{print $1}')" >> "$GITHUB_ENV"
+
+      - name: Upload signed release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - name: Resolve release tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          trimmed_input_tag="$(printf '%s' "${INPUT_TAG:-}" | xargs)"
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "$trimmed_input_tag" ]; then
+            TAG="$trimmed_input_tag"
+          else
+            VER="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
+            VER="${VER:-1.0.0}"
+            CANDIDATE="v${VER}"
+            if git ls-remote --tags origin "refs/tags/${CANDIDATE}" | grep -q .; then
+              TAG="v${VER}-${GITHUB_RUN_NUMBER}"
+            else
+              TAG="${CANDIDATE}"
+            fi
+          fi
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          echo "Resolved release tag: $TAG"
+
+      - name: Publish GitHub Release with app-release.apk
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          DIRECT_URL="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/app-release.apk"
+          LATEST_URL="https://github.com/${{ github.repository }}/releases/latest/download/app-release.apk"
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$APK_PATH" --clobber
+          else
+            EXTRA_FLAGS=()
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              EXTRA_FLAGS+=(--target "${{ github.sha }}")
+            fi
+            if [ "${INPUT_PRERELEASE:-false}" = "true" ]; then
+              EXTRA_FLAGS+=(--prerelease)
+            fi
+            HIGHLIGHTS=""
+            if [ -f "RELEASE_NOTES.txt" ]; then
+              HIGHLIGHTS="$(cat RELEASE_NOTES.txt)"
+            else
+              PREV_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+              if [ -n "$PREV_TAG" ]; then
+                HIGHLIGHTS="$(git log -n 6 --pretty=format:'• %s' "${PREV_TAG}..HEAD" 2>/dev/null || true)"
+              fi
+            fi
+            NOTES="$(printf '### Highlights\n%s\n\nSigned release APK for **%s**.\n\n- **Direct download:** %s\n- **APK SHA-256:** `%s`\n- **Signing cert SHA-256:** `%s`\n' \
+              "$HIGHLIGHTS" "$RELEASE_TAG" "$DIRECT_URL" "$APK_SHA256_SUM" "$RELEASE_CERT_SHA256")"
+            gh release create "$RELEASE_TAG" "$APK_PATH" \
+              --title "MessMate AI ${RELEASE_TAG}" \
+              --notes "$NOTES" \
+              --generate-notes \
+              "${EXTRA_FLAGS[@]}"
+          fi
+
+          {
+            echo "### GitHub Release Published (${RELEASE_TAG})"
+            echo "- **Permanent direct APK download URL:** ${DIRECT_URL}"
+            echo "- **Latest release direct URL:** ${LATEST_URL}"
+            echo "- **APK SHA-256:** \`${APK_SHA256_SUM}\`"
+            echo "- **Signing certificate SHA-256:** \`${RELEASE_CERT_SHA256}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up release keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+=== END FILE: .github/workflows/release-apk.yml ===
+
+=== FILE: .gitignore ===
+# Gradle and local build output
+.gradle/
+**/build/
+local.properties
+.cxx/
+.externalNativeBuild/
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+.DS_Store
+
+# Private signing material (the fixed debug key is intentionally committed)
+keystore.properties
+*.jks
+*.keystore
+!signing/debug.jks
+!signing/debug.keystore
+signing/release-keystore.base64
+
+# OS and temporary files
+*.log
+*.tmp
+=== END FILE: .gitignore ===
+
+=== FILE: README.md ===
+# MessMate AI
+
+Native Android application for `com.messmate.ai`, built with Kotlin, Jetpack Compose, Hilt, Room, WorkManager, and Supabase.
+
+## Build requirements
+
+- JDK 17
+- Android SDK 35
+- Gradle 8.9 (use the included wrapper; no separate Gradle installation is needed)
+
+```bash
+./gradlew testDebugUnitTest
+./gradlew assembleDebug
+./gradlew assembleRelease
+```
+
+Both variants build immediately with the permanent `signing/debug.jks`. Without optional release Actions Secrets, both APKs always have the same stable SHA-1/SHA-256; no runner-generated debug keystore is used. See [signing/README.md](signing/README.md) for the fingerprints and optional private production-release setup.
+
+## Supabase configuration
+
+The Supabase URL and publishable anonymous key are configured in `app/build.gradle.kts`, and the Google web client ID used for authentication is configured in `app/src/main/res/values/strings.xml`. No `google-services.json` or Firebase SDK is required. If Google sign-in is enabled, register the permanent fallback fingerprints from [signing/README.md](signing/README.md) with the OAuth Android client for `com.messmate.ai`.
+
+## Continuous integration
+
+`.github/workflows/android-build.yml` uses JDK 17, runs debug unit tests, assembles both APK variants, verifies both with `apksigner verify --print-certs`, and uploads them as build artifacts. If `KEYSTORE_BASE64` is absent, the workflow asserts that both APKs match the permanent development certificate.
+=== END FILE: README.md ===
+
+=== FILE: app/google-services.json ===
+{
+  "project_info": {
+    "project_number": "685170988552",
+    "project_id": "messmate-push",
+    "storage_bucket": "messmate-push.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:685170988552:android:9cfb0f2d5d43f5f47763bd",
+        "android_client_info": {
+          "package_name": "com.messmate.ai"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCewc0e2zpRB0z-OWB5z2iBFqlrJ-j1rF4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
+=== END FILE: app/google-services.json ===
+
+=== FILE: app/proguard-rules.pro ===
+-keepattributes *Annotation*
+-keep class com.messmate.ai.domain.model.** { *; }
+-keep class com.messmate.ai.data.remote.dto.** { *; }
+-dontwarn javax.annotation.**
+=== END FILE: app/proguard-rules.pro ===
+
+=== FILE: build.gradle.kts ===
+plugins {
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.kotlin.android) apply false
+    alias(libs.plugins.kotlin.compose) apply false
+    alias(libs.plugins.kotlin.serialization) apply false
+    alias(libs.plugins.hilt.android) apply false
+    alias(libs.plugins.ksp) apply false
+    alias(libs.plugins.google.services) apply false
+}
+=== END FILE: build.gradle.kts ===
+
+=== FILE: firestore.rules ===
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // User profile: owner can read/write their own profile
+    match /users/{uid} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Mess workspaces: any signed-in user can read (needed to look up by inviteCode) and create
+    match /messes/{messId} {
+      allow read, create: if isSignedIn();
+      allow update, delete: if isSignedIn() && (
+        resource.data.currentAdminUid == request.auth.uid ||
+        request.resource.data.currentAdminUid == request.auth.uid
+      );
+    }
+
+    // Members, attendance, requests, market, expenses, payments, bills, snapshots, messages, logs:
+    // Signed-in users can read & write their mess documents
+    match /members/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /attendance/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /mealRequests/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /marketPurchases/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /gasConfigs/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /rentConfigs/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /expenses/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /payments/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /monthlyBills/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /monthlySnapshots/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /conversations/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /messages/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /notifications/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /auditLogs/{docId} {
+      allow read, write: if isSignedIn();
+    }
+    match /appSettings/{docId} {
+      allow read, write: if isSignedIn();
+    }
+  }
+}
+=== END FILE: firestore.rules ===
+
+=== FILE: gradle.properties ===
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+kotlin.code.style=official
+android.nonTransitiveRClass=true
+=== END FILE: gradle.properties ===
+
+=== FILE: gradle/libs.versions.toml ===
+[versions]
+agp = "8.7.3"
+kotlin = "2.0.21"
+ksp = "2.0.21-1.0.28"
+googleServices = "4.4.2"
+firebaseMessaging = "24.1.0"
+coreKtx = "1.15.0"
+lifecycle = "2.8.7"
+activityCompose = "1.9.3"
+composeBom = "2024.12.01"
+navigationCompose = "2.8.5"
+hilt = "2.52"
+hiltExt = "1.2.0"
+room = "2.6.1"
+paging = "3.3.5"
+work = "2.10.0"
+coroutines = "1.9.0"
+serialization = "1.7.3"
+supabase = "3.0.2"
+ktor = "3.0.1"
+credentials = "1.3.0"
+googleid = "1.1.1"
+datastore = "1.1.1"
+coil = "2.7.0"
+junit = "4.13.2"
+truth = "1.4.4"
+coroutinesTest = "1.9.0"
+
+[libraries]
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
+androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
+androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
+androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
+androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
+androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-compose-material-icons = { group = "androidx.compose.material", name = "material-icons-extended" }
+androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
+
+hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
+hilt-compiler = { group = "com.google.dagger", name = "hilt-android-compiler", version.ref = "hilt" }
+androidx-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version.ref = "hiltExt" }
+androidx-hilt-work = { group = "androidx.hilt", name = "hilt-work", version.ref = "hiltExt" }
+androidx-hilt-compiler = { group = "androidx.hilt", name = "hilt-compiler", version.ref = "hiltExt" }
+
+androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
+androidx-room-paging = { group = "androidx.room", name = "room-paging", version.ref = "room" }
+androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+
+androidx-paging-runtime = { group = "androidx.paging", name = "paging-runtime-ktx", version.ref = "paging" }
+androidx-paging-compose = { group = "androidx.paging", name = "paging-compose", version.ref = "paging" }
+
+androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }
+
+supabase-bom = { group = "io.github.jan-tennert.supabase", name = "bom", version.ref = "supabase" }
+supabase-auth = { group = "io.github.jan-tennert.supabase", name = "auth-kt" }
+supabase-postgrest = { group = "io.github.jan-tennert.supabase", name = "postgrest-kt" }
+supabase-realtime = { group = "io.github.jan-tennert.supabase", name = "realtime-kt" }
+supabase-storage = { group = "io.github.jan-tennert.supabase", name = "storage-kt" }
+ktor-client-okhttp = { group = "io.ktor", name = "ktor-client-okhttp", version.ref = "ktor" }
+
+androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
+androidx-credentials-play-services-auth = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
+google-identity-googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
+
+androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
+coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging-ktx", version.ref = "firebaseMessaging" }
+
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+truth = { group = "com.google.truth", name = "truth", version.ref = "truth" }
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutinesTest" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+hilt-android = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
+=== END FILE: gradle/libs.versions.toml ===
+
+=== FILE: gradle/wrapper/gradle-wrapper.properties ===
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\://services.gradle.org/distributions/gradle-8.9-bin.zip
+distributionSha256Sum=d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab
+networkTimeout=10000
+validateDistributionUrl=true
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+=== END FILE: gradle/wrapper/gradle-wrapper.properties ===
+
+=== FILE: gradlew ===
+#!/bin/sh
+
+#
+# Copyright © 2015-2021 the original authors.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+
+##############################################################################
+#
+#   Gradle start up script for POSIX generated by Gradle.
+#
+#   Important for running:
+#
+#   (1) You need a POSIX-compliant shell to run this script. If your /bin/sh is
+#       noncompliant, but you have some other compliant shell such as ksh or
+#       bash, then to run this script, type that shell name before the whole
+#       command line, like:
+#
+#           ksh Gradle
+#
+#       Busybox and similar reduced shells will NOT work, because this script
+#       requires all of these POSIX shell features:
+#         * functions;
+#         * expansions «$var», «${var}», «${var:-default}», «${var+SET}»,
+#           «${var#prefix}», «${var%suffix}», and «$( cmd )»;
+#         * compound commands having a testable exit status, especially «case»;
+#         * various built-in commands including «command», «set», and «ulimit».
+#
+#   Important for patching:
+#
+#   (2) This script targets any POSIX shell, so it avoids extensions provided
+#       by Bash, Ksh, etc; in particular arrays are avoided.
+#
+#       The "traditional" practice of packing multiple parameters into a
+#       space-separated string is a well documented source of bugs and security
+#       problems, so this is (mostly) avoided, by progressively accumulating
+#       options in "$@", and eventually passing that to Java.
+#
+#       Where the inherited environment variables (DEFAULT_JVM_OPTS, JAVA_OPTS,
+#       and GRADLE_OPTS) rely on word-splitting, this is performed explicitly;
+#       see the in-line comments for details.
+#
+#       There are tweaks for specific operating systems such as AIX, CygWin,
+#       Darwin, MinGW, and NonStop.
+#
+#   (3) This script is generated from the Groovy template
+#       https://github.com/gradle/gradle/blob/HEAD/platforms/jvm/plugins-application/src/main/resources/org/gradle/api/internal/plugins/unixStartScript.txt
+#       within the Gradle project.
+#
+#       You can find Gradle at https://github.com/gradle/gradle/.
+#
+##############################################################################
+
+# Attempt to set APP_HOME
+
+# Resolve links: $0 may be a link
+app_path=$0
+
+# Need this for daisy-chained symlinks.
+while
+    APP_HOME=${app_path%"${app_path##*/}"}  # leaves a trailing /; empty if no leading path
+    [ -h "$app_path" ]
+do
+    ls=$( ls -ld "$app_path" )
+    link=${ls#*' -> '}
+    case $link in             #(
+      /*)   app_path=$link ;; #(
+      *)    app_path=$APP_HOME$link ;;
+    esac
+done
+
+# This is normally unused
+# shellcheck disable=SC2034
+APP_BASE_NAME=${0##*/}
+# Discard cd standard output in case $CDPATH is set (https://github.com/gradle/gradle/issues/25036)
+APP_HOME=$( cd -P "${APP_HOME:-./}" > /dev/null && printf '%s
+' "$PWD" ) || exit
+
+# Use the maximum available, or set MAX_FD != -1 to use that value.
+MAX_FD=maximum
+
+warn () {
+    echo "$*"
+} >&2
+
+die () {
+    echo
+    echo "$*"
+    echo
+    exit 1
+} >&2
+
+# OS specific support (must be 'true' or 'false').
+cygwin=false
+msys=false
+darwin=false
+nonstop=false
+case "$( uname )" in                #(
+  CYGWIN* )         cygwin=true  ;; #(
+  Darwin* )         darwin=true  ;; #(
+  MSYS* | MINGW* )  msys=true    ;; #(
+  NONSTOP* )        nonstop=true ;;
+esac
+
+CLASSPATH=$APP_HOME/gradle/wrapper/gradle-wrapper.jar
+
+
+# Determine the Java command to use to start the JVM.
+if [ -n "$JAVA_HOME" ] ; then
+    if [ -x "$JAVA_HOME/jre/sh/java" ] ; then
+        # IBM's JDK on AIX uses strange locations for the executables
+        JAVACMD=$JAVA_HOME/jre/sh/java
+    else
+        JAVACMD=$JAVA_HOME/bin/java
+    fi
+    if [ ! -x "$JAVACMD" ] ; then
+        die "ERROR: JAVA_HOME is set to an invalid directory: $JAVA_HOME
+
+Please set the JAVA_HOME variable in your environment to match the
+location of your Java installation."
+    fi
+else
+    JAVACMD=java
+    if ! command -v java >/dev/null 2>&1
+    then
+        die "ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.
+
+Please set the JAVA_HOME variable in your environment to match the
+location of your Java installation."
+    fi
+fi
+
+# Increase the maximum file descriptors if we can.
+if ! "$cygwin" && ! "$darwin" && ! "$nonstop" ; then
+    case $MAX_FD in #(
+      max*)
+        # In POSIX sh, ulimit -H is undefined. That's why the result is checked to see if it worked.
+        # shellcheck disable=SC2039,SC3045
+        MAX_FD=$( ulimit -H -n ) ||
+            warn "Could not query maximum file descriptor limit"
+    esac
+    case $MAX_FD in  #(
+      '' | soft) :;; #(
+      *)
+        # In POSIX sh, ulimit -n is undefined. That's why the result is checked to see if it worked.
+        # shellcheck disable=SC2039,SC3045
+        ulimit -n "$MAX_FD" ||
+            warn "Could not set maximum file descriptor limit to $MAX_FD"
+    esac
+fi
+
+# Collect all arguments for the java command, stacking in reverse order:
+#   * args from the command line
+#   * the main class name
+#   * -classpath
+#   * -D...appname settings
+#   * --module-path (only if needed)
+#   * DEFAULT_JVM_OPTS, JAVA_OPTS, and GRADLE_OPTS environment variables.
+
+# For Cygwin or MSYS, switch paths to Windows format before running java
+if "$cygwin" || "$msys" ; then
+    APP_HOME=$( cygpath --path --mixed "$APP_HOME" )
+    CLASSPATH=$( cygpath --path --mixed "$CLASSPATH" )
+
+    JAVACMD=$( cygpath --unix "$JAVACMD" )
+
+    # Now convert the arguments - kludge to limit ourselves to /bin/sh
+    for arg do
+        if
+            case $arg in                                #(
+              -*)   false ;;                            # don't mess with options #(
+              /?*)  t=${arg#/} t=/${t%%/*}              # looks like a POSIX filepath
+                    [ -e "$t" ] ;;                      #(
+              *)    false ;;
+            esac
+        then
+            arg=$( cygpath --path --ignore --mixed "$arg" )
+        fi
+        # Roll the args list around exactly as many times as the number of
+        # args, so each arg winds up back in the position where it started, but
+        # possibly modified.
+        #
+        # NB: a `for` loop captures its iteration list before it begins, so
+        # changing the positional parameters here affects neither the number of
+        # iterations, nor the values presented in `arg`.
+        shift                   # remove old arg
+        set -- "$@" "$arg"      # push replacement arg
+    done
+fi
+
+
+# Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
+DEFAULT_JVM_OPTS='-Dfile.encoding=UTF-8 "-Xmx64m" "-Xms64m"'
+
+# Collect all arguments for the java command:
+#   * DEFAULT_JVM_OPTS, JAVA_OPTS, JAVA_OPTS, and optsEnvironmentVar are not allowed to contain shell fragments,
+#     and any embedded shellness will be escaped.
+#   * For example: A user cannot expect ${Hostname} to be expanded, as it is an environment variable and will be
+#     treated as '${Hostname}' itself on the command line.
+
+set -- \
+        "-Dorg.gradle.appname=$APP_BASE_NAME" \
+        -classpath "$CLASSPATH" \
+        org.gradle.wrapper.GradleWrapperMain \
+        "$@"
+
+# Stop when "xargs" is not available.
+if ! command -v xargs >/dev/null 2>&1
+then
+    die "xargs is not available"
+fi
+
+# Use "xargs" to parse quoted args.
+#
+# With -n1 it outputs one arg per line, with the quotes and backslashes removed.
+#
+# In Bash we could simply go:
+#
+#   readarray ARGS < <( xargs -n1 <<<"$var" ) &&
+#   set -- "${ARGS[@]}" "$@"
+#
+# but POSIX shell has neither arrays nor command substitution, so instead we
+# post-process each arg (as a line of input to sed) to backslash-escape any
+# character that might be a shell metacharacter, then use eval to reverse
+# that process (while maintaining the separation between arguments), and wrap
+# the whole thing up as a single "set" statement.
+#
+# This will of course break if any of these variables contains a newline or
+# an unmatched quote.
+#
+
+eval "set -- $(
+        printf '%s\n' "$DEFAULT_JVM_OPTS $JAVA_OPTS $GRADLE_OPTS" |
+        xargs -n1 |
+        sed ' s~[^-[:alnum:]+,./:=@_]~\\&~g; ' |
+        tr '\n' ' '
+    )" '"$@"'
+
+exec "$JAVACMD" "$@"
+=== END FILE: gradlew ===
+
+=== FILE: gradlew.bat ===
+@rem
+@rem Copyright 2015 the original author or authors.
+@rem
+@rem Licensed under the Apache License, Version 2.0 (the "License");
+@rem you may not use this file except in compliance with the License.
+@rem You may obtain a copy of the License at
+@rem
+@rem      https://www.apache.org/licenses/LICENSE-2.0
+@rem
+@rem Unless required by applicable law or agreed to in writing, software
+@rem distributed under the License is distributed on an "AS IS" BASIS,
+@rem WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+@rem See the License for the specific language governing permissions and
+@rem limitations under the License.
+@rem
+@rem SPDX-License-Identifier: Apache-2.0
+@rem
+
+@if "%DEBUG%"=="" @echo off
+@rem ##########################################################################
+@rem
+@rem  Gradle startup script for Windows
+@rem
+@rem ##########################################################################
+
+@rem Set local scope for the variables with windows NT shell
+if "%OS%"=="Windows_NT" setlocal
+
+set DIRNAME=%~dp0
+if "%DIRNAME%"=="" set DIRNAME=.
+@rem This is normally unused
+set APP_BASE_NAME=%~n0
+set APP_HOME=%DIRNAME%
+
+@rem Resolve any "." and ".." in APP_HOME to make it shorter.
+for %%i in ("%APP_HOME%") do set APP_HOME=%%~fi
+
+@rem Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
+set DEFAULT_JVM_OPTS=-Dfile.encoding=UTF-8 "-Xmx64m" "-Xms64m"
+
+@rem Find java.exe
+if defined JAVA_HOME goto findJavaFromJavaHome
+
+set JAVA_EXE=java.exe
+%JAVA_EXE% -version >NUL 2>&1
+if %ERRORLEVEL% equ 0 goto execute
+
+echo. 1>&2
+echo ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH. 1>&2
+echo. 1>&2
+echo Please set the JAVA_HOME variable in your environment to match the 1>&2
+echo location of your Java installation. 1>&2
+
+goto fail
+
+:findJavaFromJavaHome
+set JAVA_HOME=%JAVA_HOME:"=%
+set JAVA_EXE=%JAVA_HOME%/bin/java.exe
+
+if exist "%JAVA_EXE%" goto execute
+
+echo. 1>&2
+echo ERROR: JAVA_HOME is set to an invalid directory: %JAVA_HOME% 1>&2
+echo. 1>&2
+echo Please set the JAVA_HOME variable in your environment to match the 1>&2
+echo location of your Java installation. 1>&2
+
+goto fail
+
+:execute
+@rem Setup the command line
+
+set CLASSPATH=%APP_HOME%\gradle\wrapper\gradle-wrapper.jar
+
+
+@rem Execute Gradle
+"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.gradle.appname=%APP_BASE_NAME%" -classpath "%CLASSPATH%" org.gradle.wrapper.GradleWrapperMain %*
+
+:end
+@rem End local scope for the variables with windows NT shell
+if %ERRORLEVEL% equ 0 goto mainEnd
+
+:fail
+rem Set variable GRADLE_EXIT_CONSOLE if you need the _script_ return code instead of
+rem the _cmd.exe /c_ return code!
+set EXIT_CODE=%ERRORLEVEL%
+if %EXIT_CODE% equ 0 set EXIT_CODE=1
+if not ""=="%GRADLE_EXIT_CONSOLE%" exit %EXIT_CODE%
+exit /b %EXIT_CODE%
+
+:mainEnd
+if "%OS%"=="Windows_NT" endlocal
+
+:omega
+=== END FILE: gradlew.bat ===
+
+=== FILE: settings.gradle.kts ===
+pluginManagement {
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "MessMateAI"
+include(":app")
+=== END FILE: settings.gradle.kts ===
+
+=== FILE: signing/README.md ===
+# Permanent Android signing
+
+`debug.jks` is deliberately committed as the shared development key. It prevents Gradle from generating a random `$HOME/.android/debug.keystore` on each new build machine.
+
+| Permanent fallback certificate | Fingerprint |
+| --- | --- |
+| SHA-1 | `CB:CC:98:D6:05:48:6F:43:39:EF:FB:F2:2E:CE:00:36:9C:FD:9F:BC` |
+| SHA-256 | `66:86:90:77:40:BC:8F:B3:20:B0:63:18:D3:F7:0A:E6:63:29:94:9E:DE:70:4F:DF:32:ED:B9:CE:D2:04:C1:34` |
+
+The self-signed RSA certificate uses SHA256withRSA and is valid until 10 November 2126. Its alias is `messmate-debug`; both passwords are `android`.
+
+## Behavior without GitHub Secrets
+
+When `KEYSTORE_BASE64` is absent, **both** `debug` and `release` builds use this exact `signing/debug.jks`. The workflow also runs `apksigner verify --print-certs` on both APKs and fails if either fingerprint differs from the table above.
+
+This fallback is deterministic and suitable for development. Because the development key is public, configure a private release key below before distributing a production release.
+
+## Optional private release signing
+
+To use a separate production certificate, configure all four repository Actions Secrets:
+
+| Secret | Value |
+| --- | --- |
+| `KEYSTORE_BASE64` | Base64-encoded private release keystore |
+| `KEYSTORE_PASSWORD` | Release keystore password |
+| `KEY_ALIAS` | Release private-key alias |
+| `KEY_PASSWORD` | Release private-key password |
+
+When `KEYSTORE_BASE64` is present, the workflow decodes it to `$RUNNER_TEMP/release.jks`, sets `KEYSTORE_PATH`, uses it only for release signing, and deletes it at the end of the job. Debug continues to use the permanent development key. Keep an offline backup of any production keystore and credentials; never commit them to this public repository.
+=== END FILE: signing/README.md ===

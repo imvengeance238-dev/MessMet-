@@ -1,5 +1,6 @@
 package com.messmate.ai.data.remote
 
+import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -43,9 +44,20 @@ data class AiContextDto(
 )
 
 @Serializable
+data class AiAttachmentDto(
+    val name: String,
+    val mimeType: String,
+    val textContent: String? = null,
+    val imageBase64: String? = null,
+    @kotlinx.serialization.Transient val localUri: String? = null
+)
+
+@Serializable
 data class AiChatRequestDto(
     val messages: List<AiChatMessageDto>,
-    val context: AiContextDto
+    val context: AiContextDto,
+    val attachments: List<AiAttachmentDto> = emptyList(),
+    val attachment: AiAttachmentDto? = null
 )
 
 sealed interface AiWorkerResponse {
@@ -60,7 +72,8 @@ sealed interface AiWorkerResponse {
 @Singleton
 class BanglaAiClient @Inject constructor() {
 
-    private val workerUrl = "https://messmate-ai-worker.imvengeance238.workers.dev/chat"
+    private val baseUrl = "https://messmate-ai-worker.imvengeance238.workers.dev"
+    private val workerUrl = "$baseUrl/chat"
     private val appSecret = "imvengeance238.messmate.bangla-ai"
 
     private val json = Json {
@@ -80,12 +93,18 @@ class BanglaAiClient @Inject constructor() {
 
     suspend fun sendChat(
         messages: List<AiChatMessageDto>,
-        context: AiContextDto
+        context: AiContextDto,
+        attachments: List<AiAttachmentDto> = emptyList()
     ): Result<AiWorkerResponse> = withContext(Dispatchers.IO) {
         runCatching {
             val payload = json.encodeToString(
                 AiChatRequestDto.serializer(),
-                AiChatRequestDto(messages = messages, context = context)
+                AiChatRequestDto(
+                    messages = messages,
+                    context = context,
+                    attachments = attachments,
+                    attachment = attachments.firstOrNull()
+                )
             )
             val request = Request.Builder()
                 .url(workerUrl)
@@ -144,6 +163,33 @@ class BanglaAiClient @Inject constructor() {
                 val text = root["text"]?.jsonPrimitive?.content
                     ?: "আমি ঠিক বুঝতে পারিনি, আবার বলবেন?"
                 AiWorkerResponse.Message(text = text)
+            }
+        }
+    }
+
+    suspend fun transcribeAudio(
+        audioBytes: ByteArray,
+        mimeType: String = "audio/mp4",
+        language: String = "bn"
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val b64 = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
+            val payload = kotlinx.serialization.json.buildJsonObject {
+                put("audioBase64", kotlinx.serialization.json.JsonPrimitive(b64))
+                put("mimeType", kotlinx.serialization.json.JsonPrimitive(mimeType))
+                put("language", kotlinx.serialization.json.JsonPrimitive(language))
+            }
+            val req = Request.Builder()
+                .url("$baseUrl/transcribe")
+                .header("X-MessMate-Secret", appSecret)
+                .header("Content-Type", "application/json")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) error("ভয়েস ট্রান্সক্রাইব ব্যর্থ হয়েছে (${resp.code})")
+                val obj = json.parseToJsonElement(raw).jsonObject
+                obj["text"]?.jsonPrimitive?.content?.trim().orEmpty()
             }
         }
     }

@@ -70,7 +70,8 @@ class MainViewModel @Inject constructor(
     private val roleManager: RoleManager,
     private val supabaseDataSource: SupabaseDataSource,
     private val mealRequestDao: MealRequestDao,
-    private val messagingDao: MessagingDao
+    private val messagingDao: MessagingDao,
+    private val notificationHelper: com.messmate.ai.util.NotificationHelper
 ) : ViewModel() {
 
     private var lastLiveServiceKey: String? = null
@@ -265,6 +266,14 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { settingsDataStore.setMealCutoffHour(hour) }
     }
 
+    fun setMealCutoffs(breakfastMin: Int, lunchMin: Int, dinnerMin: Int) {
+        viewModelScope.launch { settingsDataStore.setMealCutoffs(breakfastMin, lunchMin, dinnerMin) }
+    }
+
+    fun markAiSwipeHintSeen() {
+        viewModelScope.launch { settingsDataStore.setHasSeenAiSwipeHint(true) }
+    }
+
     fun setAdminPaymentNumber(number: String) {
         viewModelScope.launch { settingsDataStore.setAdminPaymentNumber(number) }
     }
@@ -311,6 +320,13 @@ class MainViewModel @Inject constructor(
             when (val res = appUpdateManager.checkForUpdateResult()) {
                 is UpdateCheckResult.UpdateAvailable -> {
                     _pendingUpdate.value = res.info
+                    if (sessionState.value.settings.notificationsEnabled) {
+                        notificationHelper.showNotification(
+                            id = ("update_" + res.info.latestVersion).hashCode(),
+                            title = if (isBangla) "নতুন আপডেট পাওয়া গেছে (v${res.info.latestVersion})" else "New Update Available (v${res.info.latestVersion})",
+                            body = if (isBangla) "নতুন ভার্সন available, অ্যাপ continue করতে latest ভার্সনটা আপডেট করুন।" else "A new version is available. Please update to the latest version to continue."
+                        )
+                    }
                 }
                 UpdateCheckResult.UpToDate -> {
                     _pendingUpdate.value = null

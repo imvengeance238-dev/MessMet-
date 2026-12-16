@@ -269,5 +269,38 @@ data class AppSettings(
     val refreshTheme: RefreshThemeMode = RefreshThemeMode.SHIMMER_WAVE,
     val navbarTheme: NavbarThemeMode = NavbarThemeMode.SPOTLIGHT_PILL,
     val mealCutoffHour: Int = 10,
+    val breakfastCutoffMinutes: Int = 7 * 60,
+    val lunchCutoffMinutes: Int = 7 * 60,
+    val dinnerCutoffMinutes: Int = 17 * 60,
+    val hasSeenAiSwipeHint: Boolean = false,
     val adminPaymentNumber: String = ""
 )
+
+fun AppSettings.cutoffMinutesFor(period: MealPeriod): Int = when (period) {
+    MealPeriod.BREAKFAST -> breakfastCutoffMinutes
+    MealPeriod.LUNCH -> lunchCutoffMinutes
+    MealPeriod.DINNER -> dinnerCutoffMinutes
+}
+
+fun formatCutoffTime(minutesFromMidnight: Int): String {
+    val clamped = minutesFromMidnight.coerceIn(0, 23 * 60 + 59)
+    val h24 = clamped / 60
+    val m = clamped % 60
+    val amPm = if (h24 < 12) "AM" else "PM"
+    val h12 = when {
+        h24 == 0 -> 12
+        h24 > 12 -> h24 - 12
+        else -> h24
+    }
+    return String.format("%d:%02d %s", h12, m, amPm)
+}
+
+fun isMealCutoffPassed(targetDateIso: String, period: MealPeriod, settings: AppSettings): Boolean {
+    val today = java.time.LocalDate.now()
+    val target = runCatching { java.time.LocalDate.parse(targetDateIso) }.getOrNull() ?: today
+    if (target.isAfter(today)) return false
+    if (target.isBefore(today)) return true
+    val now = java.time.LocalTime.now()
+    val nowMinutes = now.hour * 60 + now.minute
+    return nowMinutes >= settings.cutoffMinutesFor(period)
+}

@@ -38,6 +38,7 @@ fun AttendanceScreen(
     currentUserUid: String,
     feedback: String?,
     mealCutoffHour: Int = 10,
+    appSettings: AppSettings = AppSettings(),
     onDateChange: (String) -> Unit,
     onSetAttendance: (String, String, MealPeriod, AttendanceStatus) -> Unit,
     onCopyYesterday: () -> Unit = {},
@@ -48,6 +49,7 @@ fun AttendanceScreen(
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showCancelDialog by remember { mutableStateOf(false) }
+    var cutoffBlockedMessage by remember { mutableStateOf<String?>(null) }
     var guestTargetMember by remember { mutableStateOf<Member?>(null) }
     val glass = LocalGlassPalette.current
     val s = LocalStrings.current
@@ -94,11 +96,6 @@ fun AttendanceScreen(
                     }) { Icon(Icons.Outlined.ChevronLeft, "Previous day") }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(selectedDateIso, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            if (isBangla) "০.৫ / ১.০ / ০.৫ • কাট-অফ ${mealCutoffHour}:00" else "0.5 / 1.0 / 0.5 • Cutoff ${mealCutoffHour}:00",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isPastCutoffToday) glass.warning else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                     IconButton(
                         enabled = canGoNextDay,
@@ -321,18 +318,27 @@ fun AttendanceScreen(
     if (showCancelDialog) {
         var period by remember { mutableStateOf(MealPeriod.LUNCH) }
         var reason by remember { mutableStateOf("") }
+        val cutoffTimeText = formatCutoffTime(appSettings.cutoffMinutesFor(period))
+        val isCutoffPassed = isMealCutoffPassed(selectedDateIso, period, appSettings)
         GlassModalDialog(onDismissRequest = { showCancelDialog = false }) {
             Text(
                 if (isBangla) "মিল রিকোয়েস্ট ($selectedDateIso)" else "Meal Request ($selectedDateIso)",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
-            if (isPastCutoffToday) {
+            if (isCutoffPassed) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    if (isBangla) "সতর্কতা: কাট-অফ সময় (${mealCutoffHour}:00) পার হয়েছে — এটি Late Request হিসেবে যাবে।" else "Late Request: Past cutoff (${mealCutoffHour}:00).",
+                    if (isBangla) "কাট-অফ সময় ($cutoffTimeText) পার হয়ে গেছে — এই বেলার রিকোয়েস্ট পাঠানো যাবে না।" else "Cutoff ($cutoffTimeText) has passed for this meal.",
                     style = MaterialTheme.typography.labelMedium,
-                    color = glass.warning
+                    color = glass.negative
+                )
+            } else {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    if (isBangla) "কাট-অফ সময়: $cutoffTimeText" else "Cutoff: $cutoffTimeText",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
@@ -362,13 +368,46 @@ fun AttendanceScreen(
                     text = if (isBangla) "পাঠান" else "Submit",
                     primary = true,
                     onClick = {
-                        val finalReason = if (isPastCutoffToday && !reason.startsWith("[Late]")) "[Late] $reason".trim() else reason
-                        onSubmitCancellationRequest(selectedDateIso, period, finalReason)
-                        showCancelDialog = false
+                        if (isCutoffPassed) {
+                            showCancelDialog = false
+                            val pLabel = if (isBangla) when (period) {
+                                MealPeriod.BREAKFAST -> "সকালের"
+                                MealPeriod.LUNCH -> "দুপুরের"
+                                MealPeriod.DINNER -> "রাতের"
+                            } else period.displayName
+                            cutoffBlockedMessage = if (isBangla) {
+                                "$selectedDateIso তারিখের $pLabel মিল বন্ধের কাট-অফ সময় ($cutoffTimeText) পার হয়ে গেছে। তাই রিকোয়েস্ট অ্যাডমিনের কাছে পাঠানো যাবে না; তবে আপনি আগামীকালের মিলের জন্য রিকোয়েস্ট পাঠাতে পারবেন।"
+                            } else {
+                                "The cutoff time ($cutoffTimeText) for $pLabel on $selectedDateIso has passed. You can request for a future day instead."
+                            }
+                        } else {
+                            onSubmitCancellationRequest(selectedDateIso, period, reason.trim())
+                            showCancelDialog = false
+                        }
                     },
                     modifier = Modifier.weight(1f)
                 )
             }
+        }
+    }
+
+    if (cutoffBlockedMessage != null) {
+        GlassModalDialog(onDismissRequest = { cutoffBlockedMessage = null }) {
+            Text(
+                if (isBangla) "মিল কাট-অফ সময় পার হয়েছে" else "Meal Cutoff Passed",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = glass.negative
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(cutoffBlockedMessage!!, style = MaterialTheme.typography.bodyMedium)
+            Spacer(modifier = Modifier.height(14.dp))
+            GlassPillButton(
+                text = if (isBangla) "বুঝেছি" else "OK",
+                primary = true,
+                onClick = { cutoffBlockedMessage = null },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 
@@ -441,4 +480,3 @@ fun AttendanceScreen(
         }
     }
 }
-

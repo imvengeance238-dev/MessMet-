@@ -35,6 +35,10 @@ class SettingsDataStore @Inject constructor(
     private val navbarThemeKey = stringPreferencesKey("navbar_theme")
     private val lastSignedInUidKey = stringPreferencesKey("last_signed_in_uid")
     private val mealCutoffHourKey = intPreferencesKey("meal_cutoff_hour")
+    private val breakfastCutoffMinutesKey = intPreferencesKey("breakfast_cutoff_minutes")
+    private val lunchCutoffMinutesKey = intPreferencesKey("lunch_cutoff_minutes")
+    private val dinnerCutoffMinutesKey = intPreferencesKey("dinner_cutoff_minutes")
+    private val hasSeenAiSwipeHintKey = booleanPreferencesKey("has_seen_ai_swipe_hint")
     private val adminPaymentNumberKey = stringPreferencesKey("admin_payment_number")
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -58,6 +62,10 @@ class SettingsDataStore @Inject constructor(
                 NavbarThemeMode.valueOf(prefs[navbarThemeKey] ?: NavbarThemeMode.SPOTLIGHT_PILL.name)
             }.getOrDefault(NavbarThemeMode.SPOTLIGHT_PILL),
             mealCutoffHour = (prefs[mealCutoffHourKey] ?: 10).coerceIn(5, 22),
+            breakfastCutoffMinutes = (prefs[breakfastCutoffMinutesKey] ?: (7 * 60)).coerceIn(0, 23 * 60 + 59),
+            lunchCutoffMinutes = (prefs[lunchCutoffMinutesKey] ?: (7 * 60)).coerceIn(0, 23 * 60 + 59),
+            dinnerCutoffMinutes = (prefs[dinnerCutoffMinutesKey] ?: (17 * 60)).coerceIn(0, 23 * 60 + 59),
+            hasSeenAiSwipeHint = prefs[hasSeenAiSwipeHintKey] ?: false,
             adminPaymentNumber = prefs[adminPaymentNumberKey].orEmpty()
         )
     }
@@ -100,6 +108,18 @@ class SettingsDataStore @Inject constructor(
 
     suspend fun setMealCutoffHour(hour: Int) {
         context.dataStore.edit { it[mealCutoffHourKey] = hour.coerceIn(5, 22) }
+    }
+
+    suspend fun setMealCutoffs(breakfastMin: Int, lunchMin: Int, dinnerMin: Int) {
+        context.dataStore.edit {
+            it[breakfastCutoffMinutesKey] = breakfastMin.coerceIn(0, 23 * 60 + 59)
+            it[lunchCutoffMinutesKey] = lunchMin.coerceIn(0, 23 * 60 + 59)
+            it[dinnerCutoffMinutesKey] = dinnerMin.coerceIn(0, 23 * 60 + 59)
+        }
+    }
+
+    suspend fun setHasSeenAiSwipeHint(seen: Boolean) {
+        context.dataStore.edit { it[hasSeenAiSwipeHintKey] = seen }
     }
 
     suspend fun setAdminPaymentNumber(number: String) {

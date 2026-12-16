@@ -467,3 +467,25 @@ fun AuditLogEntity.toDomain() = AuditLog(
 fun AuditLog.toEntity() = AuditLogEntity(
     id, messId, actorUid, actorName, actionType, entityType, entityId, summary, timestamp
 )
+
+
+@Entity(tableName = "ai_chat_sessions")
+data class AiChatSessionEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "ai_chat_messages",
+    indices = [Index("sessionId")]
+)
+data class AiChatMessageEntity(
+    @PrimaryKey val id: String,
+    val sessionId: String,
+    val isUser: Boolean,
+    val text: String,
+    val attachmentNames: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)

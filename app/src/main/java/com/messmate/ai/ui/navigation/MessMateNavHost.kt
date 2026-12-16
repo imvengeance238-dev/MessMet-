@@ -953,8 +953,13 @@ private fun AuthenticatedMainScaffold(
                     val aiUiState by vm.uiState.collectAsStateWithLifecycle()
                     val members by remember(messId) { membersVm.observeAllMembers(messId) }.collectAsStateWithLifecycle(emptyList())
 
+                    LaunchedEffect(userUid) {
+                        vm.loadSessions(userUid)
+                    }
+
                     AiCommandParserScreen(
                         isAdmin = isAdmin,
+                        currentUserUid = userUid,
                         uiState = aiUiState,
                         onSendMessage = { msg ->
                             vm.sendMessage(
@@ -979,6 +984,12 @@ private fun AuthenticatedMainScaffold(
                         },
                         onCancelTool = vm::cancelPendingTool,
                         onNewChat = vm::startNewChat,
+                        onOpenSession = { sid -> vm.openSession(userUid, sid) },
+                        onDeleteSession = { sid -> vm.deleteSession(userUid, sid) },
+                        onAttachFile = { name, mime, bytes -> vm.attachFile(userUid, name, mime, bytes) },
+                        onRemoveAttachment = vm::removePendingAttachment,
+                        onOpenAttachment = { att, onReady -> vm.openAttachment(context, userUid, att, onReady) },
+                        onTranscribeVoice = { bytes, mime, onReady -> vm.transcribeVoice(bytes, mime, onReady) },
                         onDismissError = vm::dismissError
                     )
                 }

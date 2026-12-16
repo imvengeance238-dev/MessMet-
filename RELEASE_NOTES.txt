@@ -1,7 +1,6 @@
-MessMate AI v2.0.29 (Kotlin Release)
-- Clean, stable Kotlin/Jetpack Compose release ready for production
-- 90Hz/120Hz high refresh rate & silky one-time Liquid Glass card rise (no repeat bounce)
-- Zero-flash tab switching with hoisted shared tab ViewModels
-- Keyboard-safe Bangla AI & Messages pill input bar
-- Bangla AI Admin barrier (Admins toggle meals directly via set_meal, no self-requests)
-- Persistent notification deduplication across FCM, Realtime, and Sync
+MessMate AI v2.0.43 (Kotlin Release - Phase 1 AI Chat UX)
+- Full-width borderless Bangla AI responses with smooth word-by-word rolling reveal
+- 3D multi-orientation 3-dot animated thinking indicator
+- In-place Retry / Shorter / Longer response regeneration without duplicating user prompts
+- Sent message attachment boxes with tap-to-preview (no raw filename prefix)
+- Upgraded AI backend token limit & Markdown headline formatting

@@ -284,3 +284,24 @@ interface PendingSyncDao {
     suspend fun deleteOperation(operationId: String)
 }
 
+
+@Dao
+interface AiChatDao {
+    @Query("SELECT * FROM ai_chat_sessions ORDER BY updatedAt DESC")
+    fun observeSessions(): Flow<List<AiChatSessionEntity>>
+
+    @Query("SELECT * FROM ai_chat_messages WHERE sessionId = :sessionId ORDER BY createdAt ASC")
+    suspend fun getMessagesForSession(sessionId: String): List<AiChatMessageEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSession(session: AiChatSessionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMessage(message: AiChatMessageEntity)
+
+    @Query("DELETE FROM ai_chat_messages WHERE sessionId = :sessionId")
+    suspend fun deleteMessagesForSession(sessionId: String)
+
+    @Query("DELETE FROM ai_chat_sessions WHERE id = :sessionId")
+    suspend fun deleteSession(sessionId: String)
+}
