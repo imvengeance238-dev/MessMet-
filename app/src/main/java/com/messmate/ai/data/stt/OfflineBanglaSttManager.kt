@@ -185,6 +185,7 @@ object OfflineBanglaSttManager {
                     "মডেল এক্সট্রাক্ট হয়েছে কিন্তু প্রয়োজনীয় ফাইল পাওয়া যায়নি।"
                 }
                 refreshState(context)
+                Unit
             }.onFailure { err ->
                 runCatching { tmpArchive.delete() }
                 _state.value = OfflineSttModelState.Error(
