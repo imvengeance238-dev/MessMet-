@@ -33,7 +33,7 @@ sealed interface OfflineSttModelState {
 
 object OfflineBanglaSttManager {
     private const val MODEL_ARCHIVE_URL =
-        "https://www.google.com/search?q=https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-bn-vosk-2026-02-09.tar.bz2"
+        "https://github.com/imvengeance238-dev/messmate-models/releases/download/stt-bn-v1/sherpa-onnx-streaming-zipformer-bn-vosk-2026-02-09.tar.bz2"
     private const val MODEL_FOLDER_NAME = "bn_zipformer_v1"
     private const val APPROX_SIZE_MB = 83f
 
@@ -216,7 +216,6 @@ object OfflineBanglaSttManager {
                     "মডেল এক্সট্রাক্ট হয়েছে কিন্তু প্রয়োজনীয় ফাইল পাওয়া যায়নি।"
                 }
                 refreshState(context)
-                Unit
             }.onFailure { err ->
                 _state.value = OfflineSttModelState.Error(
                     err.localizedMessage ?: "অফলাইন বাংলা মডেল ডাউনলোড করা যায়নি।"
