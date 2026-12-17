@@ -1063,7 +1063,7 @@ private fun ThreeDot3DThinkingIndicator(modifier: Modifier = Modifier) {
                                 rotationY = animX * 1.8f
                                 rotationZ = rotZ
                                 cameraDistance = 12f * density
-                                alpha = targetAlpha
+                                this.alpha = targetAlpha
                             }
                             .size(10.dp)
                             .clip(CircleShape)
@@ -1138,7 +1138,7 @@ private fun LiquidGlassVoiceIndicator(
 
     val mins = elapsedSeconds / 60
     val secs = elapsedSeconds % 60
-    val timerText = String.format("%d:%02d", mins, secs)
+    val timerText = String.format(Locale.US, "%d:%02d", mins, secs)
     val primary = MaterialTheme.colorScheme.primary
     val accentCyan = Color(0xFF38BDF8)
     val accentRed = Color(0xFFEF4444)
@@ -1173,7 +1173,7 @@ private fun LiquidGlassVoiceIndicator(
                             val s = 0.85f + dotPulse * 0.35f
                             scaleX = s
                             scaleY = s
-                            alpha = dotPulse
+                            this.alpha = dotPulse
                         }
                         .clip(CircleShape)
                         .background(accentRed)
@@ -1653,7 +1653,7 @@ fun AiCommandParserScreen(
 
             val needsLeadingSpace = prefix.isNotEmpty() &&
                 !prefix.last().isWhitespace() &&
-                prefix.last() !in listOf('(', '[', '{', '"', ''')
+                prefix.last() !in listOf('(', '[', '{', '"', '\'')
             val needsTrailingSpace = suffix.isNotEmpty() &&
                 !suffix.first().isWhitespace() &&
                 suffix.first() !in listOf('।', ',', '?', '!', '.', ':', ';', ')', ']', '}')
