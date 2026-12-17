@@ -1,4 +1,7 @@
-MessMate v2.0.49 (Build 51 - Kotlin Release)
-- Liquid Glass Offline STT Download Card: Replaced basic AlertDialog with frosted translucent glass card, blurred backdrop, glowing progress bar & rubbery spring pop
-- HTTP Range Auto-Resume & Retry: Offline Bangla model downloads automatically resume from partial progress on network hiccups
-- Global LiquidGlassPopupMenu: Replaced opaque DropdownMenus (Preview 3-dot menu & AI Retry/Shorter/Longer menu) with translucent frosted glass popups and rubbery bouncy spring open animation
+MessMate v2.0.51 (Build 53)
+- Smart Bangla Voice Punctuation: Auto-inserts Bangla dari (।), question mark (?), and gentle clause commas, plus spoken commands (দাঁড়ি, প্রশ্নবোধক, কমা, বিস্ময়সূচক)
+- Cursor-Aware Voice Insertion: Voice transcripts insert cleanly at the saved cursor/selection position with smart spacing instead of jumping to the end
+- Liquid Glass Voice Typing Indicator: Replaced plain listening text with a frosted translucent pill featuring live mic amplitude-reactive 7-bar waveform, pulsing dot, timer, Stop button & transcribing shimmer
+- Always Open Home on Cold Start: Removed last_route SharedPreferences restoration so clearing recents always launches on Home, while warm resumes keep your current screen
+- Multi-Orientation 3D Thinking Indicator: Cycles 4 animated 3D modes (tilted orbit, voice wave jump, elastic stretch/collapse pills, Lissajous helix) with typewriter thought phrases and elastic trailing dots
+- Animated AI Chat Side Menu: Added translucent frosted drawer styling, staggered spring slide/scale/fade entrance, rotating menu icon, and depth parallax/corner clipping on the main chat canvas

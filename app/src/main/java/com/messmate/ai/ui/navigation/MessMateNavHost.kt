@@ -295,27 +295,11 @@ private fun AuthenticatedMainScaffold(
     val isRefreshing by mainViewModel.isRefreshing.collectAsStateWithLifecycle()
     val ptrState = rememberPullToRefreshState()
     val updateCheckMessage by mainViewModel.updateCheckMessage.collectAsStateWithLifecycle()
+    // Always start on Home ("dashboard") on a fresh cold launch (when cleared from recents).
+    // Warm resumes from the recent-tasks list keep the active in-memory screen automatically.
     val navPrefs = remember { context.getSharedPreferences("messmate_nav_state", Context.MODE_PRIVATE) }
-    val savedStartRoute = remember {
-        navPrefs.getString("last_route", "dashboard")
-            ?.takeIf { it in setOf("dashboard", "attendance", "market", "bills", "messages") }
-            ?: "dashboard"
-    }
-
     LaunchedEffect(Unit) {
-        if (savedStartRoute != "dashboard") {
-            navController.navigate(savedStartRoute) {
-                popUpTo("dashboard") { saveState = true }
-                launchSingleTop = true
-                restoreState = true
-            }
-        }
-    }
-
-    LaunchedEffect(currentRoute) {
-        if (currentRoute in setOf("dashboard", "attendance", "market", "bills", "messages")) {
-            navPrefs.edit().putString("last_route", currentRoute).apply()
-        }
+        navPrefs.edit().remove("last_route").apply()
     }
 
     LaunchedEffect(updateCheckMessage) {
@@ -683,7 +667,7 @@ private fun AuthenticatedMainScaffold(
                                     scaleX = bouncePulse.value
                                     scaleY = bouncePulse.value
                                 }
-                                .elasticLiquidTouch(maxDragDp = 16f)
+                                .elasticLiquidTouch(maxDragDp = 16f, cancelOnScroll = false)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 androidx.compose.foundation.Canvas(modifier = Modifier.size(22.dp)) {
@@ -1238,7 +1222,7 @@ private fun AuthenticatedMainScaffold(
                                 userUid = userUid,
                                 userName = userName,
                                 isAdmin = isAdmin,
-                                activeMonth = monthKey,
+                                activeMonth = session.activeMonth,
                                 language = session.settings.language,
                                 members = members
                             )
