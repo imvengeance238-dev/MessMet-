@@ -1,5 +1,4 @@
-MessMate v2.0.52 (Build 54)
-- True Floating AI Composer & Voice Pill: Chat messages now scroll smoothly behind the translucent Liquid Glass voice waveform pill, prompt box, attach button, and send/stop buttons with zero horizontal cutoff
-- Clean Voice Recording UX: Removed duplicate red Stop button inside the prompt box while recording (keeps only the floating pill's Stop button)
-- Friendly Floating Notice Pill: Replaced the scary full-width red inline error box with a subtle, auto-dismissing frosted amber info pill that floats below the header without shifting the chat
-- Borderless 3D Thinking Indicator: Removed the outer card/box around the multi-orientation 3D thinking animation so it floats directly on the chat canvas like AI replies
+MessMate v2.0.53 (Build 55)
+- Smooth Sidebar Open/Close Animation: Eliminated the 1-frame snap/jump caused by drawerProgress threshold clamping and matched exact 292.dp sheet width with eased parallax
+- Truly Floating Top AI Header: Menu button, Bangla AI title badge, and New Chat pill now float in translucent Liquid Glass pills directly over scrolling chat messages
+- Seamless Top Edge Blend: Added a soft vertical gradient fade so scrolling messages blend cleanly without a harsh horizontal line at the top

@@ -1697,9 +1697,13 @@ fun AiCommandParserScreen(
 
 
     Box(modifier = Modifier.fillMaxSize()) {
+    val drawerWidthPx = with(LocalDensity.current) { 292.dp.toPx() }
     val drawerProgress = drawerState.currentOffset.let { off ->
-        val raw = if (off.isNaN()) 0f else (1f - (kotlin.math.abs(off) / with(LocalDensity.current) { 300.dp.toPx() })).coerceIn(0f, 1f)
-        if (drawerState.isOpen && raw < 0.05f) 1f else raw
+        if (off.isNaN()) {
+            if (drawerState.targetValue == DrawerValue.Open) 1f else 0f
+        } else {
+            (1f - (kotlin.math.abs(off) / drawerWidthPx)).coerceIn(0f, 1f)
+        }
     }
     ModalNavigationDrawer(
         modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier,
@@ -1841,18 +1845,19 @@ fun AiCommandParserScreen(
             }
         }
     ) {
-        val canvasCorner = (drawerProgress * 28f).dp
+        val easedCanvas = FastOutSlowInEasing.transform(drawerProgress)
+        val canvasCorner = (easedCanvas * 26f).dp
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val s = 1f - (drawerProgress * 0.065f)
+                    val s = 1f - (easedCanvas * 0.06f)
                     scaleX = s
                     scaleY = s
-                    translationX = drawerProgress * 44f * density
+                    translationX = easedCanvas * 42f * density
                     shape = RoundedCornerShape(canvasCorner)
-                    clip = drawerProgress > 0.01f
-                    shadowElevation = drawerProgress * 18f * density
+                    clip = easedCanvas > 0.001f
+                    shadowElevation = easedCanvas * 16f * density
                 }
         ) {
         Column(
@@ -1861,71 +1866,7 @@ fun AiCommandParserScreen(
                 .padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Dedicated clean AI chat header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                IconButton(
-                    onClick = {
-                        dismissInputAndCollapse()
-                        scope.launch { drawerState.open() }
-                    },
-                    modifier = Modifier.size(38.dp).elasticLiquidTouch(maxDragDp = 10f, cancelOnScroll = false)
-                ) {
-                    Icon(
-                        Icons.Outlined.Menu,
-                        contentDescription = "Chat History",
-                        modifier = Modifier.graphicsLayer {
-                            rotationZ = drawerProgress * 90f
-                            val s = 1f - drawerProgress * 0.08f
-                            scaleX = s
-                            scaleY = s
-                        }
-                    )
-                }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    BanglaAiLogo(size = 30.dp)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text("বাংলা এআই", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(glass.positive)
-                        )
-                    }
-                }
-
-                Surface(
-                    onClick = {
-                        dismissInputAndCollapse()
-                        onNewChat()
-                    },
-                    shape = RoundedCornerShape(50),
-                    color = glass.glassSurfaceElevated,
-                    border = BorderStroke(1.dp, glass.glassBorderTop)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(Icons.Outlined.EditNote, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text("নতুন", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
 
             LaunchedEffect(uiState.errorMessage) {
                 if (uiState.errorMessage != null) {
@@ -1985,7 +1926,7 @@ fun AiCommandParserScreen(
                         .fillMaxWidth()
                         .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
+                    contentPadding = PaddingValues(top = 64.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
                 ) {
                     item {
                         Column(
@@ -2035,7 +1976,7 @@ fun AiCommandParserScreen(
                         .fillMaxSize()
                         .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(top = 6.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
+                    contentPadding = PaddingValues(top = 64.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
                 ) {
                     items(uiState.messages, key = { it.id }) { msg ->
                         Column(
@@ -2429,6 +2370,101 @@ fun AiCommandParserScreen(
                 }
             }
 
+        // Subtle seamless top edge blend (removes hard horizontal seam under status bar)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(22.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(glass.backdropTop.copy(alpha = 0.55f), Color.Transparent)
+                    )
+                )
+        )
+
+        // Truly floating Liquid Glass top header (menu, AI title, new chat pill float OVER scrolling messages)
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 14.dp, top = 8.dp)
+                .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                onClick = {
+                    dismissInputAndCollapse()
+                    scope.launch { drawerState.open() }
+                },
+                shape = CircleShape,
+                color = glass.glassSurfaceElevated.copy(alpha = 0.58f),
+                border = BorderStroke(1.dp, glass.glassBorderTop.copy(alpha = 0.72f)),
+                modifier = Modifier
+                    .size(40.dp)
+                    .elasticLiquidTouch(maxDragDp = 10f, cancelOnScroll = false)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Outlined.Menu,
+                        contentDescription = "Chat History",
+                        modifier = Modifier.size(20.dp).graphicsLayer {
+                            rotationZ = drawerProgress * 90f
+                            val s = 1f - drawerProgress * 0.08f
+                            scaleX = s
+                            scaleY = s
+                        }
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = glass.glassSurfaceElevated.copy(alpha = 0.58f),
+                border = BorderStroke(1.dp, glass.glassBorderTop.copy(alpha = 0.72f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BanglaAiLogo(size = 26.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text("বাংলা এআই", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(glass.positive)
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                onClick = {
+                    dismissInputAndCollapse()
+                    onNewChat()
+                },
+                shape = RoundedCornerShape(50),
+                color = glass.glassSurfaceElevated.copy(alpha = 0.58f),
+                border = BorderStroke(1.dp, glass.glassBorderTop.copy(alpha = 0.72f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Outlined.EditNote, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text("নতুন", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
         // Gentle floating Liquid Glass warning/info notice pill (never pushes chat down or looks like a scary crash)
         AnimatedVisibility(
             visible = uiState.errorMessage != null,
@@ -2439,7 +2475,7 @@ fun AiCommandParserScreen(
             exit = fadeOut(tween(150)) + slideOutVertically(targetOffsetY = { -it / 2 }),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 56.dp, start = 20.dp, end = 20.dp)
+                .padding(top = 62.dp, start = 20.dp, end = 20.dp)
         ) {
             val msgText = uiState.errorMessage.orEmpty()
             val warmAmber = Color(0xFFF59E0B)
