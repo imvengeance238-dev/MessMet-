@@ -1,6 +1,7 @@
 package com.messmate.ai.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
@@ -98,7 +99,6 @@ import java.io.File
 
 import androidx.compose.ui.platform.LocalContext
 import com.messmate.ai.data.remote.AiAttachmentDto
-import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1090,6 +1090,7 @@ private fun formatInlineBold(input: String): AnnotatedString {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AiCommandParserScreen(
     isAdmin: Boolean,
