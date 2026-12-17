@@ -1,4 +1,3 @@
-MessMate v2.0.53 (Build 55)
-- Smooth Sidebar Open/Close Animation: Eliminated the 1-frame snap/jump caused by drawerProgress threshold clamping and matched exact 292.dp sheet width with eased parallax
-- Truly Floating Top AI Header: Menu button, Bangla AI title badge, and New Chat pill now float in translucent Liquid Glass pills directly over scrolling chat messages
-- Seamless Top Edge Blend: Added a soft vertical gradient fade so scrolling messages blend cleanly without a harsh horizontal line at the top
+MessMate v2.0.54 (Build 56)
+- Floating Uploaded Files Above Composer: Moved attached files LazyRow into the floating bottom stack so files float cleanly above the prompt box and below/separate from the voice waveform pill with zero overlap
+- Removed Narrow Side Clipping Borders: Made both the chat message area and horizontal attachment strip edge-to-edge (horizontal spacing moved into contentPadding) so nothing is clipped along the left or right edges
