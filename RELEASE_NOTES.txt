@@ -1,8 +1,4 @@
-MessMate v2.0.47 (Build 49 - Kotlin Release)
-- Long Prompt Auto .txt: Raised threshold to 200 chars, named "pasted text", removed empty bubble underneath
-- Clean Preview Dialog: Centered title, removed decorative left dots, added top-right 3-dot menu (Copy / Download .txt / Share)
-- Markdown Headings & Dividers: Proper rendering for ####/#####/###### headings & horizontal dividers
-- Sleek Stop Button: Glassmorphic dark pill with glowing teal border and crisp white rounded square
-- Unmistakable Smooth Fade-In: GPU fade-in + subtle lift/scale once per fresh response (no replay)
-- Sidebar Depth Transition: Animated scale, parallax shift, rounded corners & dim scrim when opening Recent Chats
-- Worker v1.4.0: Proactive Dynamic UI selection & cleaner emoji-free professional headings
+MessMate v2.0.48 (Build 50 - Kotlin Release)
+- Offline Bangla Voice STT (Sherpa-ONNX): Replaced online STT with on-demand downloadable Bengali Zipformer2 ONNX model (~83 MB)
+- Zero APK bloat: Model downloads only when the user taps the mic button for the first time, with live MB/percentage progress bar
+- 100% Free Forever: Works fully offline with no API keys, no cards, and no daily limits

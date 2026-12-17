@@ -20,8 +20,11 @@ android {
         applicationId = "com.messmate.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 49
-        versionName = "2.0.47"
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+        versionCode = 50
+        versionName = "2.0.48"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -157,6 +160,8 @@ dependencies {
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.coil.compose)
+    implementation("com.github.k2-fsa:sherpa-onnx:v1.13.0")
+    implementation("org.apache.commons:commons-compress:1.27.1")
     implementation(libs.firebase.messaging)
 
     debugImplementation(libs.androidx.compose.ui.tooling)

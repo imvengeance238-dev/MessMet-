@@ -1,7 +1,6 @@
 package com.messmate.ai.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
@@ -25,6 +24,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import com.messmate.ai.BuildConfig
+import com.messmate.ai.data.stt.OfflineBanglaSttManager
+import com.messmate.ai.data.stt.OfflineSttModelState
 import com.messmate.ai.data.update.AppUpdateInfo
 import android.Manifest
 import android.content.Intent
@@ -1179,6 +1180,11 @@ fun AiCommandParserScreen(
     }
 
     var isRecordingVoice by remember { mutableStateOf(false) }
+    var showOfflineSttDialog by remember { mutableStateOf(false) }
+    val offlineSttState by OfflineBanglaSttManager.state.collectAsState()
+    LaunchedEffect(Unit) {
+        OfflineBanglaSttManager.refreshState(context)
+    }
     var audioRecordRef by remember { mutableStateOf<AudioRecord?>(null) }
     val recordingActiveFlag = remember { AtomicBoolean(false) }
     var pcmBufferStream by remember { mutableStateOf<ByteArrayOutputStream?>(null) }
@@ -1245,6 +1251,10 @@ fun AiCommandParserScreen(
 
     @Suppress("MissingPermission")
     fun startVoiceRecording() {
+        if (!OfflineBanglaSttManager.isModelReady(context)) {
+            showOfflineSttDialog = true
+            return
+        }
         runCatching {
             val sampleRate = 16000
             val minBuf = AudioRecord.getMinBufferSize(
@@ -2508,6 +2518,94 @@ fun AiCommandParserScreen(
     }
 
     // Free Select Text Dialog
+    if (showOfflineSttDialog) {
+        val st = offlineSttState
+        val isBusy = st is OfflineSttModelState.Downloading || st is OfflineSttModelState.Extracting
+        AlertDialog(
+            onDismissRequest = { if (!isBusy) showOfflineSttDialog = false },
+            containerColor = Color(0xFF0E1B22),
+            title = {
+                Text(
+                    "অফলাইন বাংলা ভয়েস মডেল",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    when (st) {
+                        is OfflineSttModelState.Downloading -> {
+                            Text(
+                                "ডাউনলোড হচ্ছে: ${"%.1f".format(st.downloadedMb)} MB / ${"%.1f".format(st.totalMb)} MB",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.85f)
+                            )
+                            LinearProgressIndicator(
+                                progress = { st.progress },
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
+                            )
+                            Text(
+                                "${(st.progress * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        OfflineSttModelState.Extracting -> {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                Text("মডেল সেটআপ করা হচ্ছে...", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                            }
+                        }
+                        is OfflineSttModelState.Ready -> {
+                            Text(
+                                "মডেল প্রস্তুত (${"%.1f".format(st.sizeMb)} MB)। এখন ইন্টারনেট ছাড়াই বাংলা ভয়েস ব্যবহার করতে পারবেন।",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF10B981)
+                            )
+                        }
+                        is OfflineSttModelState.Error -> {
+                            Text(st.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                        OfflineSttModelState.NotDownloaded -> {
+                            Text(
+                                "বাংলা ভয়েস টাইপিং চালু করতে একবার প্রায় ৮৩ MB অফলাইন মডেল ডাউনলোড করতে হবে। অ্যাপের সাইজ বাড়বে না, আর ডাউনলোডের পর আজীবন ১০০% ফ্রি ও ইন্টারনেট ছাড়া কাজ করবে।",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.88f)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                when (st) {
+                    is OfflineSttModelState.Ready -> {
+                        TextButton(onClick = { showOfflineSttDialog = false }) { Text("ঠিক আছে") }
+                    }
+                    is OfflineSttModelState.Downloading, OfflineSttModelState.Extracting -> Unit
+                    else -> {
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    OfflineBanglaSttManager.downloadAndInstall(context)
+                                }
+                            }
+                        ) {
+                            Text("ডাউনলোড করুন (~83 MB)", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                if (!isBusy) {
+                    TextButton(onClick = { showOfflineSttDialog = false }) {
+                        Text(if (st is OfflineSttModelState.Ready) "বন্ধ করুন" else "পরে")
+                    }
+                }
+            }
+        )
+    }
+
     if (selectTextContent != null) {
         val txt = selectTextContent!!
         Box(

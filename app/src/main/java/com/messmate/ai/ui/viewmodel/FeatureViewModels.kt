@@ -1,6 +1,7 @@
 package com.messmate.ai.ui.viewmodel
 
 import android.content.Context
+import com.messmate.ai.data.stt.OfflineBanglaSttManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
@@ -671,6 +672,7 @@ data class BanglaAiUiState(
 
 @HiltViewModel
 class AiParserViewModel @Inject constructor(
+    @ApplicationContext private val appContext: android.content.Context,
     private val banglaAiClient: BanglaAiClient,
     private val messRepository: MessRepository,
     private val operationsRepository: OperationsRepository,
@@ -859,8 +861,7 @@ class AiParserViewModel @Inject constructor(
         if (audioBytes.isEmpty() || _uiState.value.isTranscribingVoice) return
         _uiState.update { it.copy(isTranscribingVoice = true, errorMessage = null) }
         viewModelScope.launch {
-            val sttLang = if (language == AppLanguage.ENGLISH) "en" else "bn"
-            banglaAiClient.transcribeAudio(audioBytes, language = sttLang, mimeType = "audio/wav")
+            OfflineBanglaSttManager.transcribeWavOrPcm(appContext, audioBytes)
                 .onSuccess { text ->
                     _uiState.update {
                         it.copy(
@@ -1084,7 +1085,8 @@ class AiParserViewModel @Inject constructor(
             text = displayPrompt,
             rawPrompt = clean,
             attachments = updatedAtts,
-            isFailed = false
+            isError = false,
+            errorText = null
         )
 
         // Replace target bubble IN PLACE and drop subsequent messages belonging to old prompt
@@ -1120,7 +1122,7 @@ class AiParserViewModel @Inject constructor(
                             isUser = b.isUser,
                             text = if (b.isUser) b.rawPrompt.ifBlank { b.text } else b.text,
                             attachmentNames = if (b.id == updatedBubble.id) encodedAtts else if (b.isUser) encodeAttachments(b.attachments) else "",
-                            createdAt = now - (kept.size - idx) * 10L
+                            timestamp = now - (kept.size - idx) * 10L
                         )
                     )
                 }
