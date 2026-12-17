@@ -2329,7 +2329,10 @@ fun AiCommandParserScreen(
             }
 
             // Bottom Morphing Liquid Capsule -> Bouncy Collapse & Side-Ball Tuck + Dynamic Height Tracking
-            val isExpanded = isCapsuleExpanded || isInputFocused || showAttachMenu
+        }
+
+        // Capsule expansion state & animations scoped to the outer Box so the floating bottom Column can read them
+        val isExpanded = isCapsuleExpanded || isInputFocused || showAttachMenu
             val scopeCap = rememberCoroutineScope()
             val widthProgress = remember { Animatable(if (isExpanded) 1f else 0f) }
             val boxScaleX = remember { Animatable(1f) }
@@ -2425,8 +2428,6 @@ fun AiCommandParserScreen(
                     expandCapsule()
                 }
             }
-
-        }
 
         // Gentle floating Liquid Glass warning/info notice pill (never pushes chat down or looks like a scary crash)
         AnimatedVisibility(
