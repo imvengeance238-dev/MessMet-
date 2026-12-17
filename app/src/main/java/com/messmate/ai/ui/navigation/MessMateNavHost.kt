@@ -507,7 +507,7 @@ private fun AuthenticatedMainScaffold(
             },
             bottomBar = {
                 val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-                if (!imeVisible && currentRoute != "ai_parser") {
+                if (!imeVisible && currentRoute != "ai_parser" && currentRoute != "settings") {
                     val glass = LocalGlassPalette.current
                     val primaryCol = MaterialTheme.colorScheme.primary
                     val navigateToTab: (String) -> Unit = { targetRoute ->
@@ -650,13 +650,25 @@ private fun AuthenticatedMainScaffold(
                             }
                         }
 
-                        val homePlusRot by animateFloatAsState(
-                            targetValue = if (showQuickMenu) 45f else 0f,
-                            animationSpec = spring(dampingRatio = 0.52f, stiffness = 440f),
-                            label = "homePlusRot"
+                        val morphProgress by animateFloatAsState(
+                            targetValue = if (showQuickMenu) 1f else 0f,
+                            animationSpec = spring(dampingRatio = 0.58f, stiffness = 360f),
+                            label = "fabMorph"
                         )
+                        val bouncePulse = remember { androidx.compose.animation.core.Animatable(1f) }
+                        val navFabScope = rememberCoroutineScope()
+                        val fabTint = if (showQuickMenu) primaryCol else MaterialTheme.colorScheme.onSurface
                         Surface(
-                            onClick = { showQuickMenu = !showQuickMenu },
+                            onClick = {
+                                showQuickMenu = !showQuickMenu
+                                navFabScope.launch {
+                                    bouncePulse.snapTo(0.84f)
+                                    bouncePulse.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = spring(dampingRatio = 0.45f, stiffness = 420f)
+                                    )
+                                }
+                            },
                             shape = CircleShape,
                             color = if (showQuickMenu) primaryCol.copy(alpha = 0.24f) else glass.glassSurfaceElevated.copy(alpha = 0.90f),
                             border = BorderStroke(
@@ -667,15 +679,76 @@ private fun AuthenticatedMainScaffold(
                             ),
                             modifier = Modifier
                                 .size(54.dp)
+                                .graphicsLayer {
+                                    scaleX = bouncePulse.value
+                                    scaleY = bouncePulse.value
+                                }
                                 .elasticLiquidTouch(maxDragDp = 16f)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Outlined.Add,
-                                    contentDescription = s.quickActions,
-                                    tint = if (showQuickMenu) primaryCol else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(24.dp).rotate(homePlusRot)
-                                )
+                                androidx.compose.foundation.Canvas(modifier = Modifier.size(22.dp)) {
+                                    val w = size.width
+                                    val h = size.height
+                                    val cx = w / 2f
+                                    val cy = h / 2f
+                                    val p = morphProgress.coerceIn(0f, 1f)
+                                    // Mid-transition outward spread peak (0 -> 1 -> 0)
+                                    val spread = kotlin.math.sin(p * kotlin.math.PI).toFloat()
+                                    val strokeW = 2.4.dp.toPx()
+                                    val halfLen = w * 0.40f
+                                    val cap = androidx.compose.ui.graphics.StrokeCap.Round
+
+                                    if (p < 0.5f) {
+                                        val k = p * 2f
+                                        val gap = h * (0.28f + 0.16f * spread)
+                                        val sideAlpha = (1f - k).coerceIn(0f, 1f)
+                                        // Top line spreads upward & fades
+                                        drawLine(
+                                            color = fabTint.copy(alpha = sideAlpha),
+                                            start = androidx.compose.ui.geometry.Offset(cx - halfLen * (1f + 0.20f * spread), cy - gap),
+                                            end = androidx.compose.ui.geometry.Offset(cx + halfLen * (1f + 0.20f * spread), cy - gap),
+                                            strokeWidth = strokeW,
+                                            cap = cap
+                                        )
+                                        // Middle line stays centered
+                                        drawLine(
+                                            color = fabTint,
+                                            start = androidx.compose.ui.geometry.Offset(cx - halfLen, cy),
+                                            end = androidx.compose.ui.geometry.Offset(cx + halfLen, cy),
+                                            strokeWidth = strokeW,
+                                            cap = cap
+                                        )
+                                        // Bottom line spreads downward & fades
+                                        drawLine(
+                                            color = fabTint.copy(alpha = sideAlpha),
+                                            start = androidx.compose.ui.geometry.Offset(cx - halfLen * (1f + 0.20f * spread), cy + gap),
+                                            end = androidx.compose.ui.geometry.Offset(cx + halfLen * (1f + 0.20f * spread), cy + gap),
+                                            strokeWidth = strokeW,
+                                            cap = cap
+                                        )
+                                    } else {
+                                        val k = (p - 0.5f) * 2f
+                                        val d = halfLen * (0.86f + 0.24f * spread)
+                                        val a = (k * 1.1f).coerceIn(0f, 1f)
+                                        val offsetSpread = 3.dp.toPx() * spread
+                                        // Diagonal 1 of Cross
+                                        drawLine(
+                                            color = fabTint.copy(alpha = a),
+                                            start = androidx.compose.ui.geometry.Offset(cx - d - offsetSpread, cy - d - offsetSpread),
+                                            end = androidx.compose.ui.geometry.Offset(cx + d + offsetSpread, cy + d + offsetSpread),
+                                            strokeWidth = strokeW,
+                                            cap = cap
+                                        )
+                                        // Diagonal 2 of Cross
+                                        drawLine(
+                                            color = fabTint.copy(alpha = a),
+                                            start = androidx.compose.ui.geometry.Offset(cx + d + offsetSpread, cy - d - offsetSpread),
+                                            end = androidx.compose.ui.geometry.Offset(cx - d - offsetSpread, cy + d + offsetSpread),
+                                            strokeWidth = strokeW,
+                                            cap = cap
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1156,7 +1229,22 @@ private fun AuthenticatedMainScaffold(
                         onRetryMessage = vm::retryFailedMessage,
                         onRewriteResponse = vm::rewriteAiResponse,
                         onTranscribeAudio = { bytes -> vm.transcribeVoiceAudio(bytes, session.settings.language) },
-                        onConsumeTranscribedText = vm::consumeTranscribedText
+                        onConsumeTranscribedText = vm::consumeTranscribedText,
+                        onEditAndResend = { bubbleId, newText ->
+                            vm.editAndResendMessage(
+                                bubbleId = bubbleId,
+                                newText = newText,
+                                messId = messId,
+                                userUid = userUid,
+                                userName = userName,
+                                isAdmin = isAdmin,
+                                activeMonth = session.activeMonth,
+                                language = session.settings.language,
+                                members = members
+                            )
+                        },
+                        onStopGeneration = vm::stopGeneration,
+                        onMarkMessageAnimated = vm::markMessageAnimated
                     )
                 }
 

@@ -1,6 +1,11 @@
-MessMate v2.0.45 (Build 47 - Kotlin Release)
-- Phase 3 Dynamic AI UI: Checklists (persistent), Comparison Tables, Bar/Line Charts, Flowcharts, Timelines, Summary Cards & Accordions
-- Bangla AI Header Alignment: Removed duplicate top status bar spacing
-- Drawer Swipe Fix: Recent Chats drawer opens only on intentional left-edge swipes
-- Notification Badge Fix: Viewing notifications marks them as read and clears Home badge
-- Voice Transcriber Upgrade: Lossless 16kHz PCM WAV recording + Deepgram Nova-3 multilingual STT (Bangla + English)
+MessMate v2.0.46 (Build 48 - Kotlin Release)
+- Voice STT Fix: Bangla/English speech stays in Bengali script (no Hindi/Devanagari output)
+- AI Send -> Stop button: Cancel live AI response generation anytime
+- In-Place Prompt Edit: Editing a prompt replaces it in place instead of creating a duplicate
+- Auto .txt Box: Prompts with 50+ characters convert automatically to a compact .txt attachment box
+- Table UI Fix: Bulletproof rendering for Markdown pipe tables & :::ui-block JSON tables
+- Smooth Fade-In Reveal: GPU fade-in animation plays once on fresh responses (no stutter or replay on scroll/reopen)
+- Advanced Sidebar Transition: Layered scrim fade & smoother Recent Chats drawer
+- Settings Redesign: Hidden bottom nav bar on Settings + LiquidAnimatedToggle switches
+- Bottom Nav Morph FAB: 3 parallel lines with rubbery spring spread-and-morph into Cross (x)
+- Offline Stability: Preserved session offline (no random logout), blocked offline sign-out, popup notice on sync actions

@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -48,36 +49,120 @@ sealed interface AiContentSegment {
     data class UiBlock(val type: String, val data: JsonObject) : AiContentSegment
 }
 
-private val blockRegex = Regex(":::ui-block\\s*([\\s\\S]*?)\\s*:::")
+private val blockRegex = Regex(":::ui-block\\s*(?:```(?:json)?\\s*)?([\\s\\S]*?)(?:\\s*```)?\\s*:::")
 private val lenientJson = Json { ignoreUnknownKeys = true; isLenient = true }
+
+private fun stripCodeFences(raw: String): String {
+    var s = raw.trim()
+    if (s.startsWith("```json", ignoreCase = true)) s = s.removePrefix(s.substring(0, 7)).trim()
+    else if (s.startsWith("```")) s = s.removePrefix("```").trim()
+    if (s.endsWith("```")) s = s.removeSuffix("```").trim()
+    return s
+}
+
+private fun parseJsonObjectSafe(raw: String): JsonObject? {
+    val cleaned = stripCodeFences(raw)
+    runCatching { lenientJson.parseToJsonElement(cleaned).jsonObject }.getOrNull()?.let { return it }
+    val firstBrace = cleaned.indexOf('{')
+    val lastBrace = cleaned.lastIndexOf('}')
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+        val slice = cleaned.substring(firstBrace, lastBrace + 1)
+        runCatching { lenientJson.parseToJsonElement(slice).jsonObject }.getOrNull()?.let { return it }
+    }
+    return null
+}
+
+private fun jsonValueToDisplay(el: JsonElement?): String {
+    if (el == null || el is JsonNull) return ""
+    return when (el) {
+        is JsonPrimitive -> el.contentOrNull ?: el.toString().trim('"')
+        is JsonArray -> el.joinToString(", ") { jsonValueToDisplay(it) }
+        is JsonObject -> el.entries.joinToString(", ") { "${it.key}: ${jsonValueToDisplay(it.value)}" }
+    }
+}
+
+private fun splitMarkdownAndPipeTables(text: String): List<AiContentSegment> {
+    val lines = text.lines()
+    val out = mutableListOf<AiContentSegment>()
+    val normalBuf = mutableListOf<String>()
+    var i = 0
+    fun flushNormal() {
+        val joined = normalBuf.joinToString("\n").trim()
+        if (joined.isNotEmpty()) out.add(AiContentSegment.Text(joined))
+        normalBuf.clear()
+    }
+    fun isSeparatorLine(s: String): Boolean {
+        val t = s.trim()
+        return t.contains("|") && t.contains("-") && Regex("^[|:\\s-]+$").matches(t)
+    }
+    fun splitPipeRow(s: String): List<String> {
+        return s.trim().trim('|').split('|').map { it.trim().replace("**", "") }
+    }
+    while (i < lines.size) {
+        val line = lines[i].trim()
+        if (line.contains("|") && i + 1 < lines.size && isSeparatorLine(lines[i + 1])) {
+            flushNormal()
+            val headers = splitPipeRow(line)
+            i += 2
+            val rows = mutableListOf<List<String>>()
+            while (i < lines.size && lines[i].trim().contains("|") && lines[i].trim().isNotEmpty()) {
+                val r = splitPipeRow(lines[i])
+                if (r.any { it.isNotBlank() }) rows.add(r)
+                i++
+            }
+            if (headers.isNotEmpty() || rows.isNotEmpty()) {
+                val obj = buildJsonObject {
+                    put("type", "table")
+                    put("title", "তুলনামূলক টেবিল")
+                    putJsonArray("headers") { headers.forEach { add(it) } }
+                    putJsonArray("rows") {
+                        rows.forEach { row ->
+                            addJsonArray { row.forEach { add(it) } }
+                        }
+                    }
+                }
+                out.add(AiContentSegment.UiBlock("table", obj))
+            }
+        } else {
+            normalBuf.add(lines[i])
+            i++
+        }
+    }
+    flushNormal()
+    return out
+}
 
 fun parseAiContentSegments(rawText: String): List<AiContentSegment> {
     if (!rawText.contains(":::ui-block")) {
-        return listOf(AiContentSegment.Text(rawText))
+        val pipeParsed = splitMarkdownAndPipeTables(rawText)
+        return if (pipeParsed.isEmpty()) listOf(AiContentSegment.Text(rawText)) else pipeParsed
     }
     val segments = mutableListOf<AiContentSegment>()
     var lastEnd = 0
     for (match in blockRegex.findAll(rawText)) {
         if (match.range.first > lastEnd) {
             val before = rawText.substring(lastEnd, match.range.first).trim()
-            if (before.isNotEmpty()) segments.add(AiContentSegment.Text(before))
+            if (before.isNotEmpty()) segments.addAll(splitMarkdownAndPipeTables(before))
         }
         val jsonBody = match.groupValues[1].trim()
-        val parsedObj = runCatching { lenientJson.parseToJsonElement(jsonBody).jsonObject }.getOrNull()
+        val parsedObj = parseJsonObjectSafe(jsonBody)
         val blockType = parsedObj?.get("type")?.jsonPrimitive?.contentOrNull?.lowercase()
         if (parsedObj != null && !blockType.isNullOrBlank()) {
             segments.add(AiContentSegment.UiBlock(blockType, parsedObj))
         } else if (jsonBody.isNotEmpty()) {
-            // Graceful fallback: never crash or show broken JSON tags
-            segments.add(AiContentSegment.Text(jsonBody.replace("{", "").replace("}", "").trim()))
+            // Try markdown pipe table fallback before dropping broken JSON noise
+            val mdTables = splitMarkdownAndPipeTables(stripCodeFences(jsonBody))
+            if (mdTables.any { it is AiContentSegment.UiBlock }) {
+                segments.addAll(mdTables)
+            }
         }
         lastEnd = match.range.last + 1
     }
     if (lastEnd < rawText.length) {
         val tail = rawText.substring(lastEnd).trim()
-        if (tail.isNotEmpty()) segments.add(AiContentSegment.Text(tail))
+        if (tail.isNotEmpty()) segments.addAll(splitMarkdownAndPipeTables(tail))
     }
-    return if (segments.isEmpty()) listOf(AiContentSegment.Text(rawText)) else segments
+    return if (segments.isEmpty()) listOf(AiContentSegment.Text(rawText.replace(":::ui-block", "").replace(":::", ""))) else segments
 }
 
 @Composable
@@ -85,12 +170,37 @@ fun AiRichContentRenderer(
     messageId: String,
     rawText: String,
     animateReveal: Boolean,
+    onRevealFinished: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val segments = remember(rawText) { parseAiContentSegments(rawText) }
+    var visible by remember(messageId) { mutableStateOf(!animateReveal) }
+    LaunchedEffect(messageId, animateReveal) {
+        if (animateReveal && !visible) {
+            delay(16L)
+            visible = true
+            delay(520L)
+            onRevealFinished()
+        }
+    }
+    val revealAlpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        label = "aiFadeIn"
+    )
+    val revealShiftY by animateFloatAsState(
+        targetValue = if (visible) 0f else 18f,
+        animationSpec = tween(durationMillis = 440, easing = FastOutSlowInEasing),
+        label = "aiFadeShift"
+    )
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                alpha = revealAlpha
+                translationY = revealShiftY
+            },
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         segments.forEachIndexed { idx, seg ->
@@ -98,7 +208,7 @@ fun AiRichContentRenderer(
                 is AiContentSegment.Text -> {
                     AiMarkdownText(
                         text = seg.markdown,
-                        animateReveal = animateReveal && idx == 0,
+                        animateReveal = false,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -334,12 +444,28 @@ private fun AiComparisonTableCard(data: JsonObject) {
     val glass = LocalGlassPalette.current
     val title = data["title"]?.jsonPrimitive?.contentOrNull ?: "তুলনামূলক টেবিল"
     val headers = remember(data) {
-        data["headers"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
+        val rawH = (data["headers"] ?: data["columns"])
+        when (rawH) {
+            is JsonArray -> rawH.map { jsonValueToDisplay(it) }
+            else -> emptyList()
+        }
     }
     val rows = remember(data) {
-        data["rows"]?.jsonArray?.map { rowEl ->
-            rowEl.jsonArray.mapNotNull { it.jsonPrimitive.contentOrNull }
-        } ?: emptyList()
+        val rawR = (data["rows"] ?: data["data"] ?: data["items"])
+        when (rawR) {
+            is JsonArray -> rawR.mapNotNull { rowEl ->
+                when (rowEl) {
+                    is JsonArray -> rowEl.map { jsonValueToDisplay(it) }
+                    is JsonObject -> {
+                        if (headers.isNotEmpty()) headers.map { h -> jsonValueToDisplay(rowEl[h]) }
+                        else rowEl.values.map { jsonValueToDisplay(it) }
+                    }
+                    is JsonPrimitive -> listOf(jsonValueToDisplay(rowEl))
+                    else -> null
+                }
+            }
+            else -> emptyList()
+        }
     }
     if (headers.isEmpty() && rows.isEmpty()) return
 

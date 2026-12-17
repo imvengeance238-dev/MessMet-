@@ -31,6 +31,7 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import androidx.core.content.ContextCompat
 import android.os.Build
@@ -1089,7 +1090,6 @@ private fun formatInlineBold(input: String): AnnotatedString {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AiCommandParserScreen(
     isAdmin: Boolean,
@@ -1111,9 +1111,13 @@ fun AiCommandParserScreen(
     onRetryMessage: (String) -> Unit = {},
     onRewriteResponse: (String, String) -> Unit = { _, _ -> },
     onTranscribeAudio: (ByteArray) -> Unit = {},
-    onConsumeTranscribedText: () -> Unit = {}
+    onConsumeTranscribedText: () -> Unit = {},
+    onEditAndResend: (String, String) -> Unit = { _, _ -> },
+    onStopGeneration: () -> Unit = {},
+    onMarkMessageAnimated: (String) -> Unit = {}
 ) {
     var inputText by remember { mutableStateOf("") }
+    var editingBubbleId by remember { mutableStateOf<String?>(null) }
     var isInputFocused by remember { mutableStateOf(false) }
     var isCapsuleExpanded by remember { mutableStateOf(false) }
     var showSideButtons by remember { mutableStateOf(false) }
@@ -1345,9 +1349,14 @@ fun AiCommandParserScreen(
 
 
     Box(modifier = Modifier.fillMaxSize()) {
+    val drawerProgress = drawerState.currentOffset.let { off ->
+        val raw = if (off.isNaN()) 0f else (1f - (kotlin.math.abs(off) / with(LocalDensity.current) { 300.dp.toPx() })).coerceIn(0f, 1f)
+        if (drawerState.isOpen && raw < 0.05f) 1f else raw
+    }
     ModalNavigationDrawer(
         modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier,
         drawerState = drawerState,
+        scrimColor = Color.Black.copy(alpha = 0.62f),
         gesturesEnabled = drawerState.isOpen,
         drawerContent = {
             ModalDrawerSheet(
@@ -1745,6 +1754,7 @@ fun AiCommandParserScreen(
                                         messageId = msg.id,
                                         rawText = msg.text,
                                         animateReveal = msg.animateReveal,
+                                        onRevealFinished = { onMarkMessageAnimated(msg.id) },
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
@@ -2124,6 +2134,34 @@ fun AiCommandParserScreen(
                                     .graphicsLayer { alpha = textAlpha.value }
                             ) {
                                 if (textAlpha.value > 0.05f) {
+                                    if (editingBubbleId != null) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                "প্রম্পট এডিট হচ্ছে...",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Icon(
+                                                Icons.Outlined.Close,
+                                                contentDescription = "Cancel edit",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp).clickable {
+                                                    editingBubbleId = null
+                                                    inputText = ""
+                                                }
+                                            )
+                                        }
+                                    }
                                     TextField(
                                         value = inputText,
                                         onValueChange = { inputText = it },
@@ -2194,22 +2232,39 @@ fun AiCommandParserScreen(
                             }
                         }
 
-                        val canSend = (inputText.isNotBlank() || uiState.attachedFiles.isNotEmpty()) && !uiState.isLoading && uiState.pendingToolCall == null
+                        val isGenerating = uiState.isLoading
+                        val canSend = (inputText.isNotBlank() || uiState.attachedFiles.isNotEmpty()) && !isGenerating && uiState.pendingToolCall == null
+                        val actionEnabled = isGenerating || canSend
                         if (showSideButtons) {
                             Box(modifier = Modifier.align(Alignment.BottomEnd)) {
                                 Surface(
                                     onClick = {
-                                        if (canSend) {
+                                        if (isGenerating) {
+                                            onStopGeneration()
+                                        } else if (canSend) {
                                             val toSend = inputText.trim()
+                                            val editId = editingBubbleId
                                             inputText = ""
+                                            editingBubbleId = null
                                             showAttachMenu = false
-                                            onSendMessage(toSend)
+                                            if (editId != null) {
+                                                onEditAndResend(editId, toSend)
+                                            } else {
+                                                onSendMessage(toSend)
+                                            }
                                         }
                                     },
-                                    enabled = canSend,
+                                    enabled = actionEnabled,
                                     shape = RoundedCornerShape(18.dp),
                                     color = Color.Transparent,
-                                    border = BorderStroke(1.dp, if (canSend) Color.White.copy(alpha = 0.42f) else glass.glassBorderTop),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        when {
+                                            isGenerating -> Color(0xFFFCA5A5).copy(alpha = 0.65f)
+                                            canSend -> Color.White.copy(alpha = 0.42f)
+                                            else -> glass.glassBorderTop
+                                        }
+                                    ),
                                     modifier = Modifier
                                         .size(btnSize)
                                         .graphicsLayer {
@@ -2218,22 +2273,22 @@ fun AiCommandParserScreen(
                                             scaleY = sideBallScale.value
                                             alpha = sideBallScale.value.coerceIn(0f, 1f)
                                         }
-                                        .elasticLiquidTouch(enabled = canSend, maxDragDp = 16f)
+                                        .elasticLiquidTouch(enabled = actionEnabled, maxDragDp = 16f)
                                         .clip(RoundedCornerShape(18.dp))
                                         .background(
-                                            if (canSend) {
-                                                Brush.linearGradient(listOf(Color(0xFF0D9488), Color(0xFF14B8A6), Color(0xFF38BDF8)))
-                                            } else {
-                                                Brush.linearGradient(listOf(glass.glassSurfaceElevated, glass.glassSurfaceElevated))
+                                            when {
+                                                isGenerating -> Brush.linearGradient(listOf(Color(0xFFDC2626), Color(0xFFEF4444)))
+                                                canSend -> Brush.linearGradient(listOf(Color(0xFF0D9488), Color(0xFF14B8A6), Color(0xFF38BDF8)))
+                                                else -> Brush.linearGradient(listOf(glass.glassSurfaceElevated, glass.glassSurfaceElevated))
                                             }
                                         )
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            Icons.AutoMirrored.Rounded.Send,
-                                            contentDescription = "Send",
-                                            tint = if (canSend) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                            modifier = Modifier.size(20.dp)
+                                            if (isGenerating) Icons.Outlined.Stop else Icons.AutoMirrored.Rounded.Send,
+                                            contentDescription = if (isGenerating) "Stop" else "Send",
+                                            tint = if (actionEnabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                            modifier = Modifier.size(if (isGenerating) 22.dp else 20.dp)
                                         )
                                     }
                                 }
@@ -2410,7 +2465,8 @@ fun AiCommandParserScreen(
                         primary = true,
                         onClick = {
                             selectedUserBubble = null
-                            inputText = raw
+                            editingBubbleId = target.id
+                            inputText = target.rawPrompt.ifBlank { raw }
                             expandTrigger++
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -2858,7 +2914,7 @@ fun SettingsAndAdminScreen(
                     icon = Icons.Outlined.Animation,
                     title = s.reducedMotion,
                     trailing = {
-                        Switch(checked = settings.reducedMotion, onCheckedChange = onReducedMotionChange)
+                        LiquidAnimatedToggle(checked = settings.reducedMotion, onCheckedChange = onReducedMotionChange, activeIcon = Icons.Outlined.Animation, inactiveIcon = Icons.Outlined.MotionPhotosOff)
                     }
                 )
                 HorizontalDivider()
@@ -2924,7 +2980,7 @@ fun SettingsAndAdminScreen(
                     icon = Icons.Outlined.Notifications,
                     title = s.notifications,
                     trailing = {
-                        Switch(checked = settings.notificationsEnabled, onCheckedChange = onNotificationsChange)
+                        LiquidAnimatedToggle(checked = settings.notificationsEnabled, onCheckedChange = onNotificationsChange, activeIcon = Icons.Outlined.NotificationsActive, inactiveIcon = Icons.Outlined.NotificationsOff)
                     }
                 )
             }
@@ -3668,4 +3724,78 @@ private fun notifPeriodLabel(period: MealPeriod, isBangla: Boolean): String = if
     }
 } else {
     period.displayName
+}
+
+
+@Composable
+fun LiquidAnimatedToggle(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    activeIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Outlined.Check,
+    inactiveIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Outlined.Close,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val glass = LocalGlassPalette.current
+    val primary = MaterialTheme.colorScheme.primary
+    val thumbBias by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = 420f),
+        label = "liquidToggleBias"
+    )
+    val trackAlpha by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(220),
+        label = "liquidToggleAlpha"
+    )
+    val thumbStretch by animateFloatAsState(
+        targetValue = if (thumbBias > 0.15f && thumbBias < 0.85f) 1.24f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+        label = "liquidToggleStretch"
+    )
+    Box(
+        modifier = modifier
+            .size(width = 58.dp, height = 32.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(glass.glassSurfaceElevated)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        primary.copy(alpha = 0.85f * trackAlpha),
+                        Color(0xFF06B6D4).copy(alpha = 0.85f * trackAlpha)
+                    )
+                )
+            )
+            .border(
+                1.dp,
+                if (checked) primary.copy(alpha = 0.7f) else glass.glassBorderTop,
+                RoundedCornerShape(16.dp)
+            )
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(!checked)
+            }
+            .padding(3.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = (26.dp * thumbBias))
+                .size(26.dp)
+                .graphicsLayer {
+                    scaleX = thumbStretch
+                }
+                .clip(CircleShape)
+                .background(if (checked) Color.White else glass.glassSurfaceElevated.copy(alpha = 0.95f))
+                .border(1.dp, if (checked) Color.White.copy(alpha = 0.9f) else glass.glassBorderTop, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (checked) activeIcon else inactiveIcon,
+                contentDescription = null,
+                tint = if (checked) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+    }
 }

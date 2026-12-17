@@ -688,6 +688,25 @@ class AiParserViewModel @Inject constructor(
     private val apiHistory = mutableListOf<AiChatMessageDto>()
     private var lastContext: AiContextDto? = null
     private var lastIsAdmin: Boolean = false
+    private var activeChatJob: kotlinx.coroutines.Job? = null
+
+    fun stopGeneration() {
+        activeChatJob?.cancel()
+        activeChatJob = null
+        _uiState.update { it.copy(isLoading = false) }
+    }
+
+    fun markMessageAnimated(bubbleId: String) {
+        _uiState.update { state ->
+            val target = state.messages.firstOrNull { it.id == bubbleId } ?: return@update state
+            if (!target.animateReveal) return@update state
+            state.copy(
+                messages = state.messages.map {
+                    if (it.id == bubbleId) it.copy(animateReveal = false) else it
+                }
+            )
+        }
+    }
     private var lastMembers: List<Member> = emptyList()
     private val attJson = Json { ignoreUnknownKeys = true }
 
@@ -840,7 +859,8 @@ class AiParserViewModel @Inject constructor(
         if (audioBytes.isEmpty() || _uiState.value.isTranscribingVoice) return
         _uiState.update { it.copy(isTranscribingVoice = true, errorMessage = null) }
         viewModelScope.launch {
-            banglaAiClient.transcribeAudio(audioBytes, language = "multi", mimeType = "audio/wav")
+            val sttLang = if (language == AppLanguage.ENGLISH) "en" else "bn"
+            banglaAiClient.transcribeAudio(audioBytes, language = sttLang, mimeType = "audio/wav")
                 .onSuccess { text ->
                     _uiState.update {
                         it.copy(
@@ -883,9 +903,24 @@ class AiParserViewModel @Inject constructor(
         members: List<Member>
     ) {
         val clean = userText.trim()
-        val currentAtts = _uiState.value.attachedFiles
-        if ((clean.isBlank() && currentAtts.isEmpty()) || _uiState.value.isLoading) return
-        val promptText = if (clean.isNotBlank()) clean else "সংযুক্ত ফাইল বা ছবি বিশ্লেষণ করে সংক্ষেপে বলো।"
+        val rawAtts = _uiState.value.attachedFiles
+        if ((clean.isBlank() && rawAtts.isEmpty()) || _uiState.value.isLoading) return
+        val autoTxt = clean.length >= 50
+        val currentAtts = if (autoTxt) {
+            rawAtts + AiAttachmentDto(
+                name = "prompt_${(System.currentTimeMillis() % 100000)}.txt",
+                mimeType = "text/plain",
+                textContent = clean,
+                uploadProgress = 1f
+            )
+        } else {
+            rawAtts
+        }
+        val promptText = when {
+            autoTxt -> ""
+            clean.isNotBlank() -> clean
+            else -> "সংযুক্ত ফাইল বা ছবি বিশ্লেষণ করে সংক্ষেপে বলো।"
+        }
 
         lastIsAdmin = isAdmin
         lastMembers = members
@@ -915,7 +950,7 @@ class AiParserViewModel @Inject constructor(
         val userBubble = AiChatBubble(
             isUser = true,
             text = promptText,
-            rawPrompt = promptText,
+            rawPrompt = clean.ifBlank { promptText },
             attachments = currentAtts
         )
         val activeSessionId = _uiState.value.sessionId
@@ -931,7 +966,8 @@ class AiParserViewModel @Inject constructor(
             )
         }
 
-        viewModelScope.launch {
+        activeChatJob?.cancel()
+        activeChatJob = viewModelScope.launch {
             val now = System.currentTimeMillis()
             val titleText = if (isFirstMsg) promptText.take(42) else null
             if (titleText != null) {
@@ -989,6 +1025,107 @@ class AiParserViewModel @Inject constructor(
         viewModelScope.launch {
             val cancelMsg = "[TOOL_RESULT tool=\"${pending.tool}\" status=\"cancelled\"] User cancelled this action."
             apiHistory.add(AiChatMessageDto(role = "user", content = cancelMsg))
+            callWorker(ctx, ctx.messId, ctx.userId, ctx.userName, lastIsAdmin, lastMembers)
+        }
+    }
+
+    fun editAndResendMessage(
+        bubbleId: String,
+        newText: String,
+        messId: String,
+        userUid: String,
+        userName: String,
+        isAdmin: Boolean,
+        activeMonth: String,
+        language: AppLanguage,
+        members: List<Member>
+    ) {
+        val clean = newText.trim()
+        if (clean.isBlank()) return
+        stopGeneration()
+        val msgs = _uiState.value.messages
+        val targetIdx = msgs.indexOfFirst { it.id == bubbleId && it.isUser }
+        if (targetIdx < 0) return
+        val existingBubble = msgs[targetIdx]
+
+        lastIsAdmin = isAdmin
+        lastMembers = members
+        val ctx = AiContextDto(
+            userId = userUid,
+            userName = userName,
+            role = if (isAdmin) "ADMIN" else "MEMBER",
+            messId = messId,
+            activeMonth = activeMonth,
+            today = LocalDate.now().toString(),
+            language = language.name,
+            sessionId = _uiState.value.sessionId,
+            members = members.filter { it.status == MembershipStatus.ACTIVE }.map {
+                AiMemberDto(id = it.uid, name = it.fullName, role = it.role.name)
+            }
+        )
+        lastContext = ctx
+
+        val autoTxt = clean.length >= 50
+        val nonPromptAtts = existingBubble.attachments.filterNot {
+            it.mimeType == "text/plain" && it.name.startsWith("prompt_")
+        }
+        val updatedAtts = if (autoTxt) {
+            nonPromptAtts + AiAttachmentDto(
+                name = "prompt_${(System.currentTimeMillis() % 100000)}.txt",
+                mimeType = "text/plain",
+                textContent = clean,
+                uploadProgress = 1f
+            )
+        } else {
+            nonPromptAtts
+        }
+        val displayPrompt = if (autoTxt) "" else clean
+        val updatedBubble = existingBubble.copy(
+            text = displayPrompt,
+            rawPrompt = clean,
+            attachments = updatedAtts,
+            isError = false,
+            errorText = null
+        )
+
+        // Replace target bubble IN PLACE and drop subsequent messages belonging to old prompt
+        val kept = msgs.subList(0, targetIdx) + updatedBubble
+        apiHistory.clear()
+        kept.forEach { b ->
+            val extra = b.attachments.mapNotNull { a -> a.textContent?.let { "[File: ${a.name}]\n$it" } }.joinToString("\n\n")
+            val baseTxt = b.rawPrompt.ifBlank { b.text }
+            val full = if (extra.isNotBlank() && b.isUser) "$baseTxt\n\n$extra" else baseTxt
+            apiHistory.add(AiChatMessageDto(role = if (b.isUser) "user" else "assistant", content = full))
+        }
+
+        _uiState.update {
+            it.copy(
+                messages = kept,
+                isLoading = true,
+                errorMessage = null,
+                pendingToolCall = null
+            )
+        }
+
+        val activeSessionId = _uiState.value.sessionId
+        val encodedAtts = encodeAttachments(updatedAtts)
+        activeChatJob = viewModelScope.launch {
+            runCatching {
+                val now = System.currentTimeMillis()
+                aiChatDao.deleteMessagesForSession(activeSessionId)
+                kept.forEachIndexed { idx, b ->
+                    aiChatDao.insertMessage(
+                        AiChatMessageEntity(
+                            id = b.id,
+                            sessionId = activeSessionId,
+                            isUser = b.isUser,
+                            text = if (b.isUser) b.rawPrompt.ifBlank { b.text } else b.text,
+                            attachmentNames = if (b.id == updatedBubble.id) encodedAtts else if (b.isUser) encodeAttachments(b.attachments) else "",
+                            timestamp = now - (kept.size - idx) * 10L
+                        )
+                    )
+                }
+            }
             callWorker(ctx, ctx.messId, ctx.userId, ctx.userName, lastIsAdmin, lastMembers)
         }
     }

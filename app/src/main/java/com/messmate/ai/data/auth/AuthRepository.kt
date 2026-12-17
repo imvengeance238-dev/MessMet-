@@ -61,25 +61,57 @@ class AuthRepository @Inject constructor(
     private val userDao: UserDao,
     private val supabaseDataSource: SupabaseDataSource
 ) {
+    private val authPrefs by lazy {
+        context.getSharedPreferences("messmate_auth_cache", Context.MODE_PRIVATE)
+    }
+
+    private fun getCachedUid(): String? =
+        authPrefs.getString("last_authenticated_uid", null)?.takeIf { it.isNotBlank() }
+
+    private fun setCachedUid(uid: String?) {
+        authPrefs.edit().apply {
+            if (uid.isNullOrBlank()) remove("last_authenticated_uid")
+            else putString("last_authenticated_uid", uid)
+        }.apply()
+    }
+
     fun observeAuthSessionState(): Flow<AuthSessionState> = supabase.auth.sessionStatus.map { status ->
+        val cachedUid = getCachedUid()
         when (status) {
-            is SessionStatus.Initializing -> AuthSessionState.Initializing
+            is SessionStatus.Initializing -> {
+                if (!cachedUid.isNullOrBlank() && !NetworkUtils.isOnline(context)) {
+                    AuthSessionState.Authenticated(cachedUid)
+                } else {
+                    AuthSessionState.Initializing
+                }
+            }
             is SessionStatus.Authenticated -> {
-                val id = status.session.user?.id
-                if (!id.isNullOrBlank()) AuthSessionState.Authenticated(id)
-                else AuthSessionState.Unauthenticated(isExplicitSignOut = false)
-            }
-            is SessionStatus.RefreshFailure -> {
-                val id = supabase.auth.currentUserOrNull()?.id
-                if (!id.isNullOrBlank()) AuthSessionState.Authenticated(id)
-                else AuthSessionState.Unauthenticated(isExplicitSignOut = false)
-            }
-            is SessionStatus.NotAuthenticated -> {
-                val id = supabase.auth.currentUserOrNull()?.id
-                if (!status.isSignOut && !id.isNullOrBlank()) {
+                val id = status.session.user?.id?.takeIf { it.isNotBlank() } ?: cachedUid
+                if (!id.isNullOrBlank()) {
+                    setCachedUid(id)
                     AuthSessionState.Authenticated(id)
                 } else {
-                    AuthSessionState.Unauthenticated(isExplicitSignOut = status.isSignOut)
+                    AuthSessionState.Unauthenticated(isExplicitSignOut = false)
+                }
+            }
+            is SessionStatus.RefreshFailure -> {
+                val id = supabase.auth.currentUserOrNull()?.id?.takeIf { it.isNotBlank() } ?: cachedUid
+                if (!id.isNullOrBlank()) {
+                    AuthSessionState.Authenticated(id)
+                } else {
+                    AuthSessionState.Unauthenticated(isExplicitSignOut = false)
+                }
+            }
+            is SessionStatus.NotAuthenticated -> {
+                val id = supabase.auth.currentUserOrNull()?.id?.takeIf { it.isNotBlank() } ?: cachedUid
+                if (status.isSignOut) {
+                    setCachedUid(null)
+                    AuthSessionState.Unauthenticated(isExplicitSignOut = true)
+                } else if (!id.isNullOrBlank()) {
+                    // Never flash/logout while offline or during transient token refresh
+                    AuthSessionState.Authenticated(id)
+                } else {
+                    AuthSessionState.Unauthenticated(isExplicitSignOut = false)
                 }
             }
         }
@@ -259,11 +291,17 @@ class AuthRepository @Inject constructor(
         Unit
     }
 
-    suspend fun signOut() = withContext(Dispatchers.IO) {
+    suspend fun signOut(): Boolean = withContext(Dispatchers.IO) {
+        if (!NetworkUtils.isOnline(context)) {
+            OfflineNoticeBus.notifyOffline()
+            return@withContext false
+        }
+        setCachedUid(null)
         runCatching { supabase.auth.signOut() }
         runCatching {
             CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
         }
+        true
     }
 
     private suspend fun uploadAvatarIfLocalFile(uid: String, photoUrl: String?): String? {

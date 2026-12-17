@@ -226,7 +226,7 @@ class BanglaAiClient @Inject constructor() {
 
     suspend fun transcribeAudio(
         audioBytes: ByteArray,
-        language: String = "multi",
+        language: String = "bn",
         mimeType: String = "audio/wav"
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
