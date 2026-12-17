@@ -1861,9 +1861,7 @@ fun AiCommandParserScreen(
                 }
         ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 6.dp),
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
 
@@ -1926,7 +1924,7 @@ fun AiCommandParserScreen(
                         .fillMaxWidth()
                         .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(top = 64.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 64.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
                 ) {
                     item {
                         Column(
@@ -1976,7 +1974,7 @@ fun AiCommandParserScreen(
                         .fillMaxSize()
                         .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(top = 64.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 64.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
                 ) {
                     items(uiState.messages, key = { it.id }) { msg ->
                         Column(
@@ -2207,32 +2205,7 @@ fun AiCommandParserScreen(
             }
 
             // Attached files & photos preview boxes
-            AnimatedVisibility(
-                visible = uiState.attachedFiles.isNotEmpty(),
-                enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.92f),
-                exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.92f)
-            ) {
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp)
-                ) {
-                    itemsIndexed(uiState.attachedFiles, key = { idx, item -> "${idx}_${item.name}" }) { idx, att ->
-                        AiAttachmentCard(
-                            attachment = att,
-                            onPreview = {
-                                val lower = att.name.lowercase()
-                                if (lower.endsWith(".html") || lower.endsWith(".htm") || att.mimeType.contains("html", true)) {
-                                    htmlChoiceAttachment = att
-                                } else {
-                                    previewAttachment = att
-                                }
-                            },
-                            onRemove = { onRemoveAttachment(idx) }
-                        )
-                    }
-                }
-            }
+
 
             LaunchedEffect(drawerState.isOpen) {
                 if (drawerState.isOpen && !hasSeenAiSwipeHint) {
@@ -2253,7 +2226,7 @@ fun AiCommandParserScreen(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -2516,15 +2489,45 @@ fun AiCommandParserScreen(
             }
         }
 
-        // Truly floating bottom overlay: voice waveform pill + composer capsule + side buttons float OVER chat messages
+        // Truly floating bottom overlay (edge-to-edge, zero side clipping):
+        // Stacks [Uploaded Files] -> [Voice Waveform Pill] -> [Composer Capsule] cleanly with zero overlap
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .onSizeChanged { inputAreaHeightPx = it.height }
-                .padding(start = 14.dp, end = 14.dp, bottom = 6.dp),
+                .padding(bottom = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            AnimatedVisibility(
+                visible = uiState.attachedFiles.isNotEmpty(),
+                enter = fadeIn(tween(180)) + expandVertically(spring(dampingRatio = 0.68f, stiffness = 360f)) + scaleIn(initialScale = 0.94f),
+                exit = fadeOut(tween(140)) + shrinkVertically(tween(160)) + scaleOut(targetScale = 0.94f)
+            ) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp)
+                ) {
+                    itemsIndexed(uiState.attachedFiles, key = { idx, item -> "${idx}_${item.name}" }) { idx, att ->
+                        AiAttachmentCard(
+                            attachment = att,
+                            onPreview = {
+                                val lower = att.name.lowercase()
+                                if (lower.endsWith(".html") || lower.endsWith(".htm") || att.mimeType.contains("html", true)) {
+                                    htmlChoiceAttachment = att
+                                } else {
+                                    previewAttachment = att
+                                }
+                            },
+                            onRemove = { onRemoveAttachment(idx) }
+                        )
+                    }
+                }
+            }
+
             AnimatedVisibility(
                 visible = isRecordingVoice || uiState.isTranscribingVoice,
                 enter = fadeIn(tween(180)) + expandVertically(spring(dampingRatio = 0.65f, stiffness = 360f)) + scaleIn(
@@ -2538,7 +2541,8 @@ fun AiCommandParserScreen(
                     isTranscribing = uiState.isTranscribingVoice,
                     audioLevel = voiceAudioLevel,
                     elapsedSeconds = voiceElapsedSec,
-                    onStop = { stopAndTranscribeVoice() }
+                    onStop = { stopAndTranscribeVoice() },
+                    modifier = Modifier.padding(horizontal = 14.dp)
                 )
             }
 
@@ -2546,6 +2550,7 @@ fun AiCommandParserScreen(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 14.dp)
                     .then(if (!imeVisibleCap) Modifier.navigationBarsPadding() else Modifier)
                     .padding(bottom = 2.dp),
                 contentAlignment = Alignment.BottomCenter
