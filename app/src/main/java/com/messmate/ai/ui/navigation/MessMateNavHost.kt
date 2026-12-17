@@ -1222,7 +1222,7 @@ private fun AuthenticatedMainScaffold(
                                 userUid = userUid,
                                 userName = userName,
                                 isAdmin = isAdmin,
-                                activeMonth = monthKey,
+                                activeMonth = session.activeMonth,
                                 language = session.settings.language,
                                 members = members
                             )

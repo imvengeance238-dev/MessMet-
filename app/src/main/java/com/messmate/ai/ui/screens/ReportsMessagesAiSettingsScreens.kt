@@ -1,9 +1,6 @@
 package com.messmate.ai.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
-import com.messmate.ai.ui.components.LiquidGlassPopupMenu
-import com.messmate.ai.ui.components.LiquidGlassMenuRow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
@@ -107,6 +104,7 @@ import java.io.File
 
 import androidx.compose.ui.platform.LocalContext
 import com.messmate.ai.data.remote.AiAttachmentDto
+import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -159,12 +157,12 @@ import java.util.Locale
 fun ReportsScreen(
     monthKey: String,
     summary: MonthlyCalculationSummary,
-    purchases: List<MarketPurchase>,
-    payments: List<Payment>,
-    attendance: List<AttendanceRecord>,
-    otherExpenses: List<OtherExpense>,
-    snapshots: List<MonthlySnapshot>,
-    auditLogs: List<AuditLog>,
+    purchases: List&lt;MarketPurchase&gt;,
+    payments: List&lt;Payment&gt;,
+    attendance: List&lt;AttendanceRecord&gt;,
+    otherExpenses: List&lt;OtherExpense&gt;,
+    snapshots: List&lt;MonthlySnapshot&gt;,
+    auditLogs: List&lt;AuditLog&gt;,
     exportStatus: String?,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -254,10 +252,10 @@ fun PrivateMessagesScreen(
     isAdmin: Boolean,
     currentUserUid: String,
     currentUserName: String,
-    members: List<Member>,
-    conversations: List<Conversation>,
+    members: List&lt;Member&gt;,
+    conversations: List&lt;Conversation&gt;,
     selectedMemberUid: String?,
-    messages: List<ChatMessage>,
+    messages: List&lt;ChatMessage&gt;,
     onSelectConversation: (String) -> Unit,
     onClearSelection: () -> Unit,
     onSendMessage: (String, String, String) -> Unit,
@@ -1392,12 +1390,11 @@ private fun formatInlineBold(input: String): AnnotatedString {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AiCommandParserScreen(
     isAdmin: Boolean,
     uiState: BanglaAiUiState,
-    sessions: List<AiChatSessionEntity> = emptyList(),
+    sessions: List&lt;AiChatSessionEntity&gt; = emptyList(),
     onBack: () -> Unit = {},
     onSendMessage: (String) -> Unit,
     onConfirmTool: () -> Unit,
@@ -1409,7 +1406,7 @@ fun AiCommandParserScreen(
     hasSeenAiSwipeHint: Boolean = true,
     onMarkAiSwipeHintSeen: () -> Unit = {},
     onAddAttachment: (AiAttachmentDto) -> Unit = {},
-    onAddAttachments: (List<AiAttachmentDto>) -> Unit = { list -> list.forEach(onAddAttachment) },
+    onAddAttachments: (List&lt;AiAttachmentDto&gt;) -> Unit = { list -> list.forEach(onAddAttachment) },
     onRemoveAttachment: (Int) -> Unit = {},
     onRetryMessage: (String) -> Unit = {},
     onRewriteResponse: (String, String) -> Unit = { _, _ -> },
@@ -1440,7 +1437,6 @@ fun AiCommandParserScreen(
     var retryMenuBubbleId by remember { mutableStateOf<String?>(null) }
     val localFeedback = remember { mutableStateMapOf<String, String>() }
     val focusRequester = remember { FocusRequester() }
-    var showOfflineSttDialog by remember { mutableStateOf(false) }
     val blurRadius by animateDpAsState(
         targetValue = if (previewAttachment != null || htmlChoiceAttachment != null || selectedUserBubble != null || selectTextContent != null || showOfflineSttDialog) 16.dp else 0.dp,
         animationSpec = tween(220),
@@ -1488,6 +1484,7 @@ fun AiCommandParserScreen(
             voiceAudioLevel = 0f
         }
     }
+    var showOfflineSttDialog by remember { mutableStateOf(false) }
     val offlineSttState by OfflineBanglaSttManager.state.collectAsState()
     LaunchedEffect(Unit) {
         OfflineBanglaSttManager.refreshState(context)
@@ -3485,9 +3482,9 @@ fun AiCommandParserScreen(
 @Composable
 fun SettingsAndAdminScreen(
     mess: Mess?,
-    allMesses: List<Mess>,
+    allMesses: List&lt;Mess&gt;,
     userProfile: UserProfile?,
-    members: List<Member>,
+    members: List&lt;Member&gt;,
     isAdmin: Boolean,
     settings: AppSettings,
     onOpenProfile: () -> Unit,
@@ -4179,8 +4176,8 @@ fun NotificationsScreen(
     currentUserUid: String,
     isBangla: Boolean,
     pendingUpdate: AppUpdateInfo?,
-    requests: List<MealCancellationRequest>,
-    auditLogs: List<AuditLog>,
+    requests: List&lt;MealCancellationRequest&gt;,
+    auditLogs: List&lt;AuditLog&gt;,
     bazarDutyTodayMember: String?,
     bazarDutyTodayUid: String?,
     onStartUpdate: () -> Unit,
