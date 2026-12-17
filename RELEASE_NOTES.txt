@@ -1,11 +1,8 @@
-MessMate v2.0.46 (Build 48 - Kotlin Release)
-- Voice STT Fix: Bangla/English speech stays in Bengali script (no Hindi/Devanagari output)
-- AI Send -> Stop button: Cancel live AI response generation anytime
-- In-Place Prompt Edit: Editing a prompt replaces it in place instead of creating a duplicate
-- Auto .txt Box: Prompts with 50+ characters convert automatically to a compact .txt attachment box
-- Table UI Fix: Bulletproof rendering for Markdown pipe tables & :::ui-block JSON tables
-- Smooth Fade-In Reveal: GPU fade-in animation plays once on fresh responses (no stutter or replay on scroll/reopen)
-- Advanced Sidebar Transition: Layered scrim fade & smoother Recent Chats drawer
-- Settings Redesign: Hidden bottom nav bar on Settings + LiquidAnimatedToggle switches
-- Bottom Nav Morph FAB: 3 parallel lines with rubbery spring spread-and-morph into Cross (x)
-- Offline Stability: Preserved session offline (no random logout), blocked offline sign-out, popup notice on sync actions
+MessMate v2.0.47 (Build 49 - Kotlin Release)
+- Long Prompt Auto .txt: Raised threshold to 200 chars, named "pasted text", removed empty bubble underneath
+- Clean Preview Dialog: Centered title, removed decorative left dots, added top-right 3-dot menu (Copy / Download .txt / Share)
+- Markdown Headings & Dividers: Proper rendering for ####/#####/###### headings & horizontal dividers
+- Sleek Stop Button: Glassmorphic dark pill with glowing teal border and crisp white rounded square
+- Unmistakable Smooth Fade-In: GPU fade-in + subtle lift/scale once per fresh response (no replay)
+- Sidebar Depth Transition: Animated scale, parallax shift, rounded corners & dim scrim when opening Recent Chats
+- Worker v1.4.0: Proactive Dynamic UI selection & cleaner emoji-free professional headings

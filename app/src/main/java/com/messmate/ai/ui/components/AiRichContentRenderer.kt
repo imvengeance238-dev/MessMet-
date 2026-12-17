@@ -184,14 +184,19 @@ fun AiRichContentRenderer(
         }
     }
     val revealAlpha by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        targetValue = if (visible) 1f else 0.04f,
+        animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
         label = "aiFadeIn"
     )
     val revealShiftY by animateFloatAsState(
-        targetValue = if (visible) 0f else 18f,
-        animationSpec = tween(durationMillis = 440, easing = FastOutSlowInEasing),
+        targetValue = if (visible) 0f else 30f,
+        animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
         label = "aiFadeShift"
+    )
+    val revealScale by animateFloatAsState(
+        targetValue = if (visible) 1f else 0.98f,
+        animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+        label = "aiFadeScale"
     )
 
     Column(
@@ -200,6 +205,8 @@ fun AiRichContentRenderer(
             .graphicsLayer {
                 alpha = revealAlpha
                 translationY = revealShiftY
+                scaleX = revealScale
+                scaleY = revealScale
             },
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -288,6 +295,21 @@ fun AiMarkdownText(
         lines.forEach { rawLine ->
             val line = rawLine.trimEnd()
             when {
+                line.trim() == "---" || line.trim() == "***" || line.trim() == "___" -> {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
+                    )
+                }
+                Regex("^#{4,6}\\s+").containsMatchIn(line) -> {
+                    Text(
+                        text = formatInlineBold(line.replaceFirst(Regex("^#{4,6}\\s+"), "").trim()),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 1.dp)
+                    )
+                }
                 line.startsWith("### ") -> {
                     Text(
                         text = formatAiInlineBold(line.removePrefix("### ").trim()),
@@ -299,9 +321,10 @@ fun AiMarkdownText(
                 line.startsWith("## ") -> {
                     Text(
                         text = formatAiInlineBold(line.removePrefix("## ").trim()),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
                     )
                 }
                 line.startsWith("# ") -> {

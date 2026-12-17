@@ -1,7 +1,6 @@
 package com.messmate.ai.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
@@ -1024,6 +1023,14 @@ private fun WordRollingRichText(
         lines.forEach { rawLine ->
             val line = rawLine.trimEnd()
             when {
+                Regex("^#{4,6}\\s+").containsMatchIn(line) -> {
+                    Text(
+                        text = formatInlineBold(line.replaceFirst(Regex("^#{4,6}\\s+"), "").trim()),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 line.startsWith("### ") -> {
                     Text(
                         text = formatInlineBold(line.removePrefix("### ").trim()),
@@ -1701,6 +1708,7 @@ fun AiCommandParserScreen(
                                 } else {
                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
                                 }
+                                if (msg.text.isNotBlank() || msg.isFailed) {
                                 Surface(
                                     shape = bubbleShape,
                                     color = bubbleBg,
@@ -1730,6 +1738,7 @@ fun AiCommandParserScreen(
                                             )
                                         }
                                     }
+                                }
                                 }
                             } else {
                                 // Full-width borderless AI response (no reply card)
@@ -2261,7 +2270,7 @@ fun AiCommandParserScreen(
                                     border = BorderStroke(
                                         1.dp,
                                         when {
-                                            isGenerating -> Color(0xFFFCA5A5).copy(alpha = 0.65f)
+                                            isGenerating -> Color(0xFF14B8A6).copy(alpha = 0.85f)
                                             canSend -> Color.White.copy(alpha = 0.42f)
                                             else -> glass.glassBorderTop
                                         }
@@ -2278,19 +2287,28 @@ fun AiCommandParserScreen(
                                         .clip(RoundedCornerShape(18.dp))
                                         .background(
                                             when {
-                                                isGenerating -> Brush.linearGradient(listOf(Color(0xFFDC2626), Color(0xFFEF4444)))
+                                                isGenerating -> Brush.linearGradient(listOf(Color(0xFF13262E), Color(0xFF0E1D24)))
                                                 canSend -> Brush.linearGradient(listOf(Color(0xFF0D9488), Color(0xFF14B8A6), Color(0xFF38BDF8)))
                                                 else -> Brush.linearGradient(listOf(glass.glassSurfaceElevated, glass.glassSurfaceElevated))
                                             }
                                         )
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            if (isGenerating) Icons.Outlined.Stop else Icons.AutoMirrored.Rounded.Send,
-                                            contentDescription = if (isGenerating) "Stop" else "Send",
-                                            tint = if (actionEnabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                            modifier = Modifier.size(if (isGenerating) 22.dp else 20.dp)
-                                        )
+                                        if (isGenerating) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(13.dp)
+                                                    .clip(RoundedCornerShape(3.5.dp))
+                                                    .background(Color.White)
+                                            )
+                                        } else {
+                                            Icon(
+                                                Icons.AutoMirrored.Rounded.Send,
+                                                contentDescription = "Send",
+                                                tint = if (canSend) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -2665,33 +2683,85 @@ fun AiCommandParserScreen(
                     .clickable(enabled = false, onClick = {})
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Window top bar (••• + filename + close)
+                    var showPreviewMenu by remember(att.name) { mutableStateOf(false) }
+                    val shareOrCopyText = att.textContent.orEmpty()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Color(0xFF14242D))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            repeat(3) {
-                                Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.55f)))
-                            }
-                        }
-                        Text(
-                            att.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
-                        )
                         IconButton(
                             onClick = { previewAttachment = null },
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(34.dp)
                         ) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                        Text(
+                            text = att.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                        )
+                        Box {
+                            IconButton(
+                                onClick = { showPreviewMenu = true },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(Icons.Outlined.MoreVert, contentDescription = "Options", tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
+                            DropdownMenu(
+                                expanded = showPreviewMenu,
+                                onDismissRequest = { showPreviewMenu = false }
+                            ) {
+                                if (shareOrCopyText.isNotBlank()) {
+                                    DropdownMenuItem(
+                                        text = { Text("টেক্সট কপি করুন") },
+                                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            showPreviewMenu = false
+                                            clipboard.setText(AnnotatedString(shareOrCopyText))
+                                            android.widget.Toast.makeText(context, "কপি হয়েছে", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("ডাউনলোড (.txt)") },
+                                        leadingIcon = { Icon(Icons.Outlined.Download, null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            showPreviewMenu = false
+                                            runCatching {
+                                                val safeName = att.name.replace(Regex("[^a-zA-Z0-9._ -]"), "_").ifBlank { "pasted_text" }
+                                                val outFile = File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "$safeName.txt")
+                                                outFile.writeText(shareOrCopyText, Charsets.UTF_8)
+                                                android.widget.Toast.makeText(context, "সেভ হয়েছে: ${outFile.name}", android.widget.Toast.LENGTH_SHORT).show()
+                                            }.onFailure {
+                                                android.widget.Toast.makeText(context, "ডাউনলোড করা যায়নি", android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("শেয়ার করুন") },
+                                        leadingIcon = { Icon(Icons.Outlined.Share, null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            showPreviewMenu = false
+                                            runCatching {
+                                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_SUBJECT, att.name)
+                                                    putExtra(Intent.EXTRA_TEXT, shareOrCopyText)
+                                                }
+                                                context.startActivity(Intent.createChooser(sendIntent, "শেয়ার করুন"))
+                                            }
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
 

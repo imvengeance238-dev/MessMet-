@@ -905,10 +905,10 @@ class AiParserViewModel @Inject constructor(
         val clean = userText.trim()
         val rawAtts = _uiState.value.attachedFiles
         if ((clean.isBlank() && rawAtts.isEmpty()) || _uiState.value.isLoading) return
-        val autoTxt = clean.length >= 50
+        val autoTxt = clean.length >= 200
         val currentAtts = if (autoTxt) {
             rawAtts + AiAttachmentDto(
-                name = "prompt_${(System.currentTimeMillis() % 100000)}.txt",
+                name = "pasted text",
                 mimeType = "text/plain",
                 textContent = clean,
                 uploadProgress = 1f
@@ -1065,13 +1065,13 @@ class AiParserViewModel @Inject constructor(
         )
         lastContext = ctx
 
-        val autoTxt = clean.length >= 50
+        val autoTxt = clean.length >= 200
         val nonPromptAtts = existingBubble.attachments.filterNot {
-            it.mimeType == "text/plain" && it.name.startsWith("prompt_")
+            it.mimeType == "text/plain" && (it.name == "pasted text" || it.name.startsWith("prompt_"))
         }
         val updatedAtts = if (autoTxt) {
             nonPromptAtts + AiAttachmentDto(
-                name = "prompt_${(System.currentTimeMillis() % 100000)}.txt",
+                name = "pasted text",
                 mimeType = "text/plain",
                 textContent = clean,
                 uploadProgress = 1f
@@ -1084,7 +1084,8 @@ class AiParserViewModel @Inject constructor(
             text = displayPrompt,
             rawPrompt = clean,
             attachments = updatedAtts,
-            isFailed = false
+            isError = false,
+            errorText = null
         )
 
         // Replace target bubble IN PLACE and drop subsequent messages belonging to old prompt
@@ -1120,7 +1121,7 @@ class AiParserViewModel @Inject constructor(
                             isUser = b.isUser,
                             text = if (b.isUser) b.rawPrompt.ifBlank { b.text } else b.text,
                             attachmentNames = if (b.id == updatedBubble.id) encodedAtts else if (b.isUser) encodeAttachments(b.attachments) else "",
-                            createdAt = now - (kept.size - idx) * 10L
+                            timestamp = now - (kept.size - idx) * 10L
                         )
                     )
                 }
