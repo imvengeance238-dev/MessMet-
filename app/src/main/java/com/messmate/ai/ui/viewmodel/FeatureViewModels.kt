@@ -1084,8 +1084,7 @@ class AiParserViewModel @Inject constructor(
             text = displayPrompt,
             rawPrompt = clean,
             attachments = updatedAtts,
-            isError = false,
-            errorText = null
+            isFailed = false
         )
 
         // Replace target bubble IN PLACE and drop subsequent messages belonging to old prompt
@@ -1121,7 +1120,7 @@ class AiParserViewModel @Inject constructor(
                             isUser = b.isUser,
                             text = if (b.isUser) b.rawPrompt.ifBlank { b.text } else b.text,
                             attachmentNames = if (b.id == updatedBubble.id) encodedAtts else if (b.isUser) encodeAttachments(b.attachments) else "",
-                            timestamp = now - (kept.size - idx) * 10L
+                            createdAt = now - (kept.size - idx) * 10L
                         )
                     )
                 }

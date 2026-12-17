@@ -303,7 +303,7 @@ fun AiMarkdownText(
                 }
                 Regex("^#{4,6}\\s+").containsMatchIn(line) -> {
                     Text(
-                        text = formatInlineBold(line.replaceFirst(Regex("^#{4,6}\\s+"), "").trim()),
+                        text = formatAiInlineBold(line.replaceFirst(Regex("^#{4,6}\\s+"), "").trim()),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
