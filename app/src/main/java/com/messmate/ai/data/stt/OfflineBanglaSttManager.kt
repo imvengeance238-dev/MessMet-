@@ -216,6 +216,7 @@ object OfflineBanglaSttManager {
                     "মডেল এক্সট্রাক্ট হয়েছে কিন্তু প্রয়োজনীয় ফাইল পাওয়া যায়নি।"
                 }
                 refreshState(context)
+                Unit
             }.onFailure { err ->
                 _state.value = OfflineSttModelState.Error(
                     err.localizedMessage ?: "অফলাইন বাংলা মডেল ডাউনলোড করা যায়নি।"
