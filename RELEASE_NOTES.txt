@@ -1,6 +1,4 @@
-MessMate AI v2.0.43 (Kotlin Release - Phase 1 AI Chat UX)
-- Full-width borderless Bangla AI responses with smooth word-by-word rolling reveal
-- 3D multi-orientation 3-dot animated thinking indicator
-- In-place Retry / Shorter / Longer response regeneration without duplicating user prompts
-- Sent message attachment boxes with tap-to-preview (no raw filename prefix)
-- Upgraded AI backend token limit & Markdown headline formatting
+MessMate v2.0.49 (Build 51 - Kotlin Release)
+- Liquid Glass Offline STT Download Card: Replaced basic AlertDialog with frosted translucent glass card, blurred backdrop, glowing progress bar & rubbery spring pop
+- HTTP Range Auto-Resume & Retry: Offline Bangla model downloads automatically resume from partial progress on network hiccups
+- Global LiquidGlassPopupMenu: Replaced opaque DropdownMenus (Preview 3-dot menu & AI Retry/Shorter/Longer menu) with translucent frosted glass popups and rubbery bouncy spring open animation

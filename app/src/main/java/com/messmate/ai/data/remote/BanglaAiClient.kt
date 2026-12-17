@@ -1,6 +1,5 @@
 package com.messmate.ai.data.remote
 
-import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -11,7 +10,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import android.util.Base64
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -49,7 +51,11 @@ data class AiAttachmentDto(
     val mimeType: String,
     val textContent: String? = null,
     val imageBase64: String? = null,
-    @kotlinx.serialization.Transient val localUri: String? = null
+    val remoteFileId: String? = null,
+    @kotlinx.serialization.Transient val id: String = java.util.UUID.randomUUID().toString(),
+    @kotlinx.serialization.Transient val localUri: String? = null,
+    @kotlinx.serialization.Transient val uploadProgress: Float = 1f,
+    @kotlinx.serialization.Transient val rawBytes: ByteArray? = null
 )
 
 @Serializable
@@ -72,8 +78,8 @@ sealed interface AiWorkerResponse {
 @Singleton
 class BanglaAiClient @Inject constructor() {
 
-    private val baseUrl = "https://messmate-ai-worker.imvengeance238.workers.dev"
-    private val workerUrl = "$baseUrl/chat"
+    private val baseWorkerUrl = "https://messmate-ai-worker.imvengeance238.workers.dev"
+    private val workerUrl = "$baseWorkerUrl/chat"
     private val appSecret = "imvengeance238.messmate.bangla-ai"
 
     private val json = Json {
@@ -167,29 +173,83 @@ class BanglaAiClient @Inject constructor() {
         }
     }
 
+    suspend fun uploadFileWithProgress(
+        userId: String,
+        sessionId: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+        onProgress: (Float) -> Unit
+    ): Result<String?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+            val jsonObj = kotlinx.serialization.json.buildJsonObject {
+                put("userId", kotlinx.serialization.json.JsonPrimitive(userId))
+                put("sessionId", kotlinx.serialization.json.JsonPrimitive(sessionId))
+                put("fileName", kotlinx.serialization.json.JsonPrimitive(fileName))
+                put("mimeType", kotlinx.serialization.json.JsonPrimitive(mimeType))
+                put("base64Data", kotlinx.serialization.json.JsonPrimitive(b64))
+            }.toString()
+            val payloadBytes = jsonObj.toByteArray(Charsets.UTF_8)
+            val total = payloadBytes.size.coerceAtLeast(1)
+            val progressBody = object : RequestBody() {
+                override fun contentType() = "application/json; charset=utf-8".toMediaType()
+                override fun contentLength() = total.toLong()
+                override fun writeTo(sink: BufferedSink) {
+                    var offset = 0
+                    val chunk = 8192
+                    while (offset < payloadBytes.size) {
+                        val len = minOf(chunk, payloadBytes.size - offset)
+                        sink.write(payloadBytes, offset, len)
+                        offset += len
+                        onProgress((offset.toFloat() / total.toFloat()).coerceIn(0.05f, 0.95f))
+                    }
+                }
+            }
+            val request = Request.Builder()
+                .url("$baseWorkerUrl/files")
+                .header("X-MessMate-Secret", appSecret)
+                .post(progressBody)
+                .build()
+            httpClient.newCall(request).execute().use { resp ->
+                val bodyStr = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    onProgress(1f)
+                    return@runCatching null
+                }
+                onProgress(1f)
+                val root = json.parseToJsonElement(bodyStr).jsonObject
+                root["file"]?.jsonObject?.get("id")?.jsonPrimitive?.content
+            }
+        }
+    }
+
     suspend fun transcribeAudio(
         audioBytes: ByteArray,
-        mimeType: String = "audio/mp4",
-        language: String = "bn"
+        language: String = "bn",
+        mimeType: String = "audio/wav"
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val b64 = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
             val payload = kotlinx.serialization.json.buildJsonObject {
                 put("audioBase64", kotlinx.serialization.json.JsonPrimitive(b64))
-                put("mimeType", kotlinx.serialization.json.JsonPrimitive(mimeType))
                 put("language", kotlinx.serialization.json.JsonPrimitive(language))
-            }
-            val req = Request.Builder()
-                .url("$baseUrl/transcribe")
+                put("mimeType", kotlinx.serialization.json.JsonPrimitive(mimeType))
+            }.toString()
+            val request = Request.Builder()
+                .url("$baseWorkerUrl/transcribe")
                 .header("X-MessMate-Secret", appSecret)
-                .header("Content-Type", "application/json")
-                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
-            httpClient.newCall(req).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) error("ভয়েস ট্রান্সক্রাইব ব্যর্থ হয়েছে (${resp.code})")
-                val obj = json.parseToJsonElement(raw).jsonObject
-                obj["text"]?.jsonPrimitive?.content?.trim().orEmpty()
+            httpClient.newCall(request).execute().use { resp ->
+                val bodyStr = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    error("ভয়েস ট্রান্সক্রিপশন ব্যর্থ হয়েছে (${resp.code})")
+                }
+                val root = json.parseToJsonElement(bodyStr).jsonObject
+                val text = root["text"]?.jsonPrimitive?.content?.trim().orEmpty()
+                if (text.isBlank()) error("কোনো কথা শনাক্ত করা যায়নি, আবার বলুন।")
+                text
             }
         }
     }
