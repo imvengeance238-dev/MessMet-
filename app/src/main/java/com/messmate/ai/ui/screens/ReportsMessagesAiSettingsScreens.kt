@@ -1,6 +1,7 @@
 package com.messmate.ai.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
@@ -137,6 +138,8 @@ import com.messmate.ai.ui.components.GlassModalDialog
 import com.messmate.ai.ui.components.GlassPillButton
 import com.messmate.ai.ui.components.ErrorBannerGlass
 import com.messmate.ai.ui.components.LiquidGlassCard
+import com.messmate.ai.ui.components.LiquidGlassPopupMenu
+import com.messmate.ai.ui.components.LiquidGlassMenuRow
 import com.messmate.ai.ui.components.elasticLiquidTouch
 import com.messmate.ai.ui.components.MonthSelectorBar
 import com.messmate.ai.ui.components.ProfileAvatar
@@ -1139,6 +1142,7 @@ fun AiCommandParserScreen(
     val clipboard = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
     var showAttachMenu by remember { mutableStateOf(false) }
+    var showOfflineSttDialog by remember { mutableStateOf(false) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var previewAttachment by remember { mutableStateOf<AiAttachmentDto?>(null) }
     var htmlChoiceAttachment by remember { mutableStateOf<AiAttachmentDto?>(null) }
@@ -1180,7 +1184,6 @@ fun AiCommandParserScreen(
     }
 
     var isRecordingVoice by remember { mutableStateOf(false) }
-    var showOfflineSttDialog by remember { mutableStateOf(false) }
     val offlineSttState by OfflineBanglaSttManager.state.collectAsState()
     LaunchedEffect(Unit) {
         OfflineBanglaSttManager.refreshState(context)
