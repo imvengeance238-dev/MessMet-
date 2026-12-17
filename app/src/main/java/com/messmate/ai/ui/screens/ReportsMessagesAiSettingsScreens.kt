@@ -1,6 +1,9 @@
 package com.messmate.ai.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import com.messmate.ai.ui.components.LiquidGlassPopupMenu
+import com.messmate.ai.ui.components.LiquidGlassMenuRow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
@@ -60,6 +63,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
@@ -104,7 +109,6 @@ import java.io.File
 
 import androidx.compose.ui.platform.LocalContext
 import com.messmate.ai.data.remote.AiAttachmentDto
-import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -157,12 +161,12 @@ import java.util.Locale
 fun ReportsScreen(
     monthKey: String,
     summary: MonthlyCalculationSummary,
-    purchases: List&lt;MarketPurchase&gt;,
-    payments: List&lt;Payment&gt;,
-    attendance: List&lt;AttendanceRecord&gt;,
-    otherExpenses: List&lt;OtherExpense&gt;,
-    snapshots: List&lt;MonthlySnapshot&gt;,
-    auditLogs: List&lt;AuditLog&gt;,
+    purchases: List<MarketPurchase>,
+    payments: List<Payment>,
+    attendance: List<AttendanceRecord>,
+    otherExpenses: List<OtherExpense>,
+    snapshots: List<MonthlySnapshot>,
+    auditLogs: List<AuditLog>,
     exportStatus: String?,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -252,10 +256,10 @@ fun PrivateMessagesScreen(
     isAdmin: Boolean,
     currentUserUid: String,
     currentUserName: String,
-    members: List&lt;Member&gt;,
-    conversations: List&lt;Conversation&gt;,
+    members: List<Member>,
+    conversations: List<Conversation>,
     selectedMemberUid: String?,
-    messages: List&lt;ChatMessage&gt;,
+    messages: List<ChatMessage>,
     onSelectConversation: (String) -> Unit,
     onClearSelection: () -> Unit,
     onSendMessage: (String, String, String) -> Unit,
@@ -965,24 +969,8 @@ private fun ThreeDot3DThinkingIndicator(modifier: Modifier = Modifier) {
     val accentB = Color(0xFFA78BFA)
     val dotColors = listOf(primary, accentA, accentB)
 
-    val glass = LocalGlassPalette.current
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = glass.glassSurfaceElevated.copy(alpha = 0.72f),
-        border = BorderStroke(
-            1.dp,
-            Brush.linearGradient(
-                listOf(
-                    primary.copy(alpha = 0.42f),
-                    accentA.copy(alpha = 0.25f),
-                    glass.glassBorderTop
-                )
-            )
-        ),
-        modifier = modifier.padding(vertical = 6.dp, horizontal = 2.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+    Row(
+        modifier = modifier.padding(horizontal = 2.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1104,7 +1092,6 @@ private fun ThreeDot3DThinkingIndicator(modifier: Modifier = Modifier) {
                 }
             }
         }
-    }
 }
 
 @Composable
@@ -1145,7 +1132,7 @@ private fun LiquidGlassVoiceIndicator(
 
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = glass.glassSurfaceElevated.copy(alpha = 0.78f),
+        color = glass.glassSurfaceElevated.copy(alpha = 0.58f),
         border = BorderStroke(
             1.dp,
             Brush.linearGradient(
@@ -1390,11 +1377,12 @@ private fun formatInlineBold(input: String): AnnotatedString {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AiCommandParserScreen(
     isAdmin: Boolean,
     uiState: BanglaAiUiState,
-    sessions: List&lt;AiChatSessionEntity&gt; = emptyList(),
+    sessions: List<AiChatSessionEntity> = emptyList(),
     onBack: () -> Unit = {},
     onSendMessage: (String) -> Unit,
     onConfirmTool: () -> Unit,
@@ -1406,7 +1394,7 @@ fun AiCommandParserScreen(
     hasSeenAiSwipeHint: Boolean = true,
     onMarkAiSwipeHintSeen: () -> Unit = {},
     onAddAttachment: (AiAttachmentDto) -> Unit = {},
-    onAddAttachments: (List&lt;AiAttachmentDto&gt;) -> Unit = { list -> list.forEach(onAddAttachment) },
+    onAddAttachments: (List<AiAttachmentDto>) -> Unit = { list -> list.forEach(onAddAttachment) },
     onRemoveAttachment: (Int) -> Unit = {},
     onRetryMessage: (String) -> Unit = {},
     onRewriteResponse: (String, String) -> Unit = { _, _ -> },
@@ -1437,6 +1425,7 @@ fun AiCommandParserScreen(
     var retryMenuBubbleId by remember { mutableStateOf<String?>(null) }
     val localFeedback = remember { mutableStateMapOf<String, String>() }
     val focusRequester = remember { FocusRequester() }
+    var showOfflineSttDialog by remember { mutableStateOf(false) }
     val blurRadius by animateDpAsState(
         targetValue = if (previewAttachment != null || htmlChoiceAttachment != null || selectedUserBubble != null || selectTextContent != null || showOfflineSttDialog) 16.dp else 0.dp,
         animationSpec = tween(220),
@@ -1484,7 +1473,6 @@ fun AiCommandParserScreen(
             voiceAudioLevel = 0f
         }
     }
-    var showOfflineSttDialog by remember { mutableStateOf(false) }
     val offlineSttState by OfflineBanglaSttManager.state.collectAsState()
     LaunchedEffect(Unit) {
         OfflineBanglaSttManager.refreshState(context)
@@ -1709,9 +1697,13 @@ fun AiCommandParserScreen(
 
 
     Box(modifier = Modifier.fillMaxSize()) {
+    val drawerWidthPx = with(LocalDensity.current) { 292.dp.toPx() }
     val drawerProgress = drawerState.currentOffset.let { off ->
-        val raw = if (off.isNaN()) 0f else (1f - (kotlin.math.abs(off) / with(LocalDensity.current) { 300.dp.toPx() })).coerceIn(0f, 1f)
-        if (drawerState.isOpen && raw < 0.05f) 1f else raw
+        if (off.isNaN()) {
+            if (drawerState.targetValue == DrawerValue.Open) 1f else 0f
+        } else {
+            (1f - (kotlin.math.abs(off) / drawerWidthPx)).coerceIn(0f, 1f)
+        }
     }
     ModalNavigationDrawer(
         modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier,
@@ -1853,18 +1845,19 @@ fun AiCommandParserScreen(
             }
         }
     ) {
-        val canvasCorner = (drawerProgress * 28f).dp
+        val easedCanvas = FastOutSlowInEasing.transform(drawerProgress)
+        val canvasCorner = (easedCanvas * 26f).dp
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val s = 1f - (drawerProgress * 0.065f)
+                    val s = 1f - (easedCanvas * 0.06f)
                     scaleX = s
                     scaleY = s
-                    translationX = drawerProgress * 44f * density
+                    translationX = easedCanvas * 42f * density
                     shape = RoundedCornerShape(canvasCorner)
-                    clip = drawerProgress > 0.01f
-                    shadowElevation = drawerProgress * 18f * density
+                    clip = easedCanvas > 0.001f
+                    shadowElevation = easedCanvas * 16f * density
                 }
         ) {
         Column(
@@ -1873,87 +1866,12 @@ fun AiCommandParserScreen(
                 .padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Dedicated clean AI chat header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                IconButton(
-                    onClick = {
-                        dismissInputAndCollapse()
-                        scope.launch { drawerState.open() }
-                    },
-                    modifier = Modifier.size(38.dp).elasticLiquidTouch(maxDragDp = 10f, cancelOnScroll = false)
-                ) {
-                    Icon(
-                        Icons.Outlined.Menu,
-                        contentDescription = "Chat History",
-                        modifier = Modifier.graphicsLayer {
-                            rotationZ = drawerProgress * 90f
-                            val s = 1f - drawerProgress * 0.08f
-                            scaleX = s
-                            scaleY = s
-                        }
-                    )
-                }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    BanglaAiLogo(size = 30.dp)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text("বাংলা এআই", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(glass.positive)
-                        )
-                    }
-                }
 
-                Surface(
-                    onClick = {
-                        dismissInputAndCollapse()
-                        onNewChat()
-                    },
-                    shape = RoundedCornerShape(50),
-                    color = glass.glassSurfaceElevated,
-                    border = BorderStroke(1.dp, glass.glassBorderTop)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(Icons.Outlined.EditNote, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text("নতুন", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-
-            if (uiState.errorMessage != null) {
-                LiquidGlassCard(animateEntrance = false, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            uiState.errorMessage,
-                            modifier = Modifier.weight(1f),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        TextButton(onClick = onDismissError) { Text("ঠিক আছে") }
-                    }
+            LaunchedEffect(uiState.errorMessage) {
+                if (uiState.errorMessage != null) {
+                    kotlinx.coroutines.delay(3800L)
+                    onDismissError()
                 }
             }
 
@@ -2008,7 +1926,7 @@ fun AiCommandParserScreen(
                         .fillMaxWidth()
                         .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp)
+                    contentPadding = PaddingValues(top = 64.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
                 ) {
                     item {
                         Column(
@@ -2058,7 +1976,7 @@ fun AiCommandParserScreen(
                         .fillMaxSize()
                         .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(vertical = 6.dp)
+                    contentPadding = PaddingValues(top = 64.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
                 ) {
                     items(uiState.messages, key = { it.id }) { msg ->
                         Column(
@@ -2352,7 +2270,10 @@ fun AiCommandParserScreen(
             }
 
             // Bottom Morphing Liquid Capsule -> Bouncy Collapse & Side-Ball Tuck + Dynamic Height Tracking
-            val isExpanded = isCapsuleExpanded || isInputFocused || showAttachMenu
+        }
+
+        // Capsule expansion state & animations scoped to the outer Box so the floating bottom Column can read them
+        val isExpanded = isCapsuleExpanded || isInputFocused || showAttachMenu
             val scopeCap = rememberCoroutineScope()
             val widthProgress = remember { Animatable(if (isExpanded) 1f else 0f) }
             val boxScaleX = remember { Animatable(1f) }
@@ -2449,6 +2370,161 @@ fun AiCommandParserScreen(
                 }
             }
 
+        // Subtle seamless top edge blend (removes hard horizontal seam under status bar)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(22.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(glass.backdropTop.copy(alpha = 0.55f), Color.Transparent)
+                    )
+                )
+        )
+
+        // Truly floating Liquid Glass top header (menu, AI title, new chat pill float OVER scrolling messages)
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 14.dp, top = 8.dp)
+                .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                onClick = {
+                    dismissInputAndCollapse()
+                    scope.launch { drawerState.open() }
+                },
+                shape = CircleShape,
+                color = glass.glassSurfaceElevated.copy(alpha = 0.58f),
+                border = BorderStroke(1.dp, glass.glassBorderTop.copy(alpha = 0.72f)),
+                modifier = Modifier
+                    .size(40.dp)
+                    .elasticLiquidTouch(maxDragDp = 10f, cancelOnScroll = false)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Outlined.Menu,
+                        contentDescription = "Chat History",
+                        modifier = Modifier.size(20.dp).graphicsLayer {
+                            rotationZ = drawerProgress * 90f
+                            val s = 1f - drawerProgress * 0.08f
+                            scaleX = s
+                            scaleY = s
+                        }
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = glass.glassSurfaceElevated.copy(alpha = 0.58f),
+                border = BorderStroke(1.dp, glass.glassBorderTop.copy(alpha = 0.72f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BanglaAiLogo(size = 26.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text("বাংলা এআই", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(glass.positive)
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                onClick = {
+                    dismissInputAndCollapse()
+                    onNewChat()
+                },
+                shape = RoundedCornerShape(50),
+                color = glass.glassSurfaceElevated.copy(alpha = 0.58f),
+                border = BorderStroke(1.dp, glass.glassBorderTop.copy(alpha = 0.72f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Outlined.EditNote, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text("নতুন", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        // Gentle floating Liquid Glass warning/info notice pill (never pushes chat down or looks like a scary crash)
+        AnimatedVisibility(
+            visible = uiState.errorMessage != null,
+            enter = fadeIn(tween(180)) + slideInVertically(
+                initialOffsetY = { -it / 2 },
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f)
+            ) + scaleIn(initialScale = 0.92f),
+            exit = fadeOut(tween(150)) + slideOutVertically(targetOffsetY = { -it / 2 }),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 62.dp, start = 20.dp, end = 20.dp)
+        ) {
+            val msgText = uiState.errorMessage.orEmpty()
+            val warmAmber = Color(0xFFF59E0B)
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = glass.glassSurfaceElevated.copy(alpha = 0.86f),
+                border = BorderStroke(1.dp, warmAmber.copy(alpha = 0.45f)),
+                shadowElevation = 8.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = null,
+                        tint = warmAmber,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = msgText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Dismiss",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clickable { onDismissError() }
+                    )
+                }
+            }
+        }
+
+        // Truly floating bottom overlay: voice waveform pill + composer capsule + side buttons float OVER chat messages
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .onSizeChanged { inputAreaHeightPx = it.height }
+                .padding(start = 14.dp, end = 14.dp, bottom = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             AnimatedVisibility(
                 visible = isRecordingVoice || uiState.isTranscribingVoice,
                 enter = fadeIn(tween(180)) + expandVertically(spring(dampingRatio = 0.65f, stiffness = 360f)) + scaleIn(
@@ -2470,7 +2546,6 @@ fun AiCommandParserScreen(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onSizeChanged { inputAreaHeightPx = it.height }
                     .then(if (!imeVisibleCap) Modifier.navigationBarsPadding() else Modifier)
                     .padding(bottom = 2.dp),
                 contentAlignment = Alignment.BottomCenter
@@ -2597,35 +2672,28 @@ fun AiCommandParserScreen(
                                                 maxLines = 1
                                             )
                                         },
-                                        trailingIcon = {
-                                            if (uiState.isTranscribingVoice) {
-                                                CircularProgressIndicator(
-                                                    modifier = Modifier.size(18.dp),
-                                                    strokeWidth = 2.dp
-                                                )
-                                            } else {
+                                        trailingIcon = if (isRecordingVoice || uiState.isTranscribingVoice) {
+                                            null
+                                        } else {
+                                            {
                                                 IconButton(
                                                     onClick = {
-                                                        if (isRecordingVoice) {
-                                                            stopAndTranscribeVoice()
+                                                        val hasPerm = ContextCompat.checkSelfPermission(
+                                                            context,
+                                                            Manifest.permission.RECORD_AUDIO
+                                                        ) == PackageManager.PERMISSION_GRANTED
+                                                        if (hasPerm) {
+                                                            startVoiceRecording()
                                                         } else {
-                                                            val hasPerm = ContextCompat.checkSelfPermission(
-                                                                context,
-                                                                Manifest.permission.RECORD_AUDIO
-                                                            ) == PackageManager.PERMISSION_GRANTED
-                                                            if (hasPerm) {
-                                                                startVoiceRecording()
-                                                            } else {
-                                                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                                            }
+                                                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                                         }
                                                     },
                                                     modifier = Modifier.size(34.dp)
                                                 ) {
                                                     Icon(
-                                                        imageVector = if (isRecordingVoice) Icons.Outlined.StopCircle else Icons.Outlined.Mic,
-                                                        contentDescription = if (isRecordingVoice) "Stop recording" else "Voice input",
-                                                        tint = if (isRecordingVoice) Color(0xFFEF4444) else MaterialTheme.colorScheme.primary,
+                                                        imageVector = Icons.Outlined.Mic,
+                                                        contentDescription = "Voice input",
+                                                        tint = MaterialTheme.colorScheme.primary,
                                                         modifier = Modifier.size(20.dp)
                                                     )
                                                 }
@@ -3482,9 +3550,9 @@ fun AiCommandParserScreen(
 @Composable
 fun SettingsAndAdminScreen(
     mess: Mess?,
-    allMesses: List&lt;Mess&gt;,
+    allMesses: List<Mess>,
     userProfile: UserProfile?,
-    members: List&lt;Member&gt;,
+    members: List<Member>,
     isAdmin: Boolean,
     settings: AppSettings,
     onOpenProfile: () -> Unit,
@@ -4176,8 +4244,8 @@ fun NotificationsScreen(
     currentUserUid: String,
     isBangla: Boolean,
     pendingUpdate: AppUpdateInfo?,
-    requests: List&lt;MealCancellationRequest&gt;,
-    auditLogs: List&lt;AuditLog&gt;,
+    requests: List<MealCancellationRequest>,
+    auditLogs: List<AuditLog>,
     bazarDutyTodayMember: String?,
     bazarDutyTodayUid: String?,
     onStartUpdate: () -> Unit,
