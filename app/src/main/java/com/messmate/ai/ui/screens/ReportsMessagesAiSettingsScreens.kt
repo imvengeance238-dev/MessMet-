@@ -1,7 +1,6 @@
 package com.messmate.ai.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
@@ -24,6 +23,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import com.messmate.ai.BuildConfig
 import com.messmate.ai.data.stt.OfflineBanglaSttManager
 import com.messmate.ai.data.stt.OfflineSttModelState
@@ -58,6 +59,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.animateContentSize
@@ -101,6 +104,7 @@ import java.io.File
 
 import androidx.compose.ui.platform.LocalContext
 import com.messmate.ai.data.remote.AiAttachmentDto
+import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -138,8 +142,6 @@ import com.messmate.ai.ui.components.GlassModalDialog
 import com.messmate.ai.ui.components.GlassPillButton
 import com.messmate.ai.ui.components.ErrorBannerGlass
 import com.messmate.ai.ui.components.LiquidGlassCard
-import com.messmate.ai.ui.components.LiquidGlassPopupMenu
-import com.messmate.ai.ui.components.LiquidGlassMenuRow
 import com.messmate.ai.ui.components.elasticLiquidTouch
 import com.messmate.ai.ui.components.MonthSelectorBar
 import com.messmate.ai.ui.components.ProfileAvatar
@@ -155,12 +157,12 @@ import java.util.Locale
 fun ReportsScreen(
     monthKey: String,
     summary: MonthlyCalculationSummary,
-    purchases: List<MarketPurchase>,
-    payments: List<Payment>,
-    attendance: List<AttendanceRecord>,
-    otherExpenses: List<OtherExpense>,
-    snapshots: List<MonthlySnapshot>,
-    auditLogs: List<AuditLog>,
+    purchases: List&lt;MarketPurchase&gt;,
+    payments: List&lt;Payment&gt;,
+    attendance: List&lt;AttendanceRecord&gt;,
+    otherExpenses: List&lt;OtherExpense&gt;,
+    snapshots: List&lt;MonthlySnapshot&gt;,
+    auditLogs: List&lt;AuditLog&gt;,
     exportStatus: String?,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -250,10 +252,10 @@ fun PrivateMessagesScreen(
     isAdmin: Boolean,
     currentUserUid: String,
     currentUserName: String,
-    members: List<Member>,
-    conversations: List<Conversation>,
+    members: List&lt;Member&gt;,
+    conversations: List&lt;Conversation&gt;,
     selectedMemberUid: String?,
-    messages: List<ChatMessage>,
+    messages: List&lt;ChatMessage&gt;,
     onSelectConversation: (String) -> Unit,
     onClearSelection: () -> Unit,
     onSendMessage: (String, String, String) -> Unit,
@@ -907,65 +909,351 @@ private fun readAttachmentFromUri(context: android.content.Context, uri: Uri): A
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ThreeDot3DThinkingIndicator(modifier: Modifier = Modifier) {
-    val inf = rememberInfiniteTransition(label = "dots3d")
+    val inf = rememberInfiniteTransition(label = "dots3dMulti")
     val phase by inf.animateFloat(
         initialValue = 0f,
         targetValue = (2.0 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(1550, easing = LinearEasing), RepeatMode.Restart),
         label = "dotsPhase"
     )
+    val stretchPhase by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Restart),
+        label = "stretchPhase"
+    )
+
+    // Periodically switch 3D orientation / motion style so it never feels repetitive
+    var animMode by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(3200L)
+            animMode = (animMode + 1) % 4
+        }
+    }
+
+    // Typewriter-animated cycling thought status labels
+    val thoughts = remember {
+        listOf(
+            "চিন্তা করছে",
+            "প্রশ্নটা বুঝে নিচ্ছে",
+            "তথ্য যাচাই করছে",
+            "উত্তর সাজাচ্ছে",
+            "প্রায় প্রস্তুত"
+        )
+    }
+    var thoughtIdx by remember { mutableIntStateOf(0) }
+    var typedLen by remember { mutableIntStateOf(0) }
+    LaunchedEffect(thoughtIdx) {
+        val target = thoughts[thoughtIdx]
+        typedLen = 0
+        for (len in 1..target.length) {
+            typedLen = len
+            kotlinx.coroutines.delay(48L)
+        }
+        kotlinx.coroutines.delay(1650L)
+        for (len in target.length downTo 1) {
+            typedLen = len - 1
+            kotlinx.coroutines.delay(22L)
+        }
+        thoughtIdx = (thoughtIdx + 1) % thoughts.size
+    }
+    val displayedThought = thoughts[thoughtIdx].take(typedLen)
+
     val primary = MaterialTheme.colorScheme.primary
     val accentA = Color(0xFF38BDF8)
     val accentB = Color(0xFFA78BFA)
     val dotColors = listOf(primary, accentA, accentB)
 
-    Row(
-        modifier = modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .width(64.dp)
-                .height(30.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            for (i in 0..2) {
-                val offsetAngle = phase + (i * (2.0 * Math.PI / 3.0)).toFloat()
-                val orbitX = kotlin.math.cos(offsetAngle.toDouble()).toFloat() * 18f
-                val depthZ = kotlin.math.sin(offsetAngle.toDouble()).toFloat()
-                val bounceY = kotlin.math.sin((offsetAngle * 2f).toDouble()).toFloat() * 6f
-                val scale = 0.78f + (depthZ + 1f) * 0.22f
-                val alpha = 0.55f + (depthZ + 1f) * 0.225f
-                val rotX = depthZ * 42f
-                val rotY = orbitX * 2.2f
-                Box(
-                    modifier = Modifier
-                        .graphicsLayer {
-                            translationX = orbitX * density
-                            translationY = bounceY * density
-                            scaleX = scale
-                            scaleY = scale
-                            rotationX = rotX
-                            rotationY = rotY
-                            cameraDistance = 12f * density
-                            this.alpha = alpha.coerceIn(0.35f, 1f)
-                        }
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                listOf(Color.White.copy(alpha = 0.9f), dotColors[i])
-                            )
-                        )
+    val glass = LocalGlassPalette.current
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = glass.glassSurfaceElevated.copy(alpha = 0.72f),
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                listOf(
+                    primary.copy(alpha = 0.42f),
+                    accentA.copy(alpha = 0.25f),
+                    glass.glassBorderTop
                 )
+            )
+        ),
+        modifier = modifier.padding(vertical = 6.dp, horizontal = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(62.dp)
+                    .height(30.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                for (i in 0..2) {
+                    val baseAngle = phase + (i * (2.0 * Math.PI / 3.0)).toFloat()
+                    val t = baseAngle.toDouble()
+                    val orbitX: Float
+                    val bounceY: Float
+                    val depthZ: Float
+                    val widthFactor: Float
+                    val heightFactor: Float
+                    val rotZ: Float
+
+                    when (animMode) {
+                        0 -> {
+                            // Mode 0: 3D diagonal tilted orbit
+                            orbitX = kotlin.math.cos(t).toFloat() * 18f
+                            depthZ = kotlin.math.sin(t).toFloat()
+                            bounceY = kotlin.math.sin(t).toFloat() * 6f + kotlin.math.cos(t * 2.0).toFloat() * 2.5f
+                            widthFactor = 1f
+                            heightFactor = 1f
+                            rotZ = depthZ * 25f
+                        }
+                        1 -> {
+                            // Mode 1: Voice-wave harmonic jump
+                            orbitX = (i - 1) * 16f
+                            val wave = kotlin.math.sin(phase.toDouble() * 1.4 - i * 0.85).toFloat()
+                            bounceY = -kotlin.math.abs(wave) * 10f + 3f
+                            depthZ = wave
+                            widthFactor = 0.92f + kotlin.math.abs(wave) * 0.14f
+                            heightFactor = 1.0f + kotlin.math.abs(wave) * 0.72f
+                            rotZ = 0f
+                        }
+                        2 -> {
+                            // Mode 2: Elastic stretch-and-collapse pills
+                            val s = kotlin.math.sin(stretchPhase.toDouble() - i * 0.75).toFloat()
+                            val stretch = (s + 1f) * 0.5f
+                            orbitX = (i - 1) * (13f + stretch * 5f)
+                            bounceY = 0f
+                            depthZ = s * 0.6f
+                            widthFactor = 0.82f + stretch * 0.95f
+                            heightFactor = 1.0f - stretch * 0.28f
+                            rotZ = 0f
+                        }
+                        else -> {
+                            // Mode 3: 3D Lissajous figure-8 helix
+                            orbitX = kotlin.math.sin(t).toFloat() * 19f
+                            bounceY = kotlin.math.sin(t * 2.0).toFloat() * 8f
+                            depthZ = kotlin.math.cos(t).toFloat()
+                            widthFactor = 1f
+                            heightFactor = 1f
+                            rotZ = orbitX * 1.6f
+                        }
+                    }
+
+                    val targetScale = 0.80f + (depthZ + 1f) * 0.20f
+                    val targetAlpha = (0.55f + (depthZ + 1f) * 0.23f).coerceIn(0.38f, 1f)
+
+                    val animX by animateFloatAsState(orbitX, spring(dampingRatio = 0.72f, stiffness = 340f), label = "mx$i")
+                    val animY by animateFloatAsState(bounceY, spring(dampingRatio = 0.72f, stiffness = 340f), label = "my$i")
+                    val animW by animateFloatAsState(widthFactor, spring(dampingRatio = 0.65f, stiffness = 320f), label = "mw$i")
+                    val animH by animateFloatAsState(heightFactor, spring(dampingRatio = 0.65f, stiffness = 320f), label = "mh$i")
+
+                    Box(
+                        modifier = Modifier
+                            .graphicsLayer {
+                                translationX = animX * density
+                                translationY = animY * density
+                                scaleX = targetScale * animW
+                                scaleY = targetScale * animH
+                                rotationX = depthZ * 34f
+                                rotationY = animX * 1.8f
+                                rotationZ = rotZ
+                                cameraDistance = 12f * density
+                                alpha = targetAlpha
+                            }
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(Color.White.copy(alpha = 0.92f), dotColors[i])
+                                )
+                            )
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = displayedThought,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                // Mini elastic stretch-and-collapse dots right beside the thought text
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    for (d in 0..2) {
+                        val pulse = (kotlin.math.sin(stretchPhase.toDouble() - d * 0.9) + 1.0).toFloat() * 0.5f
+                        Box(
+                            modifier = Modifier
+                                .height(4.dp)
+                                .width((4f + pulse * 8f).dp)
+                                .clip(CircleShape)
+                                .background(dotColors[d].copy(alpha = 0.45f + pulse * 0.55f))
+                        )
+                    }
+                }
             }
         }
-        Text(
-            text = "চিন্তা করছে...",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    }
+}
+
+@Composable
+private fun LiquidGlassVoiceIndicator(
+    isRecording: Boolean,
+    isTranscribing: Boolean,
+    audioLevel: Float,
+    elapsedSeconds: Int,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val glass = LocalGlassPalette.current
+    val inf = rememberInfiniteTransition(label = "voicePill")
+    val wavePhase by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(950, easing = LinearEasing), RepeatMode.Restart),
+        label = "wavePhase"
+    )
+    val dotPulse by inf.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "dotPulse"
+    )
+    val smoothLevel by animateFloatAsState(
+        targetValue = audioLevel.coerceIn(0.08f, 1f),
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
+        label = "smoothMicLevel"
+    )
+
+    val mins = elapsedSeconds / 60
+    val secs = elapsedSeconds % 60
+    val timerText = String.format("%d:%02d", mins, secs)
+    val primary = MaterialTheme.colorScheme.primary
+    val accentCyan = Color(0xFF38BDF8)
+    val accentRed = Color(0xFFEF4444)
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = glass.glassSurfaceElevated.copy(alpha = 0.78f),
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                if (isRecording) listOf(accentRed.copy(alpha = 0.58f), accentCyan.copy(alpha = 0.42f), glass.glassBorderTop)
+                else listOf(primary.copy(alpha = 0.52f), accentCyan.copy(alpha = 0.35f), glass.glassBorderTop)
+            )
+        ),
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (isRecording) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .graphicsLayer {
+                            val s = 0.85f + dotPulse * 0.35f
+                            scaleX = s
+                            scaleY = s
+                            alpha = dotPulse
+                        }
+                        .clip(CircleShape)
+                        .background(accentRed)
+                )
+
+                // 7 live audio-reactive waveform bars
+                Row(
+                    modifier = Modifier.weight(1f).height(24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+                ) {
+                    val weights = listOf(0.55f, 0.82f, 1.0f, 0.92f, 1.0f, 0.78f, 0.50f)
+                    for (b in 0..6) {
+                        val ripple = (kotlin.math.sin(wavePhase.toDouble() + b * 0.75).toFloat() + 1f) * 0.5f
+                        val barFraction = (0.20f + smoothLevel * weights[b] * (0.45f + 0.55f * ripple)).coerceIn(0.18f, 1f)
+                        Box(
+                            modifier = Modifier
+                                .width(3.5.dp)
+                                .fillMaxHeight(barFraction)
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(accentCyan, primary, accentRed.copy(alpha = 0.85f))
+                                    )
+                                )
+                        )
+                    }
+                }
+
+                Text(
+                    text = timerText,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Surface(
+                    onClick = onStop,
+                    shape = CircleShape,
+                    color = accentRed.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, accentRed.copy(alpha = 0.58f)),
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(accentRed)
+                        )
+                    }
+                }
+            } else if (isTranscribing) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
+                ) {
+                    for (d in 0..2) {
+                        val pulse = (kotlin.math.sin(wavePhase.toDouble() - d * 0.9) + 1.0).toFloat() * 0.5f
+                        Box(
+                            modifier = Modifier
+                                .height(5.dp)
+                                .width((6f + pulse * 10f).dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (d == 1) accentCyan.copy(alpha = 0.55f + pulse * 0.45f)
+                                    else primary.copy(alpha = 0.45f + pulse * 0.55f)
+                                )
+                        )
+                    }
+                    Text(
+                        text = "ভয়েস বাংলায় লেখা হচ্ছে...",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1102,12 +1390,11 @@ private fun formatInlineBold(input: String): AnnotatedString {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AiCommandParserScreen(
     isAdmin: Boolean,
     uiState: BanglaAiUiState,
-    sessions: List<AiChatSessionEntity> = emptyList(),
+    sessions: List&lt;AiChatSessionEntity&gt; = emptyList(),
     onBack: () -> Unit = {},
     onSendMessage: (String) -> Unit,
     onConfirmTool: () -> Unit,
@@ -1119,7 +1406,7 @@ fun AiCommandParserScreen(
     hasSeenAiSwipeHint: Boolean = true,
     onMarkAiSwipeHintSeen: () -> Unit = {},
     onAddAttachment: (AiAttachmentDto) -> Unit = {},
-    onAddAttachments: (List<AiAttachmentDto>) -> Unit = { list -> list.forEach(onAddAttachment) },
+    onAddAttachments: (List&lt;AiAttachmentDto&gt;) -> Unit = { list -> list.forEach(onAddAttachment) },
     onRemoveAttachment: (Int) -> Unit = {},
     onRetryMessage: (String) -> Unit = {},
     onRewriteResponse: (String, String) -> Unit = { _, _ -> },
@@ -1129,7 +1416,7 @@ fun AiCommandParserScreen(
     onStopGeneration: () -> Unit = {},
     onMarkMessageAnimated: (String) -> Unit = {}
 ) {
-    var inputText by remember { mutableStateOf("") }
+    var inputText by remember { mutableStateOf(TextFieldValue("")) }
     var editingBubbleId by remember { mutableStateOf<String?>(null) }
     var isInputFocused by remember { mutableStateOf(false) }
     var isCapsuleExpanded by remember { mutableStateOf(false) }
@@ -1142,7 +1429,6 @@ fun AiCommandParserScreen(
     val clipboard = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
     var showAttachMenu by remember { mutableStateOf(false) }
-    var showOfflineSttDialog by remember { mutableStateOf(false) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var previewAttachment by remember { mutableStateOf<AiAttachmentDto?>(null) }
     var htmlChoiceAttachment by remember { mutableStateOf<AiAttachmentDto?>(null) }
@@ -1184,6 +1470,21 @@ fun AiCommandParserScreen(
     }
 
     var isRecordingVoice by remember { mutableStateOf(false) }
+    var voiceInsertRange by remember { mutableStateOf<TextRange?>(null) }
+    var voiceAudioLevel by remember { mutableFloatStateOf(0f) }
+    var voiceElapsedSec by remember { mutableIntStateOf(0) }
+    LaunchedEffect(isRecordingVoice) {
+        if (isRecordingVoice) {
+            voiceElapsedSec = 0
+            while (isRecordingVoice) {
+                kotlinx.coroutines.delay(1000L)
+                if (isRecordingVoice) voiceElapsedSec++
+            }
+        } else {
+            voiceAudioLevel = 0f
+        }
+    }
+    var showOfflineSttDialog by remember { mutableStateOf(false) }
     val offlineSttState by OfflineBanglaSttManager.state.collectAsState()
     LaunchedEffect(Unit) {
         OfflineBanglaSttManager.refreshState(context)
@@ -1283,6 +1584,7 @@ fun AiCommandParserScreen(
                 )
             }
             check(rec.state == AudioRecord.STATE_INITIALIZED) { "AudioRecord init failed" }
+            voiceInsertRange = inputText.selection
             val baos = ByteArrayOutputStream()
             recordingActiveFlag.set(true)
             rec.startRecording()
@@ -1292,6 +1594,21 @@ fun AiCommandParserScreen(
                     val read = rec.read(buf, 0, buf.size)
                     if (read > 0) {
                         baos.write(buf, 0, read)
+                        var sumSq = 0.0
+                        val samples = read / 2
+                        var bi = 0
+                        while (bi + 1 < read) {
+                            val lo = buf[bi].toInt() and 0xFF
+                            val hi = buf[bi + 1].toInt()
+                            val s = (hi shl 8) or lo
+                            sumSq += (s * s).toDouble()
+                            bi += 2
+                        }
+                        if (samples > 0) {
+                            val rms = kotlin.math.sqrt(sumSq / samples).toFloat()
+                            val normalized = ((rms - 180f) / 4200f).coerceIn(0f, 1f)
+                            voiceAudioLevel = voiceAudioLevel * 0.45f + normalized * 0.55f
+                        }
                     }
                 }
             }.apply { start() }
@@ -1324,9 +1641,30 @@ fun AiCommandParserScreen(
     }
 
     LaunchedEffect(uiState.transcribedTextEvent) {
-        val t = uiState.transcribedTextEvent
-        if (!t.isNullOrBlank()) {
-            inputText = if (inputText.isBlank()) t else "${inputText.trimEnd()} $t"
+        val rawTranscript = uiState.transcribedTextEvent
+        if (!rawTranscript.isNullOrBlank()) {
+            val currentText = inputText.text
+            val savedSel = voiceInsertRange ?: inputText.selection
+            val start = savedSel.min.coerceIn(0, currentText.length)
+            val end = savedSel.max.coerceIn(start, currentText.length)
+            val prefix = currentText.substring(0, start)
+            val suffix = currentText.substring(end)
+            val cleanT = rawTranscript.trim()
+
+            val needsLeadingSpace = prefix.isNotEmpty() &&
+                !prefix.last().isWhitespace() &&
+                prefix.last() !in listOf('(', '[', '{', '"', ''')
+            val needsTrailingSpace = suffix.isNotEmpty() &&
+                !suffix.first().isWhitespace() &&
+                suffix.first() !in listOf('।', ',', '?', '!', '.', ':', ';', ')', ']', '}')
+
+            val insertion = (if (needsLeadingSpace) " " else "") + cleanT + (if (needsTrailingSpace) " " else "")
+            val updatedText = prefix + insertion + suffix
+            val newCursor = (prefix.length + (if (needsLeadingSpace) 1 else 0) + cleanT.length)
+                .coerceIn(0, updatedText.length)
+
+            inputText = TextFieldValue(text = updatedText, selection = TextRange(newCursor))
+            voiceInsertRange = null
             onConsumeTranscribedText()
         }
     }
@@ -1381,9 +1719,18 @@ fun AiCommandParserScreen(
         scrimColor = Color.Black.copy(alpha = 0.62f),
         gesturesEnabled = drawerState.isOpen,
         drawerContent = {
+            val easedDrawer = FastOutSlowInEasing.transform(drawerProgress)
             ModalDrawerSheet(
-                drawerContainerColor = glass.backdropTop,
-                modifier = Modifier.width(290.dp)
+                drawerContainerColor = glass.backdropTop.copy(alpha = 0.86f),
+                drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
+                modifier = Modifier
+                    .width(292.dp)
+                    .graphicsLayer {
+                        val s = 0.94f + easedDrawer * 0.06f
+                        scaleX = s
+                        scaleY = s
+                        alpha = 0.35f + easedDrawer * 0.65f
+                    }
             ) {
                 Column(
                     modifier = Modifier
@@ -1394,7 +1741,12 @@ fun AiCommandParserScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                translationX = (-26f * (1f - easedDrawer)) * density
+                                alpha = easedDrawer.coerceIn(0f, 1f)
+                            },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -1412,7 +1764,15 @@ fun AiCommandParserScreen(
                             onNewChat()
                             scope.launch { drawerState.close() }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                val p = ((drawerProgress - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                                translationX = (-34f * (1f - p)) * density
+                                scaleX = 0.92f + p * 0.08f
+                                scaleY = 0.92f + p * 0.08f
+                                alpha = p
+                            }
                     )
 
                     if (sessions.isEmpty()) {
@@ -1493,7 +1853,20 @@ fun AiCommandParserScreen(
             }
         }
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        val canvasCorner = (drawerProgress * 28f).dp
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val s = 1f - (drawerProgress * 0.065f)
+                    scaleX = s
+                    scaleY = s
+                    translationX = drawerProgress * 44f * density
+                    shape = RoundedCornerShape(canvasCorner)
+                    clip = drawerProgress > 0.01f
+                    shadowElevation = drawerProgress * 18f * density
+                }
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1513,9 +1886,18 @@ fun AiCommandParserScreen(
                         dismissInputAndCollapse()
                         scope.launch { drawerState.open() }
                     },
-                    modifier = Modifier.size(38.dp).elasticLiquidTouch(maxDragDp = 10f)
+                    modifier = Modifier.size(38.dp).elasticLiquidTouch(maxDragDp = 10f, cancelOnScroll = false)
                 ) {
-                    Icon(Icons.Outlined.Menu, contentDescription = "Chat History")
+                    Icon(
+                        Icons.Outlined.Menu,
+                        contentDescription = "Chat History",
+                        modifier = Modifier.graphicsLayer {
+                            rotationZ = drawerProgress * 90f
+                            val s = 1f - drawerProgress * 0.08f
+                            scaleX = s
+                            scaleY = s
+                        }
+                    )
                 }
 
                 Row(
@@ -2067,6 +2449,23 @@ fun AiCommandParserScreen(
                 }
             }
 
+            AnimatedVisibility(
+                visible = isRecordingVoice || uiState.isTranscribingVoice,
+                enter = fadeIn(tween(180)) + expandVertically(spring(dampingRatio = 0.65f, stiffness = 360f)) + scaleIn(
+                    initialScale = 0.88f,
+                    animationSpec = spring(dampingRatio = 0.60f, stiffness = 380f)
+                ),
+                exit = fadeOut(tween(140)) + shrinkVertically(tween(160)) + scaleOut(targetScale = 0.92f)
+            ) {
+                LiquidGlassVoiceIndicator(
+                    isRecording = isRecordingVoice,
+                    isTranscribing = uiState.isTranscribingVoice,
+                    audioLevel = voiceAudioLevel,
+                    elapsedSeconds = voiceElapsedSec,
+                    onStop = { stopAndTranscribeVoice() }
+                )
+            }
+
             val imeVisibleCap = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             BoxWithConstraints(
                 modifier = Modifier
@@ -2092,7 +2491,7 @@ fun AiCommandParserScreen(
                         modifier = Modifier
                             .width(104.dp)
                             .height(36.dp)
-                            .elasticLiquidTouch(maxDragDp = 16f)
+                            .elasticLiquidTouch(maxDragDp = 16f, cancelOnScroll = false)
                     ) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -2126,7 +2525,7 @@ fun AiCommandParserScreen(
                                             scaleY = sideBallScale.value
                                             alpha = sideBallScale.value.coerceIn(0f, 1f)
                                         }
-                                        .elasticLiquidTouch(maxDragDp = 16f)
+                                        .elasticLiquidTouch(maxDragDp = 16f, cancelOnScroll = false)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -2180,7 +2579,7 @@ fun AiCommandParserScreen(
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(16.dp).clickable {
                                                     editingBubbleId = null
-                                                    inputText = ""
+                                                    inputText = TextFieldValue("")
                                                 }
                                             )
                                         }
@@ -2256,7 +2655,7 @@ fun AiCommandParserScreen(
                         }
 
                         val isGenerating = uiState.isLoading
-                        val canSend = (inputText.isNotBlank() || uiState.attachedFiles.isNotEmpty()) && !isGenerating && uiState.pendingToolCall == null
+                        val canSend = (inputText.text.isNotBlank() || uiState.attachedFiles.isNotEmpty()) && !isGenerating && uiState.pendingToolCall == null
                         val actionEnabled = isGenerating || canSend
                         if (showSideButtons) {
                             Box(modifier = Modifier.align(Alignment.BottomEnd)) {
@@ -2265,9 +2664,9 @@ fun AiCommandParserScreen(
                                         if (isGenerating) {
                                             onStopGeneration()
                                         } else if (canSend) {
-                                            val toSend = inputText.trim()
+                                            val toSend = inputText.text.trim()
                                             val editId = editingBubbleId
-                                            inputText = ""
+                                            inputText = TextFieldValue("")
                                             editingBubbleId = null
                                             showAttachMenu = false
                                             if (editId != null) {
@@ -2296,7 +2695,7 @@ fun AiCommandParserScreen(
                                             scaleY = sideBallScale.value
                                             alpha = sideBallScale.value.coerceIn(0f, 1f)
                                         }
-                                        .elasticLiquidTouch(enabled = actionEnabled, maxDragDp = 16f)
+                                        .elasticLiquidTouch(enabled = actionEnabled, maxDragDp = 16f, cancelOnScroll = false)
                                         .clip(RoundedCornerShape(18.dp))
                                         .background(
                                             when {
@@ -2368,7 +2767,7 @@ fun AiCommandParserScreen(
                         scaleY = attachMenuScale.value
                         alpha = attachMenuAlpha.value.coerceIn(0f, 1f)
                     }
-                    .elasticLiquidTouch(maxDragDp = 14f)
+                    .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
             ) {
                 Surface(
                     shape = RoundedCornerShape(32.dp),
@@ -2400,7 +2799,7 @@ fun AiCommandParserScreen(
                             border = BorderStroke(1.dp, glass.glassBorderTop),
                             modifier = Modifier
                                 .size(46.dp)
-                                .elasticLiquidTouch(maxDragDp = 14f)
+                                .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.CameraAlt, contentDescription = "Camera", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
@@ -2418,7 +2817,7 @@ fun AiCommandParserScreen(
                             border = BorderStroke(1.dp, glass.glassBorderTop),
                             modifier = Modifier
                                 .size(46.dp)
-                                .elasticLiquidTouch(maxDragDp = 14f)
+                                .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Photos", tint = Color(0xFF38BDF8), modifier = Modifier.size(21.dp))
@@ -2436,7 +2835,7 @@ fun AiCommandParserScreen(
                             border = BorderStroke(1.dp, glass.glassBorderTop),
                             modifier = Modifier
                                 .size(46.dp)
-                                .elasticLiquidTouch(maxDragDp = 14f)
+                                .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.AttachFile, contentDescription = "Files", tint = Color(0xFFA78BFA), modifier = Modifier.size(21.dp))
@@ -2498,7 +2897,8 @@ fun AiCommandParserScreen(
                         onClick = {
                             selectedUserBubble = null
                             editingBubbleId = target.id
-                            inputText = target.rawPrompt.ifBlank { raw }
+                            val ep = target.rawPrompt.ifBlank { raw }
+                            inputText = TextFieldValue(text = ep, selection = TextRange(ep.length))
                             expandTrigger++
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -3082,9 +3482,9 @@ fun AiCommandParserScreen(
 @Composable
 fun SettingsAndAdminScreen(
     mess: Mess?,
-    allMesses: List<Mess>,
+    allMesses: List&lt;Mess&gt;,
     userProfile: UserProfile?,
-    members: List<Member>,
+    members: List&lt;Member&gt;,
     isAdmin: Boolean,
     settings: AppSettings,
     onOpenProfile: () -> Unit,
@@ -3776,8 +4176,8 @@ fun NotificationsScreen(
     currentUserUid: String,
     isBangla: Boolean,
     pendingUpdate: AppUpdateInfo?,
-    requests: List<MealCancellationRequest>,
-    auditLogs: List<AuditLog>,
+    requests: List&lt;MealCancellationRequest&gt;,
+    auditLogs: List&lt;AuditLog&gt;,
     bazarDutyTodayMember: String?,
     bazarDutyTodayUid: String?,
     onStartUpdate: () -> Unit,

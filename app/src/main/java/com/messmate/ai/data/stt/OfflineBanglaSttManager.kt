@@ -216,7 +216,6 @@ object OfflineBanglaSttManager {
                     "মডেল এক্সট্রাক্ট হয়েছে কিন্তু প্রয়োজনীয় ফাইল পাওয়া যায়নি।"
                 }
                 refreshState(context)
-                Unit
             }.onFailure { err ->
                 _state.value = OfflineSttModelState.Error(
                     err.localizedMessage ?: "অফলাইন বাংলা মডেল ডাউনলোড করা যায়নি।"
@@ -299,15 +298,91 @@ object OfflineBanglaSttManager {
                         while (rec.isReady(stream)) {
                             rec.decode(stream)
                         }
-                        val text = rec.getResult(stream).text.trim()
-                        if (text.isBlank()) {
+                        val rawText = rec.getResult(stream).text.trim()
+                        if (rawText.isBlank()) {
                             error("কোনো বাংলা কথা শনাক্ত করা যায়নি, আবার বলুন।")
                         }
-                        text
+                        applyBanglaPunctuation(rawText)
                     } finally {
                         runCatching { stream.release() }
                     }
                 }
             }
         }
+
+    internal fun applyBanglaPunctuation(raw: String): String {
+        var s = raw.replace(Regex("\\s+"), " ").trim()
+        if (s.isBlank()) return s
+
+        // 1. Convert explicit spoken punctuation commands
+        val cmdReplacements = listOf(
+            Regex("\\s*(?:প্রশ্নবোধক\\s+চিহ্ন|প্রশ্নবোধক|question\\s+mark)\\s*", RegexOption.IGNORE_CASE) to "? ",
+            Regex("\\s*(?:বিস্ময়সূচক\\s+চিহ্ন|বিস্ময়সূচক\\s+চিহ্ন|বিস্ময়সূচক|বিস্ময়সূচক|exclamation\\s+mark)\\s*", RegexOption.IGNORE_CASE) to "! ",
+            Regex("\\s*(?:দাঁড়ি|দাড়ি|দাড়ি|দাড়ী|full\\s+stop)\\s*", RegexOption.IGNORE_CASE) to "। ",
+            Regex("\\s*(?:কমা|comma)\\s*", RegexOption.IGNORE_CASE) to ", "
+        )
+        for ((regex, rep) in cmdReplacements) {
+            s = s.replace(regex, rep)
+        }
+        s = s.replace(Regex("\\s+"), " ").trim()
+        if (s.isBlank()) return s
+
+        // 2. Add subtle comma after leading intro words when followed by more words
+        val introWords = listOf(
+            "ঠিক আছে", "যাই হোক", "যাইহোক",
+            "আচ্ছা", "হ্যাঁ", "হ্যা", "ওকে", "তাহলে", "আসলে", "মানে", "ধরো", "দেখো", "শোনো"
+        )
+        for (intro in introWords) {
+            val leadRegex = Regex("^(" + Regex.escape(intro) + ")\\s+(?![,।?!])(.+)$")
+            val match = leadRegex.find(s)
+            if (match != null) {
+                val rest = match.groupValues[2].trim()
+                if (rest.split(" ").size >= 2) {
+                    s = "${match.groupValues[1]}, $rest"
+                    break
+                }
+            }
+        }
+
+        // 3. Add gentle comma before mid-sentence discourse transitions when not already punctuated
+        val midMarkers = listOf("কিন্তু", "তবে", "কারণ", "যেমন", "তারপর", "এরপর", "যাই হোক", "যাইহোক")
+        for (marker in midMarkers) {
+            val midRegex = Regex("(?<=[^,।?!\\s])\\s+(" + Regex.escape(marker) + ")(?=\\s+\\S)")
+            s = s.replace(midRegex, ", $1")
+        }
+
+        // 4. Clean spacing around punctuation and collapse duplicates
+        s = s.replace(Regex("\\s+([,।?!.:;])"), "$1")
+        s = s.replace(Regex("([,।?!])\\s*[,।?!]+")) { m ->
+            when {
+                m.value.contains("?") -> "?"
+                m.value.contains("!") -> "!"
+                m.value.contains("।") -> "।"
+                else -> ","
+            }
+        }
+        s = s.replace(Regex("([,।?!])([^\\s,।?!])"), "$1 $2").trim()
+
+        // 5. Append smart ending punctuation if missing
+        val lastChar = s.lastOrNull()
+        val hasEndPunct = lastChar != null && lastChar in listOf('।', '?', '!', '.', ',', ':', ';')
+        if (!hasEndPunct) {
+            val tokens = s.split(Regex("\\s+")).map { it.trim(',', '.', '?', '!', '।') }.filter { it.isNotEmpty() }
+            val questionWords = setOf(
+                "কি", "কী", "কেমন", "কোথায়", "কোথায়", "কখন", "কেন", "কত", "কয়টা", "কয়টা",
+                "কোন", "কোনটা", "কে", "কার", "কাকে", "কীভাবে", "কিভাবে", "কিসে", "কোথা", "নাকি"
+            )
+            val endsWithQuestionParticle = tokens.lastOrNull() in setOf(
+                "নাকি", "কি", "কী", "কিনা", "কেমন", "কত", "কোথায়", "কোথায়", "কখন", "কেন", "কে", "কার", "কাকে"
+            )
+            val containsInterrogative = tokens.any { it in questionWords }
+            // Avoid turning short "কি বলবো" statements into questions unnecessarily; strong check for multi-word queries
+            val looksLikeQuestion = endsWithQuestionParticle ||
+                (containsInterrogative && tokens.size >= 2 &&
+                    !(tokens.size >= 2 && tokens[0] in setOf("যে", "যখন", "যেমন")))
+            s += if (looksLikeQuestion) "?" else "।"
+        }
+
+        return s
+    }
 }
