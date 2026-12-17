@@ -15,6 +15,14 @@ on:
         type: boolean
         required: false
         default: false
+      build_target:
+        description: 'App to build (auto preserves the existing selection)'
+        type: choice
+        options:
+          - auto
+          - kotlin
+        required: false
+        default: auto
 
 permissions:
   contents: write
@@ -165,10 +173,12 @@ jobs:
           echo "Decoded release keystore (${detected_type:-JKS}) SHA-256: $key_sha256"
 
       - name: Build signed release APK (Flutter or Gradle)
+        env:
+          BUILD_TARGET: ${{ inputs.build_target || 'auto' }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f "flutter_app/pubspec.yaml" ] && ! grep -qi "Kotlin Release" RELEASE_NOTES.txt 2>/dev/null; then
+          if [ "$BUILD_TARGET" = "auto" ] && [ -f "flutter_app/pubspec.yaml" ] && ! grep -qi "Kotlin Release" RELEASE_NOTES.txt 2>/dev/null; then
             echo "Building Flutter APK (Impeller + Liquid Glass)..."
             VER="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
             VCODE="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' app/build.gradle.kts | head -n 1)"
