@@ -63,6 +63,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
@@ -967,24 +969,8 @@ private fun ThreeDot3DThinkingIndicator(modifier: Modifier = Modifier) {
     val accentB = Color(0xFFA78BFA)
     val dotColors = listOf(primary, accentA, accentB)
 
-    val glass = LocalGlassPalette.current
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = glass.glassSurfaceElevated.copy(alpha = 0.72f),
-        border = BorderStroke(
-            1.dp,
-            Brush.linearGradient(
-                listOf(
-                    primary.copy(alpha = 0.42f),
-                    accentA.copy(alpha = 0.25f),
-                    glass.glassBorderTop
-                )
-            )
-        ),
-        modifier = modifier.padding(vertical = 6.dp, horizontal = 2.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+    Row(
+        modifier = modifier.padding(horizontal = 2.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1106,7 +1092,6 @@ private fun ThreeDot3DThinkingIndicator(modifier: Modifier = Modifier) {
                 }
             }
         }
-    }
 }
 
 @Composable
@@ -1147,7 +1132,7 @@ private fun LiquidGlassVoiceIndicator(
 
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = glass.glassSurfaceElevated.copy(alpha = 0.78f),
+        color = glass.glassSurfaceElevated.copy(alpha = 0.58f),
         border = BorderStroke(
             1.dp,
             Brush.linearGradient(
@@ -1942,21 +1927,10 @@ fun AiCommandParserScreen(
                 }
             }
 
-            if (uiState.errorMessage != null) {
-                LiquidGlassCard(animateEntrance = false, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            uiState.errorMessage,
-                            modifier = Modifier.weight(1f),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        TextButton(onClick = onDismissError) { Text("ঠিক আছে") }
-                    }
+            LaunchedEffect(uiState.errorMessage) {
+                if (uiState.errorMessage != null) {
+                    kotlinx.coroutines.delay(3800L)
+                    onDismissError()
                 }
             }
 
@@ -2011,7 +1985,7 @@ fun AiCommandParserScreen(
                         .fillMaxWidth()
                         .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp)
+                    contentPadding = PaddingValues(top = 2.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
                 ) {
                     item {
                         Column(
@@ -2061,7 +2035,7 @@ fun AiCommandParserScreen(
                         .fillMaxSize()
                         .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(vertical = 6.dp)
+                    contentPadding = PaddingValues(top = 6.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
                 ) {
                     items(uiState.messages, key = { it.id }) { msg ->
                         Column(
@@ -2452,6 +2426,68 @@ fun AiCommandParserScreen(
                 }
             }
 
+        }
+
+        // Gentle floating Liquid Glass warning/info notice pill (never pushes chat down or looks like a scary crash)
+        AnimatedVisibility(
+            visible = uiState.errorMessage != null,
+            enter = fadeIn(tween(180)) + slideInVertically(
+                initialOffsetY = { -it / 2 },
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f)
+            ) + scaleIn(initialScale = 0.92f),
+            exit = fadeOut(tween(150)) + slideOutVertically(targetOffsetY = { -it / 2 }),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 56.dp, start = 20.dp, end = 20.dp)
+        ) {
+            val msgText = uiState.errorMessage.orEmpty()
+            val warmAmber = Color(0xFFF59E0B)
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = glass.glassSurfaceElevated.copy(alpha = 0.86f),
+                border = BorderStroke(1.dp, warmAmber.copy(alpha = 0.45f)),
+                shadowElevation = 8.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = null,
+                        tint = warmAmber,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = msgText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Dismiss",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clickable { onDismissError() }
+                    )
+                }
+            }
+        }
+
+        // Truly floating bottom overlay: voice waveform pill + composer capsule + side buttons float OVER chat messages
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .onSizeChanged { inputAreaHeightPx = it.height }
+                .padding(start = 14.dp, end = 14.dp, bottom = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             AnimatedVisibility(
                 visible = isRecordingVoice || uiState.isTranscribingVoice,
                 enter = fadeIn(tween(180)) + expandVertically(spring(dampingRatio = 0.65f, stiffness = 360f)) + scaleIn(
@@ -2473,7 +2509,6 @@ fun AiCommandParserScreen(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onSizeChanged { inputAreaHeightPx = it.height }
                     .then(if (!imeVisibleCap) Modifier.navigationBarsPadding() else Modifier)
                     .padding(bottom = 2.dp),
                 contentAlignment = Alignment.BottomCenter
@@ -2600,35 +2635,28 @@ fun AiCommandParserScreen(
                                                 maxLines = 1
                                             )
                                         },
-                                        trailingIcon = {
-                                            if (uiState.isTranscribingVoice) {
-                                                CircularProgressIndicator(
-                                                    modifier = Modifier.size(18.dp),
-                                                    strokeWidth = 2.dp
-                                                )
-                                            } else {
+                                        trailingIcon = if (isRecordingVoice || uiState.isTranscribingVoice) {
+                                            null
+                                        } else {
+                                            {
                                                 IconButton(
                                                     onClick = {
-                                                        if (isRecordingVoice) {
-                                                            stopAndTranscribeVoice()
+                                                        val hasPerm = ContextCompat.checkSelfPermission(
+                                                            context,
+                                                            Manifest.permission.RECORD_AUDIO
+                                                        ) == PackageManager.PERMISSION_GRANTED
+                                                        if (hasPerm) {
+                                                            startVoiceRecording()
                                                         } else {
-                                                            val hasPerm = ContextCompat.checkSelfPermission(
-                                                                context,
-                                                                Manifest.permission.RECORD_AUDIO
-                                                            ) == PackageManager.PERMISSION_GRANTED
-                                                            if (hasPerm) {
-                                                                startVoiceRecording()
-                                                            } else {
-                                                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                                            }
+                                                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                                         }
                                                     },
                                                     modifier = Modifier.size(34.dp)
                                                 ) {
                                                     Icon(
-                                                        imageVector = if (isRecordingVoice) Icons.Outlined.StopCircle else Icons.Outlined.Mic,
-                                                        contentDescription = if (isRecordingVoice) "Stop recording" else "Voice input",
-                                                        tint = if (isRecordingVoice) Color(0xFFEF4444) else MaterialTheme.colorScheme.primary,
+                                                        imageVector = Icons.Outlined.Mic,
+                                                        contentDescription = "Voice input",
+                                                        tint = MaterialTheme.colorScheme.primary,
                                                         modifier = Modifier.size(20.dp)
                                                     )
                                                 }
