@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -40,6 +41,8 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.currentCompositeKeyHash
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,7 +54,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -62,6 +64,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -74,9 +77,11 @@ import kotlin.math.abs
 import kotlin.math.tanh
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -159,63 +164,106 @@ private class LiquidGlassIndicationNode(
 
 fun Modifier.elasticLiquidTouch(
     enabled: Boolean = true,
-    maxDragDp: Float = 16f
+    maxDragDp: Float = 16f,
+    cancelOnScroll: Boolean = true
 ): Modifier = composed {
     if (!enabled || LocalReducedMotion.current) return@composed this
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val touchSlop = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
-    val maxPx = with(density) { (maxDragDp * 0.5f).dp.toPx() }
+    val maxPxX = with(density) { maxDragDp.dp.toPx() }
+    val maxPxY = with(density) { (maxDragDp * 0.85f).dp.toPx() }
+    var sizePx by remember { mutableStateOf(IntSize.Zero) }
     var isPressed by remember { mutableStateOf(false) }
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
+    var targetScaleX by remember { mutableFloatStateOf(1f) }
+    var targetScaleY by remember { mutableFloatStateOf(1f) }
+    var targetRot by remember { mutableFloatStateOf(0f) }
+    var pivotX by remember { mutableFloatStateOf(0.5f) }
+    var pivotY by remember { mutableFloatStateOf(0.5f) }
 
-    val animScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.964f else 1f,
-        animationSpec = if (isPressed) spring(stiffness = 1600f) else spring(dampingRatio = 0.68f, stiffness = 560f),
-        label = "elScale"
-    )
-    val animX by animateFloatAsState(
-        targetValue = dragX,
-        animationSpec = if (isPressed) spring(stiffness = 1800f) else spring(dampingRatio = 0.68f, stiffness = 520f),
-        label = "elX"
-    )
-    val animY by animateFloatAsState(
-        targetValue = dragY,
-        animationSpec = if (isPressed) spring(stiffness = 1800f) else spring(dampingRatio = 0.68f, stiffness = 520f),
-        label = "elY"
-    )
+    val animX by animateFloatAsState(dragX, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.42f, stiffness = 380f), label = "elX")
+    val animY by animateFloatAsState(dragY, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.42f, stiffness = 380f), label = "elY")
+    val animSX by animateFloatAsState(targetScaleX, if (isPressed) spring(stiffness = 2200f) else spring(dampingRatio = 0.38f, stiffness = 360f), label = "elSX")
+    val animSY by animateFloatAsState(targetScaleY, if (isPressed) spring(stiffness = 2200f) else spring(dampingRatio = 0.38f, stiffness = 360f), label = "elSY")
+    val animRot by animateFloatAsState(targetRot, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.44f, stiffness = 380f), label = "elRot")
 
     this
-        .pointerInput(enabled, touchSlop, maxPx) {
+        .onSizeChanged { sizePx = it }
+        .pointerInput(enabled, cancelOnScroll, touchSlop, maxPxX, maxPxY) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+                val downTime = System.currentTimeMillis()
+                val w = sizePx.width.coerceAtLeast(1).toFloat()
+                val h = sizePx.height.coerceAtLeast(1).toFloat()
+                val tapNx = ((down.position.x / w) * 2f - 1f).coerceIn(-1f, 1f)
+                val tapNy = ((down.position.y / h) * 2f - 1f).coerceIn(-1f, 1f)
+                pivotX = (0.5f + tapNx * 0.34f).coerceIn(0.15f, 0.85f)
+                pivotY = (0.5f + tapNy * 0.34f).coerceIn(0.15f, 0.85f)
+
                 isPressed = true
+                // Corner-aware flatten/squish ("লেপ্টে যাওয়া") even on a quick tap
+                targetScaleX = 1.07f - abs(tapNx) * 0.04f
+                targetScaleY = 0.87f - abs(tapNy) * 0.04f
+                dragX = tapNx * 3.5f
+                dragY = tapNy * 3.5f + 2.5f
+                targetRot = tapNx * 2.8f
+
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                     if (change == null || !change.pressed || event.type == PointerEventType.Release || event.type == PointerEventType.Exit) {
-                        isPressed = false
-                        dragX = 0f
-                        dragY = 0f
+                        val elapsed = System.currentTimeMillis() - downTime
+                        if (elapsed < 95L) {
+                            scope.launch {
+                                delay(95L - elapsed)
+                                isPressed = false
+                                dragX = 0f
+                                dragY = 0f
+                                targetScaleX = 1f
+                                targetScaleY = 1f
+                                targetRot = 0f
+                            }
+                        } else {
+                            isPressed = false
+                            dragX = 0f
+                            dragY = 0f
+                            targetScaleX = 1f
+                            targetScaleY = 1f
+                            targetRot = 0f
+                        }
                         break
                     }
                     val delta = change.position - down.position
-                    if (delta.getDistance() > touchSlop * 2.2f) {
+                    if (cancelOnScroll && delta.getDistance() > touchSlop * 2.8f) {
                         isPressed = false
                         dragX = 0f
                         dragY = 0f
+                        targetScaleX = 1f
+                        targetScaleY = 1f
+                        targetRot = 0f
                         break
                     }
-                    dragX = (maxPx * tanh((delta.x / (maxPx * 2f)).toDouble())).toFloat()
-                    dragY = (maxPx * tanh((delta.y / (maxPx * 2f)).toDouble())).toFloat()
+                    val tx = (maxPxX * tanh((delta.x / (maxPxX * 1.45f)).toDouble())).toFloat()
+                    val ty = (maxPxY * tanh((delta.y / (maxPxY * 1.45f)).toDouble())).toFloat()
+                    val nx = (tx / maxPxX).coerceIn(-1f, 1f)
+                    val ny = (ty / maxPxY).coerceIn(-1f, 1f)
+                    dragX = tx
+                    dragY = ty
+                    targetScaleX = 1.04f + abs(nx) * 0.12f - abs(ny) * 0.04f
+                    targetScaleY = 0.89f + abs(ny) * 0.14f - abs(nx) * 0.03f
+                    targetRot = (nx * 2.6f) + (tapNx * 1.4f)
                 }
             }
         }
         .graphicsLayer {
+            transformOrigin = TransformOrigin(pivotX, pivotY)
             translationX = animX
             translationY = animY
-            scaleX = animScale
-            scaleY = animScale
+            scaleX = animSX
+            scaleY = animSY
+            rotationZ = animRot
         }
 }
 
@@ -1590,5 +1638,128 @@ fun LiquidGlassPullIndicator(
         }
 
         RefreshThemeMode.HEADER_MORPH -> Unit
+    }
+}
+
+@Composable
+fun LiquidGlassPopupMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.TopEnd,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    if (!expanded) return
+    val glass = LocalGlassPalette.current
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+
+    val popScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (visible) 1f else 0.72f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.56f,
+            stiffness = 410f
+        ),
+        label = "liquidPopupScale"
+    )
+    val popAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(180),
+        label = "liquidPopupAlpha"
+    )
+    val popShiftY by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (visible) 0f else -14f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.62f,
+            stiffness = 380f
+        ),
+        label = "liquidPopupShift"
+    )
+
+    androidx.compose.ui.window.Popup(
+        alignment = alignment,
+        onDismissRequest = onDismissRequest,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true)
+    ) {
+        androidx.compose.material3.Surface(
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+            color = glass.glassSurfaceElevated.copy(alpha = 0.62f),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.34f),
+                        glass.glassBorderTop.copy(alpha = 0.75f),
+                        glass.glassBorderBottom.copy(alpha = 0.45f)
+                    )
+                )
+            ),
+            shadowElevation = 14.dp,
+            modifier = modifier
+                .padding(top = 6.dp)
+                .widthIn(min = 190.dp, max = 250.dp)
+                .graphicsLayer {
+                    scaleX = popScale
+                    scaleY = popScale
+                    alpha = popAlpha
+                    translationY = popShiftY
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.85f, 0.0f)
+                }
+        ) {
+            Box(
+                modifier = Modifier
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.14f),
+                                Color(0xFF14B8A6).copy(alpha = 0.07f),
+                                Color.Black.copy(alpha = 0.16f)
+                            )
+                        )
+                    )
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    content = content
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun LiquidGlassMenuRow(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    iconTint: Color = MaterialTheme.colorScheme.primary
+) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            .clickable {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = tint
+        )
     }
 }

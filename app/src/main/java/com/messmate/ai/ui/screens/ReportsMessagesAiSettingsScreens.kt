@@ -1,7 +1,6 @@
 package com.messmate.ai.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
@@ -1149,7 +1148,7 @@ fun AiCommandParserScreen(
     val localFeedback = remember { mutableStateMapOf<String, String>() }
     val focusRequester = remember { FocusRequester() }
     val blurRadius by animateDpAsState(
-        targetValue = if (previewAttachment != null || htmlChoiceAttachment != null || selectedUserBubble != null || selectTextContent != null) 16.dp else 0.dp,
+        targetValue = if (previewAttachment != null || htmlChoiceAttachment != null || selectedUserBubble != null || selectTextContent != null || showOfflineSttDialog) 16.dp else 0.dp,
         animationSpec = tween(220),
         label = "previewBlur"
     )
@@ -1841,30 +1840,29 @@ fun AiCommandParserScreen(
                                         }
                                     }
 
-                                    DropdownMenu(
+                                    LiquidGlassPopupMenu(
                                         expanded = retryMenuBubbleId == msg.id,
-                                        onDismissRequest = { retryMenuBubbleId = null },
-                                        containerColor = glass.glassSurfaceElevated
+                                        onDismissRequest = { retryMenuBubbleId = null }
                                     ) {
-                                        DropdownMenuItem(
-                                            text = { Text("সংক্ষিপ্ত (Shorter)", style = MaterialTheme.typography.bodySmall) },
-                                            leadingIcon = { Icon(Icons.Outlined.ShortText, null, modifier = Modifier.size(18.dp)) },
+                                        LiquidGlassMenuRow(
+                                            text = "সংক্ষিপ্ত (Shorter)",
+                                            icon = Icons.Outlined.ShortText,
                                             onClick = {
                                                 retryMenuBubbleId = null
                                                 onRewriteResponse(msg.id, "SHORTER")
                                             }
                                         )
-                                        DropdownMenuItem(
-                                            text = { Text("বিস্তারিত (Longer)", style = MaterialTheme.typography.bodySmall) },
-                                            leadingIcon = { Icon(Icons.Outlined.Subject, null, modifier = Modifier.size(18.dp)) },
+                                        LiquidGlassMenuRow(
+                                            text = "বিস্তারিত (Longer)",
+                                            icon = Icons.Outlined.Subject,
                                             onClick = {
                                                 retryMenuBubbleId = null
                                                 onRewriteResponse(msg.id, "LONGER")
                                             }
                                         )
-                                        DropdownMenuItem(
-                                            text = { Text("আবার চেষ্টা (Retry)", style = MaterialTheme.typography.bodySmall) },
-                                            leadingIcon = { Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(18.dp)) },
+                                        LiquidGlassMenuRow(
+                                            text = "আবার চেষ্টা (Retry)",
+                                            icon = Icons.Outlined.Refresh,
                                             onClick = {
                                                 retryMenuBubbleId = null
                                                 onRewriteResponse(msg.id, "RETRY")
@@ -2522,89 +2520,219 @@ fun AiCommandParserScreen(
     if (showOfflineSttDialog) {
         val st = offlineSttState
         val isBusy = st is OfflineSttModelState.Downloading || st is OfflineSttModelState.Extracting
-        AlertDialog(
-            onDismissRequest = { if (!isBusy) showOfflineSttDialog = false },
-            containerColor = Color(0xFF0E1B22),
-            title = {
-                Text(
-                    "অফলাইন বাংলা ভয়েস মডেল",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    when (st) {
-                        is OfflineSttModelState.Downloading -> {
-                            Text(
-                                "ডাউনলোড হচ্ছে: ${"%.1f".format(st.downloadedMb)} MB / ${"%.1f".format(st.totalMb)} MB",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.85f)
+        var cardVisible by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { cardVisible = true }
+        val cardScale by animateFloatAsState(
+            targetValue = if (cardVisible) 1f else 0.78f,
+            animationSpec = spring(dampingRatio = 0.56f, stiffness = 390f),
+            label = "sttGlassScale"
+        )
+        val cardAlpha by animateFloatAsState(
+            targetValue = if (cardVisible) 1f else 0f,
+            animationSpec = tween(220),
+            label = "sttGlassAlpha"
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x88040C10))
+                .clickable(enabled = !isBusy) { showOfflineSttDialog = false },
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = glass.glassSurfaceElevated.copy(alpha = 0.62f),
+                border = BorderStroke(
+                    1.2.dp,
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.36f),
+                            glass.glassBorderTop.copy(alpha = 0.75f),
+                            glass.glassBorderBottom.copy(alpha = 0.38f)
+                        )
+                    )
+                ),
+                shadowElevation = 18.dp,
+                modifier = Modifier
+                    .fillMaxWidth(0.88f)
+                    .graphicsLayer {
+                        scaleX = cardScale
+                        scaleY = cardScale
+                        alpha = cardAlpha
+                    }
+                    .clickable(enabled = false, onClick = {})
+            ) {
+                Box(
+                    modifier = Modifier.background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.14f),
+                                Color(0xFF14B8A6).copy(alpha = 0.08f),
+                                Color.Black.copy(alpha = 0.16f)
                             )
-                            LinearProgressIndicator(
-                                progress = { st.progress },
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
-                            )
-                            Text(
-                                "${(st.progress * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+                        )
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            Color(0xFF14B8A6).copy(alpha = 0.32f),
+                                            Color(0xFF38BDF8).copy(alpha = 0.24f)
+                                        )
+                                    )
+                                )
+                                .border(1.dp, Color.White.copy(alpha = 0.34f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = when (st) {
+                                    is OfflineSttModelState.Ready -> Icons.Outlined.CheckCircle
+                                    is OfflineSttModelState.Error -> Icons.Outlined.ErrorOutline
+                                    else -> Icons.Outlined.Mic
+                                },
+                                contentDescription = null,
+                                tint = when (st) {
+                                    is OfflineSttModelState.Ready -> Color(0xFF10B981)
+                                    is OfflineSttModelState.Error -> Color(0xFFF87171)
+                                    else -> Color.White
+                                },
+                                modifier = Modifier.size(28.dp)
                             )
                         }
-                        OfflineSttModelState.Extracting -> {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                                Text("মডেল সেটআপ করা হচ্ছে...", style = MaterialTheme.typography.bodySmall, color = Color.White)
+
+                        Text(
+                            text = "অফলাইন বাংলা ভয়েস মডেল",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+
+                        when (st) {
+                            is OfflineSttModelState.Downloading -> {
+                                val pct = (st.progress * 100).toInt().coerceIn(0, 100)
+                                Text(
+                                    "${"%.1f".format(st.downloadedMb)} MB / ${"%.1f".format(st.totalMb)} MB  •  $pct%",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.88f)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.White.copy(alpha = 0.14f))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .fillMaxWidth(st.progress.coerceIn(0.02f, 1f))
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(Color(0xFF14B8A6), Color(0xFF38BDF8))
+                                                )
+                                            )
+                                    )
+                                }
+                                Text(
+                                    "মাঝপথে নেটওয়ার্ক ড্রপ করলেও অটো-রিজিউম হবে",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.62f)
+                                )
                             }
-                        }
-                        is OfflineSttModelState.Ready -> {
-                            Text(
-                                "মডেল প্রস্তুত (${"%.1f".format(st.sizeMb)} MB)। এখন ইন্টারনেট ছাড়াই বাংলা ভয়েস ব্যবহার করতে পারবেন।",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF10B981)
-                            )
-                        }
-                        is OfflineSttModelState.Error -> {
-                            Text(st.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                        }
-                        OfflineSttModelState.NotDownloaded -> {
-                            Text(
-                                "বাংলা ভয়েস টাইপিং চালু করতে একবার প্রায় ৮৩ MB অফলাইন মডেল ডাউনলোড করতে হবে। অ্যাপের সাইজ বাড়বে না, আর ডাউনলোডের পর আজীবন ১০০% ফ্রি ও ইন্টারনেট ছাড়া কাজ করবে।",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.88f)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                when (st) {
-                    is OfflineSttModelState.Ready -> {
-                        TextButton(onClick = { showOfflineSttDialog = false }) { Text("ঠিক আছে") }
-                    }
-                    is OfflineSttModelState.Downloading, OfflineSttModelState.Extracting -> Unit
-                    else -> {
-                        TextButton(
-                            onClick = {
-                                scope.launch {
-                                    OfflineBanglaSttManager.downloadAndInstall(context)
+                            OfflineSttModelState.Extracting -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color(0xFF14B8A6)
+                                    )
+                                    Text(
+                                        "মডেল সেটআপ করা হচ্ছে...",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.9f)
+                                    )
                                 }
                             }
-                        ) {
-                            Text("ডাউনলোড করুন (~83 MB)", fontWeight = FontWeight.Bold)
+                            is OfflineSttModelState.Ready -> {
+                                Text(
+                                    "প্রস্তুত (${"%.1f".format(st.sizeMb)} MB)। এখন ইন্টারনেট ছাড়াই ফ্রি বাংলা ভয়েস টাইপিং ব্যবহার করতে পারবেন।",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF6EE7B7),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                            is OfflineSttModelState.Error -> {
+                                Text(
+                                    st.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFFCA5A5),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                            OfflineSttModelState.NotDownloaded -> {
+                                Text(
+                                    "একবার প্রায় ৮৩ MB অফলাইন মডেল ডাউনলোড করলেই আজীবন ১০০% ফ্রি ও ইন্টারনেট ছাড়া বাংলা ভয়েস কাজ করবে। অ্যাপের মূল সাইজ বাড়বে না।",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.84f),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
                         }
-                    }
-                }
-            },
-            dismissButton = {
-                if (!isBusy) {
-                    TextButton(onClick = { showOfflineSttDialog = false }) {
-                        Text(if (st is OfflineSttModelState.Ready) "বন্ধ করুন" else "পরে")
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (!isBusy) {
+                                GlassPillButton(
+                                    text = if (st is OfflineSttModelState.Ready) "বন্ধ করুন" else "পরে",
+                                    primary = false,
+                                    onClick = { showOfflineSttDialog = false },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            when (st) {
+                                is OfflineSttModelState.Ready -> {
+                                    GlassPillButton(
+                                        text = "ঠিক আছে",
+                                        primary = true,
+                                        onClick = { showOfflineSttDialog = false },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                is OfflineSttModelState.Downloading, OfflineSttModelState.Extracting -> Unit
+                                else -> {
+                                    GlassPillButton(
+                                        text = if (st is OfflineSttModelState.Error) "আবার চেষ্টা" else "ডাউনলোড (~83 MB)",
+                                        primary = true,
+                                        onClick = {
+                                            scope.launch {
+                                                OfflineBanglaSttManager.downloadAndInstall(context)
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1.3f)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
-        )
+        }
     }
 
     if (selectTextContent != null) {
@@ -2816,23 +2944,23 @@ fun AiCommandParserScreen(
                             ) {
                                 Icon(Icons.Outlined.MoreVert, contentDescription = "Options", tint = Color.White, modifier = Modifier.size(20.dp))
                             }
-                            DropdownMenu(
+                            LiquidGlassPopupMenu(
                                 expanded = showPreviewMenu,
                                 onDismissRequest = { showPreviewMenu = false }
                             ) {
                                 if (shareOrCopyText.isNotBlank()) {
-                                    DropdownMenuItem(
-                                        text = { Text("টেক্সট কপি করুন") },
-                                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(18.dp)) },
+                                    LiquidGlassMenuRow(
+                                        text = "টেক্সট কপি করুন",
+                                        icon = Icons.Outlined.ContentCopy,
                                         onClick = {
                                             showPreviewMenu = false
                                             clipboard.setText(AnnotatedString(shareOrCopyText))
                                             android.widget.Toast.makeText(context, "কপি হয়েছে", android.widget.Toast.LENGTH_SHORT).show()
                                         }
                                     )
-                                    DropdownMenuItem(
-                                        text = { Text("ডাউনলোড (.txt)") },
-                                        leadingIcon = { Icon(Icons.Outlined.Download, null, modifier = Modifier.size(18.dp)) },
+                                    LiquidGlassMenuRow(
+                                        text = "ডাউনলোড (.txt)",
+                                        icon = Icons.Outlined.Download,
                                         onClick = {
                                             showPreviewMenu = false
                                             runCatching {
@@ -2845,9 +2973,9 @@ fun AiCommandParserScreen(
                                             }
                                         }
                                     )
-                                    DropdownMenuItem(
-                                        text = { Text("শেয়ার করুন") },
-                                        leadingIcon = { Icon(Icons.Outlined.Share, null, modifier = Modifier.size(18.dp)) },
+                                    LiquidGlassMenuRow(
+                                        text = "শেয়ার করুন",
+                                        icon = Icons.Outlined.Share,
                                         onClick = {
                                             showPreviewMenu = false
                                             runCatching {

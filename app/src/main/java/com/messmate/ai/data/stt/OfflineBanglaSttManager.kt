@@ -33,7 +33,7 @@ sealed interface OfflineSttModelState {
 
 object OfflineBanglaSttManager {
     private const val MODEL_ARCHIVE_URL =
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-bn-vosk-2026-02-09.tar.bz2"
+        "https://www.google.com/search?q=https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-bn-vosk-2026-02-09.tar.bz2"
     private const val MODEL_FOLDER_NAME = "bn_zipformer_v1"
     private const val APPROX_SIZE_MB = 83f
 
@@ -107,40 +107,71 @@ object OfflineBanglaSttManager {
                 refreshState(context)
                 return@withContext Result.success(Unit)
             }
-            val tmpArchive = File(context.cacheDir, "bn_zipformer_dl.tar.bz2")
+            val tmpArchive = File(context.cacheDir, "bn_zipformer_dl.tar.bz2.part")
             val destRoot = modelRootDir(context)
             runCatching {
-                _state.value = OfflineSttModelState.Downloading(0f, 0f, APPROX_SIZE_MB)
-                val req = Request.Builder().url(MODEL_ARCHIVE_URL).build()
-                httpClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) {
-                        error("মডেল ডাউনলোড ব্যর্থ হয়েছে (HTTP ${resp.code})")
-                    }
-                    val body = resp.body ?: error("ফাঁকা রেসপন্স পাওয়া গেছে")
-                    val totalBytes = body.contentLength().takeIf { it > 0 } ?: (APPROX_SIZE_MB * 1024f * 1024f).toLong()
-                    var downloaded = 0L
-                    var lastEmit = 0L
-                    body.byteStream().use { input ->
-                        FileOutputStream(tmpArchive).use { out ->
-                            val buf = ByteArray(16 * 1024)
-                            while (true) {
-                                val read = input.read(buf)
-                                if (read == -1) break
-                                out.write(buf, 0, read)
-                                downloaded += read
-                                val now = System.currentTimeMillis()
-                                if (now - lastEmit > 120L || downloaded >= totalBytes) {
-                                    lastEmit = now
-                                    val prog = (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-                                    _state.value = OfflineSttModelState.Downloading(
-                                        progress = prog,
-                                        downloadedMb = downloaded / (1024f * 1024f),
-                                        totalMb = totalBytes / (1024f * 1024f)
-                                    )
+                var totalBytes = (APPROX_SIZE_MB * 1024f * 1024f).toLong()
+                var lastErr: Throwable? = null
+                var succeeded = false
+
+                for (attempt in 1..4) {
+                    val existing = if (tmpArchive.exists()) tmpArchive.length() else 0L
+                    try {
+                        val reqBuilder = Request.Builder().url(MODEL_ARCHIVE_URL)
+                        if (existing > 0L) {
+                            reqBuilder.header("Range", "bytes=$existing-")
+                        }
+                        httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                            if (resp.code == 416) {
+                                succeeded = true
+                                return@use
+                            }
+                            if (!resp.isSuccessful && resp.code != 206) {
+                                error("মডেল ডাউনলোড ব্যর্থ হয়েছে (HTTP ${resp.code})")
+                            }
+                            val body = resp.body ?: error("ফাঁকা রেসপন্স পাওয়া গেছে")
+                            val isResume = resp.code == 206 && existing > 0L
+                            val contentLen = body.contentLength()
+                            if (isResume && contentLen > 0L) {
+                                totalBytes = existing + contentLen
+                            } else if (!isResume && contentLen > 0L) {
+                                totalBytes = contentLen
+                            }
+                            var downloaded = if (isResume) existing else 0L
+                            var lastEmit = 0L
+                            body.byteStream().use { input ->
+                                FileOutputStream(tmpArchive, isResume).use { out ->
+                                    val buf = ByteArray(16 * 1024)
+                                    while (true) {
+                                        val read = input.read(buf)
+                                        if (read == -1) break
+                                        out.write(buf, 0, read)
+                                        downloaded += read
+                                        val now = System.currentTimeMillis()
+                                        if (now - lastEmit > 120L || downloaded >= totalBytes) {
+                                            lastEmit = now
+                                            val prog = (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                                            _state.value = OfflineSttModelState.Downloading(
+                                                progress = prog,
+                                                downloadedMb = downloaded / (1024f * 1024f),
+                                                totalMb = totalBytes / (1024f * 1024f)
+                                            )
+                                        }
+                                    }
                                 }
                             }
+                            succeeded = true
+                        }
+                        if (succeeded) break
+                    } catch (e: Throwable) {
+                        lastErr = e
+                        if (attempt < 4) {
+                            kotlinx.coroutines.delay(1200L * attempt)
                         }
                     }
+                }
+                if (!succeeded) {
+                    throw (lastErr ?: IllegalStateException("মডেল ডাউনলোড সম্পন্ন হয়নি। আবার চেষ্টা করুন।"))
                 }
 
                 _state.value = OfflineSttModelState.Extracting
@@ -185,9 +216,7 @@ object OfflineBanglaSttManager {
                     "মডেল এক্সট্রাক্ট হয়েছে কিন্তু প্রয়োজনীয় ফাইল পাওয়া যায়নি।"
                 }
                 refreshState(context)
-                Unit
             }.onFailure { err ->
-                runCatching { tmpArchive.delete() }
                 _state.value = OfflineSttModelState.Error(
                     err.localizedMessage ?: "অফলাইন বাংলা মডেল ডাউনলোড করা যায়নি।"
                 )

@@ -1,4 +1,4 @@
-MessMate v2.0.48 (Build 50 - Kotlin Release)
-- Offline Bangla Voice STT (Sherpa-ONNX): Replaced online STT with on-demand downloadable Bengali Zipformer2 ONNX model (~83 MB)
-- Zero APK bloat: Model downloads only when the user taps the mic button for the first time, with live MB/percentage progress bar
-- 100% Free Forever: Works fully offline with no API keys, no cards, and no daily limits
+MessMate v2.0.49 (Build 51 - Kotlin Release)
+- Liquid Glass Offline STT Download Card: Replaced basic AlertDialog with frosted translucent glass card, blurred backdrop, glowing progress bar & rubbery spring pop
+- HTTP Range Auto-Resume & Retry: Offline Bangla model downloads automatically resume from partial progress on network hiccups
+- Global LiquidGlassPopupMenu: Replaced opaque DropdownMenus (Preview 3-dot menu & AI Retry/Shorter/Longer menu) with translucent frosted glass popups and rubbery bouncy spring open animation
