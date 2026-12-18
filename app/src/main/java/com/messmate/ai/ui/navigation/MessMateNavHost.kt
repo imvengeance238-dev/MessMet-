@@ -413,82 +413,8 @@ private fun AuthenticatedMainScaffold(
     LiquidGlassBackdrop {
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
-            topBar = {
-                if (currentRoute != "ai_parser") {
-                TopAppBar(
-                    title = { Text(screenTitle) },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = androidx.compose.ui.graphics.Color.Transparent
-                    ),
-                    navigationIcon = {
-                        if (!isTopLevel) {
-                            IconButton(onClick = { navController.popBackStack() }) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                            }
-                        }
-                    },
-                    actions = {
-                        val todayIso = remember { java.time.LocalDate.now().toString() }
-                        val notifPrefs = remember { context.getSharedPreferences("messmate_notif_state", Context.MODE_PRIVATE) }
-                        var seenNotifKeys by remember {
-                            mutableStateOf(notifPrefs.getStringSet("seen_keys", emptySet())?.toSet() ?: emptySet())
-                        }
-                        val currentNotifKeys = remember(pendingUpdate, isAdmin, hotAllRequests, hotAuditLogs, userUid, todayIso) {
-                            buildSet {
-                                pendingUpdate?.let { add("upd_${it.latestVersion}") }
-                                if (isAdmin) {
-                                    hotAllRequests
-                                        .filter { it.status == com.messmate.ai.domain.model.CancellationRequestStatus.PENDING }
-                                        .forEach { add("req_${it.id}") }
-                                }
-                                hotAuditLogs.filter {
-                                    it.actionType == "BAZAR_REMINDER" &&
-                                        it.entityId == userUid &&
-                                        java.time.Instant.ofEpochMilli(it.timestamp)
-                                            .atZone(java.time.ZoneId.systemDefault())
-                                            .toLocalDate()
-                                            .toString() == todayIso
-                                }.forEach { add("bazar_${it.id}") }
-                            }
-                        }
-                        LaunchedEffect(currentRoute, currentNotifKeys) {
-                            if (currentRoute == "notifications" && currentNotifKeys.isNotEmpty()) {
-                                val merged = (seenNotifKeys + currentNotifKeys)
-                                seenNotifKeys = merged
-                                notifPrefs.edit().putStringSet("seen_keys", merged).apply()
-                            }
-                        }
-                        val notifBadgeCount = currentNotifKeys.count { it !in seenNotifKeys }
-                        if (currentRoute != "notifications") {
-                            IconButton(onClick = { navController.navigate("notifications") { launchSingleTop = true } }) {
-                                if (notifBadgeCount > 0) {
-                                    BadgedBox(badge = { Badge { Text(if (notifBadgeCount > 9) "9+" else "$notifBadgeCount") } }) {
-                                        Icon(Icons.Outlined.Notifications, contentDescription = "Notifications")
-                                    }
-                                } else {
-                                    Icon(Icons.Outlined.Notifications, contentDescription = "Notifications")
-                                }
-                            }
-                        }
-                        if (currentRoute != "settings") {
-                            IconButton(onClick = { navController.navigate("settings") { launchSingleTop = true } }, modifier = Modifier.onGloballyPositioned { if (showManualAppTour) { val b = it.boundsInRoot(); if (tourTargets["tour_settings"] != b) tourTargets["tour_settings"] = b } }) {
-                                Icon(Icons.Outlined.Settings, contentDescription = s.settingsTitle)
-                            }
-                        }
-                        if (currentRoute != "profile") {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            ProfileAvatar(
-                                name = userName,
-                                photoUrl = session.userProfile?.photoUrl,
-                                size = 32.dp,
-                                onClick = { navController.navigate("profile") { launchSingleTop = true } }
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                    }
-                )
-                }
-            },
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {},
             bottomBar = {
                 val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                 if (!imeVisible && currentRoute != "ai_parser" && currentRoute != "settings") {
@@ -738,17 +664,17 @@ private fun AuthenticatedMainScaffold(
                     }
                 }
             }
-        ) { innerPadding ->
-
-
+        ) { _ ->
+            val floatingGlass = LocalGlassPalette.current
+            Box(modifier = Modifier.fillMaxSize()) {
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = mainViewModel::triggerManualRefresh,
                 state = ptrState,
-                modifier = Modifier.padding(top = innerPadding.calculateTopPadding()).imePadding(),
+                modifier = Modifier.fillMaxSize().imePadding(),
                 indicator = {
                     LiquidGlassPullIndicator(
-                        theme = session.settings.refreshTheme,
+                        theme = RefreshThemeMode.AURORA_RIM,
                         isRefreshing = isRefreshing,
                         pullFraction = ptrState.distanceFraction,
                         modifier = Modifier.fillMaxSize()
@@ -1222,7 +1148,7 @@ private fun AuthenticatedMainScaffold(
                                 userUid = userUid,
                                 userName = userName,
                                 isAdmin = isAdmin,
-                                activeMonth = session.activeMonth,
+                                activeMonth = monthKey,
                                 language = session.settings.language,
                                 members = members
                             )
@@ -1279,8 +1205,143 @@ private fun AuthenticatedMainScaffold(
                 }
             }
             }
-        }
-        LiquidGlassToastBanner(message = updateCheckMessage)
+
+            // Truly floating edge-to-edge top header pills (ALWAYS visible on non-AI screens; never trapped in quick menu!)
+            if (currentRoute != "ai_parser") {
+                val todayIso = remember { java.time.LocalDate.now().toString() }
+                val notifPrefs = remember { context.getSharedPreferences("messmate_notif_state", Context.MODE_PRIVATE) }
+                var seenNotifKeys by remember {
+                    mutableStateOf(notifPrefs.getStringSet("seen_keys", emptySet())?.toSet() ?: emptySet())
+                }
+                val currentNotifKeys = remember(pendingUpdate, isAdmin, hotAllRequests, hotAuditLogs, userUid, todayIso) {
+                    buildSet {
+                        pendingUpdate?.let { add("upd_${it.latestVersion}") }
+                        if (isAdmin) {
+                            hotAllRequests
+                                .filter { it.status == com.messmate.ai.domain.model.CancellationRequestStatus.PENDING }
+                                .forEach { add("req_${it.id}") }
+                        }
+                        hotAuditLogs.filter {
+                            it.actionType == "BAZAR_REMINDER" &&
+                                it.entityId == userUid &&
+                                java.time.Instant.ofEpochMilli(it.timestamp)
+                                    .atZone(java.time.ZoneId.systemDefault())
+                                    .toLocalDate()
+                                    .toString() == todayIso
+                        }.forEach { add("bazar_${it.id}") }
+                    }
+                }
+                LaunchedEffect(currentRoute, currentNotifKeys) {
+                    if (currentRoute == "notifications" && currentNotifKeys.isNotEmpty()) {
+                        val merged = (seenNotifKeys + currentNotifKeys)
+                        seenNotifKeys = merged
+                        notifPrefs.edit().putStringSet("seen_keys", merged).apply()
+                    }
+                }
+                val notifBadgeCount = currentNotifKeys.count { it !in seenNotifKeys }
+
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (!isTopLevel) {
+                            Surface(
+                                onClick = { navController.popBackStack() },
+                                shape = CircleShape,
+                                color = floatingGlass.glassSurfaceElevated.copy(alpha = 0.64f),
+                                border = BorderStroke(1.dp, floatingGlass.glassBorderTop.copy(alpha = 0.78f)),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", modifier = Modifier.size(20.dp))
+                                }
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = floatingGlass.glassSurfaceElevated.copy(alpha = 0.64f),
+                            border = BorderStroke(1.dp, floatingGlass.glassBorderTop.copy(alpha = 0.78f))
+                        ) {
+                            Text(
+                                text = screenTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (currentRoute != "notifications") {
+                            Surface(
+                                onClick = { navController.navigate("notifications") { launchSingleTop = true } },
+                                shape = CircleShape,
+                                color = floatingGlass.glassSurfaceElevated.copy(alpha = 0.64f),
+                                border = BorderStroke(1.dp, floatingGlass.glassBorderTop.copy(alpha = 0.78f)),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (notifBadgeCount > 0) {
+                                        BadgedBox(badge = { Badge { Text(if (notifBadgeCount > 9) "9+" else "$notifBadgeCount") } }) {
+                                            Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", modifier = Modifier.size(20.dp))
+                                        }
+                                    } else {
+                                        Icon(Icons.Outlined.Notifications, contentDescription = "Notifications", modifier = Modifier.size(20.dp))
+                                    }
+                                }
+                            }
+                        }
+                        if (currentRoute != "settings") {
+                            Surface(
+                                onClick = { navController.navigate("settings") { launchSingleTop = true } },
+                                shape = CircleShape,
+                                color = floatingGlass.glassSurfaceElevated.copy(alpha = 0.64f),
+                                border = BorderStroke(1.dp, floatingGlass.glassBorderTop.copy(alpha = 0.78f)),
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .onGloballyPositioned {
+                                        if (showManualAppTour) {
+                                            val b = it.boundsInRoot()
+                                            if (tourTargets["tour_settings"] != b) tourTargets["tour_settings"] = b
+                                        }
+                                    }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Outlined.Settings, contentDescription = s.settingsTitle, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                        }
+                        if (currentRoute != "profile") {
+                            Surface(
+                                shape = CircleShape,
+                                color = floatingGlass.glassSurfaceElevated.copy(alpha = 0.64f),
+                                border = BorderStroke(1.dp, floatingGlass.glassBorderTop.copy(alpha = 0.78f))
+                            ) {
+                                ProfileAvatar(
+                                    name = userName,
+                                    photoUrl = session.userProfile?.photoUrl,
+                                    size = 38.dp,
+                                    onClick = { navController.navigate("profile") { launchSingleTop = true } }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            LiquidGlassToastBanner(message = updateCheckMessage)
         if (showQuickCutoffDialog) {
             PerMealCutoffDialog(
                 settings = session.settings,
@@ -1398,6 +1459,9 @@ private fun AuthenticatedMainScaffold(
                         }
                     }
                 }
+            }
+            }
+
             }
             }
         }

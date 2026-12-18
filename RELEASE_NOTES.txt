@@ -1,7 +1,6 @@
-MessMate v2.0.51 (Build 53)
-- Smart Bangla Voice Punctuation: Auto-inserts Bangla dari (।), question mark (?), and gentle clause commas, plus spoken commands (দাঁড়ি, প্রশ্নবোধক, কমা, বিস্ময়সূচক)
-- Cursor-Aware Voice Insertion: Voice transcripts insert cleanly at the saved cursor/selection position with smart spacing instead of jumping to the end
-- Liquid Glass Voice Typing Indicator: Replaced plain listening text with a frosted translucent pill featuring live mic amplitude-reactive 7-bar waveform, pulsing dot, timer, Stop button & transcribing shimmer
-- Always Open Home on Cold Start: Removed last_route SharedPreferences restoration so clearing recents always launches on Home, while warm resumes keep your current screen
-- Multi-Orientation 3D Thinking Indicator: Cycles 4 animated 3D modes (tilted orbit, voice wave jump, elastic stretch/collapse pills, Lissajous helix) with typewriter thought phrases and elastic trailing dots
-- Animated AI Chat Side Menu: Added translucent frosted drawer styling, staggered spring slide/scale/fade entrance, rotating menu icon, and depth parallax/corner clipping on the main chat canvas
+MessMate AI v2.0.56 (versionCode 58)
+Kotlin Release (native Android APK)
+- Fixed critical layout regression in MessMateNavHost where the floating top header pills were accidentally nested inside if (quickMenuRendered) and hidden on all screens until the Quick Menu opened.
+- Fixed Quick Menu (3x3 popup) jumping to the top of the screen by keeping it inside the main Scaffold Box so Alignment.BottomCenter anchors cleanly above the floating bottom navigation bar.
+- Restored dynamic top safe clearance (WindowInsets.statusBars + 64.dp) inside contentPadding for Reports, Messages, Notifications, Settings, and AI Chat so cards sit in their natural resting position while still scrolling smoothly edge-to-edge behind the translucent floating pills and status bar.
+- Kept Aurora Ripple (RefreshThemeMode.AURORA_RIM) locked as the default pull-to-refresh theme with no selector in Settings.

@@ -114,7 +114,7 @@ fun MarketScreen(
             EmptyStateGlass(Icons.Outlined.ShoppingBasket, "No market purchases", "Add daily market items to calculate the meal rate.")
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(bottom = 104.dp),
+                contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(filtered, key = { it.id }) { item ->
@@ -346,7 +346,7 @@ fun ExpensesScreen(
             val rentMap = remember(rents) { rents.associateBy { it.memberUid } }
 
             LazyColumn(
-                contentPadding = PaddingValues(bottom = 104.dp),
+                contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 item(key = "gas_card") {
@@ -410,7 +410,7 @@ fun ExpensesScreen(
                 EmptyStateGlass(Icons.Outlined.ReceiptLong, "No other expenses", "Add internet, electricity, maid, or custom shared expenses.")
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 104.dp),
+                    contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, bottom = 104.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(otherExpenses, key = { it.id }) { exp ->

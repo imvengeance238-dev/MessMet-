@@ -73,7 +73,10 @@ fun AttendanceScreen(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        TabRow(selectedTabIndex = selectedTab) {
+        TabRow(
+            selectedTabIndex = selectedTab,
+            modifier = Modifier.statusBarsPadding().padding(top = 56.dp)
+        ) {
             Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text(s.navMeals) })
             Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = {
                 val pending = requests.count { it.status == CancellationRequestStatus.PENDING }
@@ -176,7 +179,7 @@ fun AttendanceScreen(
                         .eachCount()
                 }
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 116.dp),
+                    contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, bottom = 116.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(members, key = { it.uid }) { member ->
@@ -263,7 +266,7 @@ fun AttendanceScreen(
                 )
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 116.dp),
+                    contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, bottom = 116.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(visibleRequests, key = { it.id }) { req ->
