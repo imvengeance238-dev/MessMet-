@@ -1,4 +1,5 @@
-MessMate AI v2.0.57 (versionCode 59)
-- Fixed PrivateMessagesScreen active chat thread header overlapping the floating top header pills (both Member "Mess Admin" view and Admin member-chat view).
-- Kept dynamic status-bar + 64.dp clearance on Reports, Messages (inbox + active chat), Notifications, Settings, and AI Chat.
-- Companion repo-wide audit fix (via GitHub Agent) for fixed-header screens (Market, Monthly Bills, Attendance feedback banner, Expenses, Payments, Members, Member Details, Profile) so top cards never collide with floating header pills and LazyColumn lists have no awkward double gap underneath fixed headers.
+MessMate AI v2.0.58 (versionCode 60)
+- Improved Android scrolling screenshot (ScrollCapture) compatibility: restricted PullToRefreshBox nested-scroll guard strictly to UserInput, kept idle NavHost translationY at 0f, and tuned LiquidGlassCard entrance animation so newly revealed cards appear sharp immediately during fast scroll capture.
+- Elevated LiquidGlassCard visual polish with softer 22.dp corners, multi-stop specular rim borders, and a subtle top catch-light sheen.
+- Upgraded NavHost screen transitions to silky coordinated fade + subtle scale + slide deceleration curves (CubicBezierEasing(0.22f, 1f, 0.36f, 1f)) with refined card press bounce physics.
+- Companion repo-wide update (via GitHub Agent) moves fixed summary/month headers inside each screen's primary LazyColumn so long scrolling screenshots capture every screen from top to bottom as one seamless page.

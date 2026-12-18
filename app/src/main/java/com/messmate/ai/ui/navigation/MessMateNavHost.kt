@@ -30,11 +30,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -703,6 +703,8 @@ private fun AuthenticatedMainScaffold(
                             available: Offset,
                             source: NestedScrollSource
                         ): Offset {
+                            // Only guard user fling gestures so Android ScrollCapture / scrolling screenshots never stall
+                            if (source != NestedScrollSource.UserInput) return Offset.Zero
                             if (consumed.y != 0f) {
                                 scrolledContentThisGesture = true
                             }
@@ -722,21 +724,25 @@ private fun AuthenticatedMainScaffold(
                         .fillMaxSize()
                         .nestedScroll(blockFlingRefreshConnection)
                         .graphicsLayer {
-                            translationY = rubberStretch * 22f
+                            translationY = if (rubberStretch > 0.001f) rubberStretch * 20f else 0f
                         },
                 enterTransition = {
-                    fadeIn(animationSpec = tween(140, delayMillis = 45)) +
-                        slideInHorizontally(animationSpec = tween(180, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))) { fullWidth -> fullWidth / 22 }
+                    fadeIn(animationSpec = tween(220, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
+                        scaleIn(initialScale = 0.982f, animationSpec = tween(260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
+                        slideInHorizontally(animationSpec = tween(260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) { fullWidth -> fullWidth / 18 }
                 },
                 exitTransition = {
-                    fadeOut(animationSpec = tween(65))
+                    fadeOut(animationSpec = tween(130, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f))) +
+                        scaleOut(targetScale = 0.986f, animationSpec = tween(150, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)))
                 },
                 popEnterTransition = {
-                    fadeIn(animationSpec = tween(140, delayMillis = 45)) +
-                        slideInHorizontally(animationSpec = tween(180, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))) { fullWidth -> -fullWidth / 22 }
+                    fadeIn(animationSpec = tween(220, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
+                        scaleIn(initialScale = 0.982f, animationSpec = tween(260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
+                        slideInHorizontally(animationSpec = tween(260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) { fullWidth -> -fullWidth / 18 }
                 },
                 popExitTransition = {
-                    fadeOut(animationSpec = tween(65))
+                    fadeOut(animationSpec = tween(130, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f))) +
+                        scaleOut(targetScale = 0.986f, animationSpec = tween(150, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)))
                 }
             ) {
                 composable("dashboard") {

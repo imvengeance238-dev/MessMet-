@@ -338,10 +338,19 @@ fun LiquidGlassCard(
     val glass = LocalGlassPalette.current
     val reducedMotion = LocalReducedMotion.current
     val haptic = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(22.dp)
     val bgColor = if (elevated) glass.glassSurfaceElevated else glass.glassSurface
+    val accentCol = MaterialTheme.colorScheme.primary
     val borderBrush = Brush.verticalGradient(
-        colors = listOf(glass.glassBorderTop, glass.glassBorderBottom)
+        colorStops = if (elevated) arrayOf(
+            0.0f to glass.glassBorderTop.copy(alpha = 0.95f),
+            0.35f to accentCol.copy(alpha = 0.28f),
+            1.0f to glass.glassBorderBottom.copy(alpha = 0.65f)
+        ) else arrayOf(
+            0.0f to glass.glassBorderTop.copy(alpha = 0.85f),
+            0.5f to glass.glassBorderTop.copy(alpha = 0.22f),
+            1.0f to glass.glassBorderBottom.copy(alpha = 0.55f)
+        )
     )
 
     val enterAnim = remember(animateEntrance, reducedMotion) {
@@ -352,8 +361,8 @@ fun LiquidGlassCard(
             enterAnim.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = 560,
-                    easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+                    durationMillis = 260,
+                    easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                 )
             )
         }
@@ -362,8 +371,8 @@ fun LiquidGlassCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (onClick != null && isPressed && !reducedMotion) 0.972f else 1f,
-        animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
+        targetValue = if (onClick != null && isPressed && !reducedMotion) 0.976f else 1f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f),
         label = "cardGlassPress"
     )
     val baseScale = if (onClick != null) pressScale else 1f
@@ -380,11 +389,11 @@ fun LiquidGlassCard(
                 clip = true
                 this.shape = shape
                 val p = enterAnim.value
-                val sc = baseScale * (0.935f + 0.065f * p)
+                val sc = baseScale * (0.972f + 0.028f * p)
                 scaleX = sc
                 scaleY = sc
-                translationY = (1f - p) * 54f
-                alpha = 0.38f + 0.62f * p
+                translationY = (1f - p) * 18f
+                alpha = 0.72f + 0.28f * p
             }
             .then(
                 if (onClick != null) {
@@ -405,10 +414,26 @@ fun LiquidGlassCard(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            content = content
-        )
+        Box {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = if (elevated) 0.26f else 0.14f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
+                content = content
+            )
+        }
     }
 }
 
