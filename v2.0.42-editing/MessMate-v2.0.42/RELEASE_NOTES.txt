@@ -1,5 +1,0 @@
-MessMate AI v2.0.42 (Kotlin Release)
-- Removed top-bar Synced badge and added Sync All Data & Reports rows inside Settings
-- Replaced top-bar Report icon with Notification Bell & Notification Center (Meal Off Requests, Bazar Duty Reminders, Instant App Update alerts)
-- Merged Home top cards into a unified Liquid Glass Hero Card with clean Meal Cutoff Times pill
-- Removed cutoff clutter from Attendance date bar and fixed Bangla AI button feel (zero elastic drag)
