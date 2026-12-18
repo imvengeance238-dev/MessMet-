@@ -398,7 +398,7 @@ fun PrivateMessagesScreen(
             }
         }
 
-        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(start = 14.dp, top = 64.dp, end = 14.dp, bottom = 10.dp)) {
             // WhatsApp/Messenger style chat header
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(

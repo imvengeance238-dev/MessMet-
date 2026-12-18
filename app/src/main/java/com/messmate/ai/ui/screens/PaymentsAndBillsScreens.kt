@@ -55,7 +55,7 @@ fun PaymentsScreen(
     val totalMarketCredit = remember(personalMarketPurchases) { personalMarketPurchases.sumOf { it.totalPrice } }
     val combinedTotal = totalDirectPaid + totalMarketCredit
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp).padding(16.dp)) {
         if (feedback != null) {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -95,7 +95,7 @@ fun PaymentsScreen(
             EmptyStateGlass(Icons.Outlined.Payments, "No payments recorded", "Cash payments and market credits for $monthKey will appear here.")
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, bottom = 104.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(payments, key = { "pay_${it.id}" }) { p ->
@@ -220,7 +220,7 @@ fun MonthlyBillsScreen(
     val canEditMonth = isCurrentMonth(monthKey)
     val glass = LocalGlassPalette.current
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp).padding(16.dp)) {
         if (feedback != null) {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -362,7 +362,7 @@ fun MonthlyBillsScreen(
             EmptyStateGlass(Icons.Outlined.Receipt, "No bills generated", "Add members and activity to view itemized monthly bills.")
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, bottom = 104.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 val showRate = isClosed || (isAdmin && previewMealRate)

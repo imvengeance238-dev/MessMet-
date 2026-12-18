@@ -62,7 +62,7 @@ fun AttendanceScreen(
     val todayIso = remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
     val isPastCutoffToday = selectedDateIso == todayIso && LocalTime.now().hour >= mealCutoffHour
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp).padding(16.dp)) {
         if (feedback != null) {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -75,7 +75,7 @@ fun AttendanceScreen(
 
         TabRow(
             selectedTabIndex = selectedTab,
-            modifier = Modifier.statusBarsPadding().padding(top = 56.dp)
+            modifier = Modifier
         ) {
             Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text(s.navMeals) })
             Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = {
@@ -179,7 +179,7 @@ fun AttendanceScreen(
                         .eachCount()
                 }
                 LazyColumn(
-                    contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, bottom = 116.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 116.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(members, key = { it.uid }) { member ->
@@ -266,7 +266,7 @@ fun AttendanceScreen(
                 )
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, bottom = 116.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 116.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(visibleRequests, key = { it.id }) { req ->

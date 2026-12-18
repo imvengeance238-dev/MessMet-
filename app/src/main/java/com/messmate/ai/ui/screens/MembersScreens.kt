@@ -33,7 +33,7 @@ fun MemberDirectoryScreen(
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp).padding(16.dp)) {
         if (actionMessage != null) {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -109,7 +109,7 @@ fun MemberDirectoryScreen(
             else -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, bottom = 104.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(
