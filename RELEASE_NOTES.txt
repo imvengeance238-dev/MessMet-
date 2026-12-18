@@ -1,3 +1,5 @@
-MessMate v2.0.54 (Build 56)
-- Floating Uploaded Files Above Composer: Moved attached files LazyRow into the floating bottom stack so files float cleanly above the prompt box and below/separate from the voice waveform pill with zero overlap
-- Removed Narrow Side Clipping Borders: Made both the chat message area and horizontal attachment strip edge-to-edge (horizontal spacing moved into contentPadding) so nothing is clipped along the left or right edges
+MessMate v2.0.55 (Build 57)
+- Global Floating Edge-to-Edge Top Pills: Replaced solid TopAppBar layer across Home and all screens with translucent floating Liquid Glass pills so content scrolls seamlessly edge-to-edge behind the icons and status bar
+- Crystal-Clear AI Chat Top Edge: Removed the translucent status-bar gradient strip on the AI chat screen and added proper statusBarsPadding to floating header pills
+- Locked Aurora Ripple Pull-to-Refresh: Set Aurora Ripple (AURORA_RIM) as the sole default pull-to-refresh animation app-wide and removed the Pull to Refresh Theme picker from Settings
+- Polished Settings Layout: Updated Settings edge-to-edge content padding to pair cleanly with the floating top header pills

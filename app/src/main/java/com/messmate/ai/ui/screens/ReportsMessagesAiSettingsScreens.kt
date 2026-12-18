@@ -1924,7 +1924,7 @@ fun AiCommandParserScreen(
                         .fillMaxWidth()
                         .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 64.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 104.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
                 ) {
                     item {
                         Column(
@@ -1974,7 +1974,7 @@ fun AiCommandParserScreen(
                         .fillMaxSize()
                         .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 64.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 104.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
                 ) {
                     items(uiState.messages, key = { it.id }) { msg ->
                         Column(
@@ -2343,24 +2343,14 @@ fun AiCommandParserScreen(
                 }
             }
 
-        // Subtle seamless top edge blend (removes hard horizontal seam under status bar)
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(22.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(glass.backdropTop.copy(alpha = 0.55f), Color.Transparent)
-                    )
-                )
-        )
+
 
         // Truly floating Liquid Glass top header (menu, AI title, new chat pill float OVER scrolling messages)
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .statusBarsPadding()
                 .padding(start = 14.dp, end = 14.dp, top = 8.dp)
                 .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
             verticalAlignment = Alignment.CenterVertically,
@@ -2448,6 +2438,7 @@ fun AiCommandParserScreen(
             exit = fadeOut(tween(150)) + slideOutVertically(targetOffsetY = { -it / 2 }),
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .statusBarsPadding()
                 .padding(top = 62.dp, start = 20.dp, end = 20.dp)
         ) {
             val msgText = uiState.errorMessage.orEmpty()
@@ -3589,14 +3580,13 @@ fun SettingsAndAdminScreen(
     var transferTargetUid by remember { mutableStateOf<String?>(null) }
     var showRenameMessDialog by remember { mutableStateOf(false) }
     var showDeleteMessConfirm by remember { mutableStateOf(false) }
-    var showRefreshThemeDialog by remember { mutableStateOf(false) }
     var showNavbarThemeDialog by remember { mutableStateOf(false) }
     var showCutoffDialog by remember { mutableStateOf(false) }
     var showPaymentNumDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 116.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 104.dp, end = 16.dp, bottom = 56.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Profile Header Card
@@ -3699,14 +3689,6 @@ fun SettingsAndAdminScreen(
                     title = "App Tour & Guide",
                     subtitle = "Step-by-step walkthrough of MessMate AI",
                     onClick = onReplayAppTour
-                )
-                HorizontalDivider()
-
-                SettingsRowItem(
-                    icon = Icons.Outlined.Waves,
-                    title = "Pull to Refresh Theme",
-                    subtitle = if (settings.language == AppLanguage.BANGLA) settings.refreshTheme.titleBn else settings.refreshTheme.titleEn,
-                    onClick = { showRefreshThemeDialog = true }
                 )
 
                 if (isAdmin) {
@@ -4019,60 +4001,7 @@ fun SettingsAndAdminScreen(
         }
     }
 
-    if (showRefreshThemeDialog) {
-        val isBn = settings.language == AppLanguage.BANGLA
-        GlassModalDialog(onDismissRequest = { showRefreshThemeDialog = false }) {
-            Text(
-                "Pull to Refresh Theme",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            RefreshThemeMode.entries.forEach { mode ->
-                val selected = settings.refreshTheme == mode
-                Surface(
-                    onClick = {
-                        onRefreshThemeChange(mode)
-                        showRefreshThemeDialog = false
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
-                    border = BorderStroke(
-                        1.dp,
-                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f)
-                    ),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = selected, onClick = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                if (isBn) mode.titleBn else mode.titleEn,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                mode.descBn,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            GlassPillButton(
-                text = if (isBn) "বন্ধ করুন" else "Close",
-                onClick = { showRefreshThemeDialog = false },
-                primary = false,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-    }
+
 
     if (showDeleteMessConfirm && mess != null) {
         GlassModalDialog(onDismissRequest = { showDeleteMessConfirm = false }) {
