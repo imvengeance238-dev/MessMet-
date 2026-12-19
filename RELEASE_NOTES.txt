@@ -1,8 +1,9 @@
-MessMate AI v2.0.60 (versionCode 62)
-- Added a zero-risk live Glass Appearance switcher in Settings with 5 native Jetpack Compose presets (instant 1-tap switching, saved in SharedPreferences):
-  1. Obsidian Glass (new default) — flat matte charcoal background, ZERO neon glow orbs, crisp frosted Liquid Glass cards.
-  2. Graphite Frost — soft neutral slate backdrop with airy silver frosted glass.
-  3. Pure OLED Glass — pitch-black AMOLED canvas with high-contrast smoked glass.
-  4. Smoked Titanium — warm neutral dark backdrop with subtle luxury glass sheen.
-  5. Classic Neon (Original) — original neon glow theme preserved verbatim for instant side-by-side comparison or 1-tap rollback.
-- Kept all v2.0.59 calibrated button touch physics, premium 22.dp LiquidGlassCard rims, ScrollCapture-safe PullToRefreshBox, and silky NavHost transitions.
+MessMate AI v2.0.61 (versionCode 63)
+- Fixed white navbar bug in dark mode: replaced semi-transparent white RGB glass tokens with proper dark smoked-glass RGB bases so floating nav bar, top pills, and Quick Menu stay sleek dark glass across every theme.
+- Upgraded Glass Appearance switcher to 5 genuinely distinct UI design systems (each changing background mood, card surface material, corner radius, border thickness, top sheen, vertical padding, and bottom nav curvature):
+  1. Liquid Glass Pro (dark smoked glass, 26dp soft curves, crisp specular rim)
+  2. Linear Matte (sharp 14dp architectural matte cards, flat obsidian, zero glass sheen)
+  3. Bento OLED (pitch-black AMOLED, bold 24dp bento tiles, high contrast)
+  4. Warm Espresso (warm stone dark, 18dp refined cards, subtle bronze rim)
+  5. Classic Original (original neon glow theme preserved for rollback)
+- Permanently fixed floating top header overlap across ALL screens by applying dynamic WindowInsets.statusBars + 58.dp clearance directly on NavHost in MessMateNavHost.kt.

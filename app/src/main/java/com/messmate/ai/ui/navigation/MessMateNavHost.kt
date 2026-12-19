@@ -31,11 +31,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -498,8 +500,8 @@ private fun AuthenticatedMainScaffold(
                                         }
                                     )
                                 },
-                            shape = RoundedCornerShape(30.dp),
-                            color = glass.glassSurfaceElevated.copy(alpha = 0.90f),
+                            shape = RoundedCornerShape(GlassLookStore.currentPreset.navCornerDp.dp),
+                            color = glass.glassSurfaceElevated.copy(alpha = 0.92f),
                             border = BorderStroke(
                                 1.dp,
                                 Brush.verticalGradient(
@@ -727,11 +729,17 @@ private fun AuthenticatedMainScaffold(
                         }
                     }
                 }
+                val navTopClearance = if (currentRoute != "ai_parser") {
+                    WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 58.dp
+                } else {
+                    0.dp
+                }
                 NavHost(
                     navController = navController,
                     startDestination = "dashboard",
                     modifier = Modifier
                         .fillMaxSize()
+                        .padding(top = navTopClearance)
                         .nestedScroll(blockFlingRefreshConnection)
                         .graphicsLayer {
                             translationY = if (rubberStretch > 0.001f) rubberStretch * 20f else 0f

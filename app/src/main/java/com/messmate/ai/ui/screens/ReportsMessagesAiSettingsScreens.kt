@@ -180,7 +180,7 @@ fun ReportsScreen(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, end = 16.dp, bottom = 116.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (exportStatus != null) {
@@ -277,7 +277,7 @@ fun PrivateMessagesScreen(
 
     if (isAdmin && activeThreadMemberUid == null) {
         val convMap = remember(conversations) { conversations.associateBy { it.memberUid } }
-        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(start = 16.dp, top = 64.dp, end = 16.dp, bottom = 16.dp)) {
+        Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp)) {
             Text("Messages", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
                 "Tap any member to open your private conversation",
@@ -400,7 +400,7 @@ fun PrivateMessagesScreen(
             }
         }
 
-        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(start = 14.dp, top = 64.dp, end = 14.dp, bottom = 10.dp)) {
+        Column(modifier = Modifier.fillMaxSize().padding(start = 14.dp, top = 12.dp, end = 14.dp, bottom = 10.dp)) {
             // WhatsApp/Messenger style chat header
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -3592,7 +3592,7 @@ fun SettingsAndAdminScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, end = 16.dp, bottom = 56.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 56.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Profile Header Card
@@ -3702,20 +3702,21 @@ fun SettingsAndAdminScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
+                                            val miniCorner = (preset.cardCornerDp / 4f).coerceIn(3f, 7f).dp
                                             Box(
                                                 modifier = Modifier
-                                                    .size(38.dp)
-                                                    .clip(RoundedCornerShape(11.dp))
+                                                    .size(40.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
                                                     .background(preset.swatchBg)
-                                                    .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(11.dp)),
+                                                    .border(1.dp, preset.swatchBorder.copy(alpha = 0.65f), RoundedCornerShape(12.dp)),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(width = 22.dp, height = 14.dp)
-                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .size(width = 24.dp, height = 15.dp)
+                                                        .clip(RoundedCornerShape(miniCorner))
                                                         .background(preset.swatchGlass)
-                                                        .border(0.8.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(5.dp))
+                                                        .border(1.dp, preset.swatchBorder, RoundedCornerShape(miniCorner))
                                                 )
                                             }
                                             Column(modifier = Modifier.weight(1f)) {
@@ -4308,7 +4309,7 @@ fun NotificationsScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, end = 16.dp, bottom = 116.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (pendingUpdate != null) {
