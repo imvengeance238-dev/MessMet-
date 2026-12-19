@@ -19,6 +19,7 @@ import com.messmate.ai.ui.components.EmptyStateGlass
 import com.messmate.ai.ui.components.GlassModalDialog
 import com.messmate.ai.ui.components.GlassPillButton
 import com.messmate.ai.ui.components.LiquidGlassCard
+import com.messmate.ai.ui.components.LocalTopBarOverlayHeight
 import com.messmate.ai.ui.components.ReadOnlyArchiveBanner
 import com.messmate.ai.ui.components.isCurrentMonth
 import com.messmate.ai.ui.theme.LocalGlassPalette
@@ -73,7 +74,7 @@ fun AttendanceScreen(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        TabRow(selectedTabIndex = selectedTab) {
+        TabRow(selectedTabIndex = selectedTab, modifier = Modifier.padding(top = LocalTopBarOverlayHeight.current)) {
             Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text(s.navMeals) })
             Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = {
                 val pending = requests.count { it.status == CancellationRequestStatus.PENDING }

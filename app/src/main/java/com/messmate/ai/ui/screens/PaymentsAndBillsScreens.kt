@@ -55,7 +55,7 @@ fun PaymentsScreen(
     val totalMarketCredit = remember(personalMarketPurchases) { personalMarketPurchases.sumOf { it.totalPrice } }
     val combinedTotal = totalDirectPaid + totalMarketCredit
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = LocalTopBarOverlayHeight.current + 12.dp, end = 16.dp, bottom = 16.dp)) {
         if (feedback != null) {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -220,7 +220,7 @@ fun MonthlyBillsScreen(
     val canEditMonth = isCurrentMonth(monthKey)
     val glass = LocalGlassPalette.current
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = LocalTopBarOverlayHeight.current + 12.dp, end = 16.dp, bottom = 16.dp)) {
         if (feedback != null) {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

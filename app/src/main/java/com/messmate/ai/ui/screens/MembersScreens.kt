@@ -33,7 +33,7 @@ fun MemberDirectoryScreen(
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = LocalTopBarOverlayHeight.current + 12.dp, end = 16.dp, bottom = 16.dp)) {
         if (actionMessage != null) {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -185,7 +185,7 @@ fun MemberDetailsScreen(
     var showRemoveConfirm by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = LocalTopBarOverlayHeight.current + 12.dp, end = 16.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (member == null) {

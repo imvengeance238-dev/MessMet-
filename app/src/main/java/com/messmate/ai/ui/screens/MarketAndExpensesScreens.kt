@@ -23,6 +23,7 @@ import com.messmate.ai.ui.components.EmptyStateGlass
 import com.messmate.ai.ui.components.GlassModalDialog
 import com.messmate.ai.ui.components.GlassPillButton
 import com.messmate.ai.ui.components.LiquidGlassCard
+import com.messmate.ai.ui.components.LocalTopBarOverlayHeight
 import com.messmate.ai.ui.components.MonthSelectorBar
 import com.messmate.ai.ui.components.ReadOnlyArchiveBanner
 import com.messmate.ai.ui.components.formatTaka
@@ -54,7 +55,7 @@ fun MarketScreen(
     }
     val totalMarket = remember(filtered) { filtered.sumOf { it.totalPrice } }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = LocalTopBarOverlayHeight.current + 12.dp, end = 16.dp, bottom = 16.dp)) {
         if (feedback != null) {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -315,7 +316,7 @@ fun ExpensesScreen(
     var showExpenseDialog by remember { mutableStateOf(false) }
     val canEditMonth = isCurrentMonth(monthKey)
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = LocalTopBarOverlayHeight.current + 12.dp, end = 16.dp, bottom = 16.dp)) {
         if (feedback != null) {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

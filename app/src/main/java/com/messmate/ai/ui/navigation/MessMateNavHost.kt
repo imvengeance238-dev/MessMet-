@@ -106,6 +106,7 @@ import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.model.MemberRole
 import com.messmate.ai.domain.model.RefreshThemeMode
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
+import com.messmate.ai.ui.components.LocalTopBarOverlayHeight
 import com.messmate.ai.ui.components.applyGlassLookPreset
 import com.messmate.ai.ui.components.GlassLookStore
 import com.messmate.ai.ui.components.LocalAnimatedCardKeys
@@ -729,17 +730,17 @@ private fun AuthenticatedMainScaffold(
                         }
                     }
                 }
-                val navTopClearance = if (currentRoute != "ai_parser") {
+                val topBarOverlayHeight = if (currentRoute != "ai_parser") {
                     WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 58.dp
                 } else {
                     0.dp
                 }
+                CompositionLocalProvider(LocalTopBarOverlayHeight provides topBarOverlayHeight) {
                 NavHost(
                     navController = navController,
                     startDestination = "dashboard",
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = navTopClearance)
                         .nestedScroll(blockFlingRefreshConnection)
                         .graphicsLayer {
                             translationY = if (rubberStretch > 0.001f) rubberStretch * 20f else 0f
@@ -1229,6 +1230,7 @@ private fun AuthenticatedMainScaffold(
                     )
                 }
             }
+                }
             }
 
             // Truly floating edge-to-edge top header pills (ALWAYS visible on non-AI screens; never trapped in quick menu!)

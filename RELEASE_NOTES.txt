@@ -1,9 +1,4 @@
-MessMate AI v2.0.61 (versionCode 63)
-- Fixed white navbar bug in dark mode: replaced semi-transparent white RGB glass tokens with proper dark smoked-glass RGB bases so floating nav bar, top pills, and Quick Menu stay sleek dark glass across every theme.
-- Upgraded Glass Appearance switcher to 5 genuinely distinct UI design systems (each changing background mood, card surface material, corner radius, border thickness, top sheen, vertical padding, and bottom nav curvature):
-  1. Liquid Glass Pro (dark smoked glass, 26dp soft curves, crisp specular rim)
-  2. Linear Matte (sharp 14dp architectural matte cards, flat obsidian, zero glass sheen)
-  3. Bento OLED (pitch-black AMOLED, bold 24dp bento tiles, high contrast)
-  4. Warm Espresso (warm stone dark, 18dp refined cards, subtle bronze rim)
-  5. Classic Original (original neon glow theme preserved for rollback)
-- Permanently fixed floating top header overlap across ALL screens by applying dynamic WindowInsets.statusBars + 58.dp clearance directly on NavHost in MessMateNavHost.kt.
+MessMate AI v2.0.62 (versionCode 64)
+- Removed clipping top padding from NavHost so scrolled cards remain 100% visible behind the translucent floating top header pills and status bar (zero hidden horizontal clipping layer).
+- Added LocalTopBarOverlayHeight CompositionLocal so every screen keeps its resting top cards cleanly below the floating pills via contentPadding/top offset without clipping scroll content.
+- Removed the 4 rejected theme-color presets and restored Classic Original as the clean default baseline ready for true architectural layout redesigns.

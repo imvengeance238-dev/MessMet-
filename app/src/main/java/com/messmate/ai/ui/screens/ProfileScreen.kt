@@ -21,6 +21,7 @@ import com.messmate.ai.domain.model.Mess
 import com.messmate.ai.domain.model.UserProfile
 import com.messmate.ai.ui.components.ErrorBannerGlass
 import com.messmate.ai.ui.components.LiquidGlassCard
+import com.messmate.ai.ui.components.LocalTopBarOverlayHeight
 import com.messmate.ai.ui.components.ProfileAvatar
 import com.messmate.ai.ui.components.SettingsRowItem
 import com.messmate.ai.ui.theme.LocalStrings
@@ -66,7 +67,7 @@ fun ProfileScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 104.dp),
+            .padding(start = 16.dp, top = LocalTopBarOverlayHeight.current + 12.dp, end = 16.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (uiState.error != null) {

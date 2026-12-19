@@ -150,6 +150,7 @@ import com.messmate.ai.ui.components.elasticLiquidTouch
 import com.messmate.ai.ui.components.MonthSelectorBar
 import com.messmate.ai.ui.components.ProfileAvatar
 import com.messmate.ai.ui.components.SettingsRowItem
+import com.messmate.ai.ui.components.LocalTopBarOverlayHeight
 import com.messmate.ai.ui.components.GlassLookStore
 import com.messmate.ai.ui.components.GlassLookPreset
 import com.messmate.ai.ui.components.formatTaka
@@ -180,7 +181,7 @@ fun ReportsScreen(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 116.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = LocalTopBarOverlayHeight.current + 12.dp, end = 16.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (exportStatus != null) {
@@ -277,7 +278,7 @@ fun PrivateMessagesScreen(
 
     if (isAdmin && activeThreadMemberUid == null) {
         val convMap = remember(conversations) { conversations.associateBy { it.memberUid } }
-        Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp)) {
+        Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = LocalTopBarOverlayHeight.current + 12.dp, end = 16.dp, bottom = 16.dp)) {
             Text("Messages", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
                 "Tap any member to open your private conversation",
@@ -400,7 +401,7 @@ fun PrivateMessagesScreen(
             }
         }
 
-        Column(modifier = Modifier.fillMaxSize().padding(start = 14.dp, top = 12.dp, end = 14.dp, bottom = 10.dp)) {
+        Column(modifier = Modifier.fillMaxSize().padding(start = 14.dp, top = LocalTopBarOverlayHeight.current + 12.dp, end = 14.dp, bottom = 10.dp)) {
             // WhatsApp/Messenger style chat header
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -3578,10 +3579,6 @@ fun SettingsAndAdminScreen(
     onSignOut: () -> Unit
 ) {
     val s = LocalStrings.current
-    val settingsContext = LocalContext.current
-    LaunchedEffect(settingsContext) { GlassLookStore.load(settingsContext) }
-    var showGlassLookDialog by remember { mutableStateOf(false) }
-    val activeGlassPreset = GlassLookStore.currentPreset
     var showLinkEmailDialog by remember { mutableStateOf(false) }
     var transferTargetUid by remember { mutableStateOf<String?>(null) }
     var showRenameMessDialog by remember { mutableStateOf(false) }
@@ -3592,7 +3589,7 @@ fun SettingsAndAdminScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 56.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = LocalTopBarOverlayHeight.current + 12.dp, end = 16.dp, bottom = 56.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Profile Header Card
@@ -3656,102 +3653,6 @@ fun SettingsAndAdminScreen(
                         }
                     }
                 )
-                HorizontalDivider()
-
-                SettingsRowItem(
-                    icon = Icons.Outlined.AutoAwesome,
-                    title = if (settings.language == AppLanguage.BANGLA) "গ্লাস থিম ও ব্যাকগ্রাউন্ড" else "Glass Appearance",
-                    subtitle = if (settings.language == AppLanguage.BANGLA) activeGlassPreset.titleBn else activeGlassPreset.titleEn,
-                    trailing = {
-                        Icon(
-                            Icons.Outlined.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    onClick = { showGlassLookDialog = true }
-                )
-
-                if (showGlassLookDialog) {
-                    AlertDialog(
-                        onDismissRequest = { showGlassLookDialog = false },
-                        title = {
-                            Text(
-                                if (settings.language == AppLanguage.BANGLA) "গ্লাস থিম নির্বাচন করুন" else "Choose Glass Appearance",
-                                fontWeight = FontWeight.Bold
-                            )
-                        },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                GlassLookPreset.entries.forEach { preset ->
-                                    val selected = preset == activeGlassPreset
-                                    Surface(
-                                        onClick = { GlassLookStore.set(settingsContext, preset) },
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                                        border = BorderStroke(
-                                            width = if (selected) 1.5.dp else 1.dp,
-                                            color = if (selected) MaterialTheme.colorScheme.primary
-                                            else Color.White.copy(alpha = 0.18f)
-                                        ),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            val miniCorner = (preset.cardCornerDp / 4f).coerceIn(3f, 7f).dp
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(40.dp)
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .background(preset.swatchBg)
-                                                    .border(1.dp, preset.swatchBorder.copy(alpha = 0.65f), RoundedCornerShape(12.dp)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(width = 24.dp, height = 15.dp)
-                                                        .clip(RoundedCornerShape(miniCorner))
-                                                        .background(preset.swatchGlass)
-                                                        .border(1.dp, preset.swatchBorder, RoundedCornerShape(miniCorner))
-                                                )
-                                            }
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    if (settings.language == AppLanguage.BANGLA) preset.titleBn else preset.titleEn,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                                Text(
-                                                    if (settings.language == AppLanguage.BANGLA) preset.subtitleBn else preset.subtitleEn,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            if (selected) {
-                                                Icon(
-                                                    Icons.Outlined.CheckCircle,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            TextButton(onClick = { showGlassLookDialog = false }) {
-                                Text(if (settings.language == AppLanguage.BANGLA) "হয়েছে" else "Done")
-                            }
-                        }
-                    )
-                }
-
                 HorizontalDivider()
 
                 Column(modifier = Modifier.padding(vertical = 8.dp)) {
@@ -4309,7 +4210,7 @@ fun NotificationsScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 116.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = LocalTopBarOverlayHeight.current + 12.dp, end = 16.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (pendingUpdate != null) {

@@ -269,6 +269,8 @@ fun Modifier.elasticLiquidTouch(
         }
 }
 
+val LocalTopBarOverlayHeight = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
 enum class GlassLookPreset(
     val titleEn: String,
     val titleBn: String,
@@ -283,71 +285,15 @@ enum class GlassLookPreset(
     val cardPaddingV: Float,
     val navCornerDp: Float
 ) {
-    IOS_LIQUID_GLASS(
-        titleEn = "Liquid Glass Pro",
-        titleBn = "লিকুইড গ্লাস প্রো",
-        subtitleEn = "Dark smoked glass • 26dp soft curves • Crisp specular rim",
-        subtitleBn = "ডার্ক স্মোকড গ্লাস • ২৬dp সফট কার্ভ • ক্রিস্প স্পেকুলার রিম",
-        swatchBg = Color(0xFF0B0E14),
-        swatchGlass = Color(0xFF1A202D),
-        swatchBorder = Color(0xFF475569),
-        cardCornerDp = 26f,
-        borderWidthDp = 1.0f,
-        showTopSheen = true,
-        cardPaddingV = 16f,
-        navCornerDp = 32f
-    ),
-    LINEAR_MINIMAL(
-        titleEn = "Linear Matte",
-        titleBn = "লিনিয়ার ম্যাট",
-        subtitleEn = "Sharp 14dp architectural cards • Flat matte • Ultra clean",
-        subtitleBn = "শার্প ১৪dp কার্ড • ফ্ল্যাট ম্যাট • ক্লিন এডিটোরিয়াল লুক",
-        swatchBg = Color(0xFF0C0C0E),
-        swatchGlass = Color(0xFF18181D),
-        swatchBorder = Color(0xFF2E2E38),
-        cardCornerDp = 14f,
-        borderWidthDp = 0.8f,
-        showTopSheen = false,
-        cardPaddingV = 14f,
-        navCornerDp = 18f
-    ),
-    BENTO_OLED(
-        titleEn = "Bento OLED",
-        titleBn = "বেন্টো OLED",
-        subtitleEn = "Pitch-black AMOLED • Bold 24dp bento tiles • Max contrast",
-        subtitleBn = "পিওর ব্ল্যাক AMOLED • ২৪dp বেন্টো টাইল • হাই কন্ট্রাস্ট",
-        swatchBg = Color(0xFF000000),
-        swatchGlass = Color(0xFF131317),
-        swatchBorder = Color(0xFF2B2B33),
-        cardCornerDp = 24f,
-        borderWidthDp = 1.1f,
-        showTopSheen = true,
-        cardPaddingV = 17f,
-        navCornerDp = 28f
-    ),
-    ESPRESSO_EDITORIAL(
-        titleEn = "Warm Espresso",
-        titleBn = "ওয়ার্ম এসপ্রেসো",
-        subtitleEn = "Warm stone dark • 18dp refined cards • Subtle bronze rim",
-        subtitleBn = "ওয়ার্ম স্টোন ডার্ক • ১৮dp কার্ড • সফট ব্রোঞ্জ রিম",
-        swatchBg = Color(0xFF12100E),
-        swatchGlass = Color(0xFF1E1A17),
-        swatchBorder = Color(0xFF423930),
-        cardCornerDp = 18f,
-        borderWidthDp = 0.9f,
-        showTopSheen = true,
-        cardPaddingV = 15f,
-        navCornerDp = 24f
-    ),
     CLASSIC_NEON(
         titleEn = "Classic Original",
         titleBn = "ক্লাসিক (আগের ডিজাইন)",
-        subtitleEn = "Original neon glow design preserved for rollback",
-        subtitleBn = "আগের নিওন গ্লো ডিজাইন (নিরাপদ ব্যাকআপ অপশন)",
+        subtitleEn = "Original MessMate Liquid Glass design",
+        subtitleBn = "MessMate-এর মূল ডিফল্ট ডিজাইন",
         swatchBg = Color(0xFF0A1D24),
         swatchGlass = Color(0xFF152932),
         swatchBorder = Color(0xFF2DD4BF),
-        cardCornerDp = 20f,
+        cardCornerDp = 22f,
         borderWidthDp = 1.0f,
         showTopSheen = true,
         cardPaddingV = 15f,
@@ -359,7 +305,7 @@ object GlassLookStore {
     private const val PREFS_NAME = "messmate_glass_look"
     private const val KEY_PRESET = "active_preset"
 
-    var currentPreset by mutableStateOf(GlassLookPreset.IOS_LIQUID_GLASS)
+    var currentPreset by mutableStateOf(GlassLookPreset.CLASSIC_NEON)
         private set
 
     private var loaded = false
@@ -367,64 +313,19 @@ object GlassLookStore {
     fun load(context: Context) {
         if (loaded) return
         loaded = true
-        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_PRESET, GlassLookPreset.IOS_LIQUID_GLASS.name)
-        currentPreset = GlassLookPreset.entries.firstOrNull { it.name == raw }
-            ?: GlassLookPreset.IOS_LIQUID_GLASS
+        currentPreset = GlassLookPreset.CLASSIC_NEON
     }
 
     fun set(context: Context, preset: GlassLookPreset) {
-        currentPreset = preset
+        currentPreset = GlassLookPreset.CLASSIC_NEON
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY_PRESET, preset.name)
+            .putString(KEY_PRESET, GlassLookPreset.CLASSIC_NEON.name)
             .apply()
     }
 }
 
-// IMPORTANT: Always use DARK RGB base colors for glassSurface & glassSurfaceElevated!
-// Components like bottom nav & floating pills call .copy(alpha = 0.90f), so using
-// semi-transparent WHITE RGB would turn the navbar solid white in dark mode!
-fun applyGlassLookPreset(base: GlassPalette, preset: GlassLookPreset): GlassPalette {
-    if (preset == GlassLookPreset.CLASSIC_NEON) return base
-    val isDark = base.backdropTop.red < 0.5f && base.backdropTop.green < 0.5f && base.backdropTop.blue < 0.5f
-    if (!isDark) return base
-    return when (preset) {
-        GlassLookPreset.IOS_LIQUID_GLASS -> base.copy(
-            backdropTop = Color(0xFF0B0E14),
-            backdropBottom = Color(0xFF090C11),
-            glassSurface = Color(0xC2151B26),
-            glassSurfaceElevated = Color(0xDB1C2432),
-            glassBorderTop = Color(0x52C7D2FE),
-            glassBorderBottom = Color(0x1E64748B)
-        )
-        GlassLookPreset.LINEAR_MINIMAL -> base.copy(
-            backdropTop = Color(0xFF0C0C0E),
-            backdropBottom = Color(0xFF0C0C0E),
-            glassSurface = Color(0xFF151519),
-            glassSurfaceElevated = Color(0xFF1C1C22),
-            glassBorderTop = Color(0xFF2D2D36),
-            glassBorderBottom = Color(0xFF22222A)
-        )
-        GlassLookPreset.BENTO_OLED -> base.copy(
-            backdropTop = Color(0xFF000000),
-            backdropBottom = Color(0xFF000000),
-            glassSurface = Color(0xEB101014),
-            glassSurfaceElevated = Color(0xF518181E),
-            glassBorderTop = Color(0x40E2E8F0),
-            glassBorderBottom = Color(0x2233333D)
-        )
-        GlassLookPreset.ESPRESSO_EDITORIAL -> base.copy(
-            backdropTop = Color(0xFF12100E),
-            backdropBottom = Color(0xFF100E0C),
-            glassSurface = Color(0xEB1B1714),
-            glassSurfaceElevated = Color(0xF5241F1B),
-            glassBorderTop = Color(0x4AD6C5B3),
-            glassBorderBottom = Color(0x244A3F35)
-        )
-        GlassLookPreset.CLASSIC_NEON -> base
-    }
-}
+fun applyGlassLookPreset(base: GlassPalette, preset: GlassLookPreset): GlassPalette = base
 
 @Composable
 fun LiquidGlassBackdrop(
@@ -433,82 +334,39 @@ fun LiquidGlassBackdrop(
 ) {
     val glass = LocalGlassPalette.current
     val onBg = MaterialTheme.colorScheme.onBackground
-    val activePreset = GlassLookStore.currentPreset
-    val isDark = glass.backdropTop.red < 0.5f && glass.backdropTop.green < 0.5f && glass.backdropTop.blue < 0.5f
-
     Box(
         modifier = modifier
             .fillMaxSize()
-            .then(
-                when (activePreset) {
-                    GlassLookPreset.CLASSIC_NEON -> Modifier
-                        .background(
-                            Brush.verticalGradient(colors = listOf(glass.backdropTop, glass.backdropBottom))
-                        )
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f), Color.Transparent),
-                                radius = 900f
-                            )
-                        )
-                    GlassLookPreset.IOS_LIQUID_GLASS -> Modifier.background(
-                        Brush.verticalGradient(colors = listOf(glass.backdropTop, glass.backdropBottom))
-                    )
-                    GlassLookPreset.ESPRESSO_EDITORIAL -> Modifier.background(
-                        Brush.verticalGradient(colors = listOf(glass.backdropTop, glass.backdropBottom))
-                    )
-                    else -> Modifier.background(glass.backdropTop)
-                }
+            .background(
+                Brush.verticalGradient(colors = listOf(glass.backdropTop, glass.backdropBottom))
+            )
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f), Color.Transparent),
+                    radius = 900f
+                )
             )
     ) {
-        if (activePreset == GlassLookPreset.CLASSIC_NEON) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 40.dp, y = (-30).dp)
-                    .size(220.dp)
-                    .background(
-                        Brush.radialGradient(listOf(Color(0xFF2DD4BF).copy(alpha = 0.16f), Color.Transparent)),
-                        CircleShape
-                    )
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .offset(x = (-50).dp, y = 40.dp)
-                    .size(240.dp)
-                    .background(
-                        Brush.radialGradient(listOf(Color(0xFF38BDF8).copy(alpha = 0.14f), Color.Transparent)),
-                        CircleShape
-                    )
-            )
-        } else if (isDark && activePreset == GlassLookPreset.IOS_LIQUID_GLASS) {
-            // Subtle cool studio luminance at top so dark smoked glass actually refracts depth (zero neon!)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(260.dp)
-                    .align(Alignment.TopCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color(0xFF334155).copy(alpha = 0.16f), Color.Transparent)
-                        )
-                    )
-            )
-        } else if (isDark && activePreset == GlassLookPreset.ESPRESSO_EDITORIAL) {
-            // Gentle warm top ambient light (no neon)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(220.dp)
-                    .align(Alignment.TopCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color(0xFF78634B).copy(alpha = 0.11f), Color.Transparent)
-                        )
-                    )
-            )
-        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 40.dp, y = (-30).dp)
+                .size(220.dp)
+                .background(
+                    Brush.radialGradient(listOf(Color(0xFF2DD4BF).copy(alpha = 0.16f), Color.Transparent)),
+                    CircleShape
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = (-50).dp, y = 40.dp)
+                .size(240.dp)
+                .background(
+                    Brush.radialGradient(listOf(Color(0xFF38BDF8).copy(alpha = 0.14f), Color.Transparent)),
+                    CircleShape
+                )
+        )
         CompositionLocalProvider(LocalContentColor provides onBg) {
             Box(modifier = Modifier.fillMaxSize(), content = content)
         }
@@ -534,28 +392,17 @@ fun LiquidGlassCard(
     val shape = RoundedCornerShape(activePreset.cardCornerDp.dp)
     val bgColor = if (elevated) glass.glassSurfaceElevated else glass.glassSurface
     val accentCol = MaterialTheme.colorScheme.primary
-    val borderBrush = when (activePreset) {
-        GlassLookPreset.LINEAR_MINIMAL -> Brush.verticalGradient(
-            colors = listOf(glass.glassBorderTop, glass.glassBorderBottom)
+    val borderBrush = Brush.verticalGradient(
+        colorStops = if (elevated) arrayOf(
+            0.0f to glass.glassBorderTop.copy(alpha = 0.95f),
+            0.4f to accentCol.copy(alpha = 0.30f),
+            1.0f to glass.glassBorderBottom.copy(alpha = 0.72f)
+        ) else arrayOf(
+            0.0f to glass.glassBorderTop.copy(alpha = 0.85f),
+            0.5f to glass.glassBorderTop.copy(alpha = 0.28f),
+            1.0f to glass.glassBorderBottom.copy(alpha = 0.65f)
         )
-        GlassLookPreset.BENTO_OLED -> Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to glass.glassBorderTop.copy(alpha = if (elevated) 0.90f else 0.72f),
-                1.0f to glass.glassBorderBottom
-            )
-        )
-        else -> Brush.verticalGradient(
-            colorStops = if (elevated) arrayOf(
-                0.0f to glass.glassBorderTop.copy(alpha = 0.95f),
-                0.4f to accentCol.copy(alpha = if (activePreset == GlassLookPreset.CLASSIC_NEON) 0.30f else 0.16f),
-                1.0f to glass.glassBorderBottom.copy(alpha = 0.75f)
-            ) else arrayOf(
-                0.0f to glass.glassBorderTop.copy(alpha = 0.85f),
-                0.5f to glass.glassBorderTop.copy(alpha = 0.28f),
-                1.0f to glass.glassBorderBottom.copy(alpha = 0.65f)
-            )
-        )
-    }
+    )
 
     val enterAnim = remember(animateEntrance, reducedMotion) {
         Animatable(if (!animateEntrance || reducedMotion) 1f else 0f)
