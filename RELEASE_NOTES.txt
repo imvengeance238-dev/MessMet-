@@ -1,4 +1,8 @@
-MessMate AI v2.0.59 (versionCode 61)
-- Calibrated elasticLiquidTouch physics globally in GlassComponents.kt: capped default maxDragDp (16f -> 6.5f), replaced exaggerated squish/tilt (scaleY 0.83x -> 0.955x, drag stretch 1.16x -> 1.06x, rotation 4deg -> 1.5deg), and tightened release springs (dampingRatio 0.38-0.44 -> 0.68-0.74) for a subtle, premium tactile feel.
-- Refined button & card touch caps across GlassPillButton (6f, pressScale 0.972f), LiquidGlassCard (5.5f), Quick Menu button (bouncePulse 0.93f, maxDragDp 6f), Quick Menu tiles (5f), and AI Chat buttons/menus (5f-6f, damped springs).
-- Kept all v2.0.58 premium LiquidGlassCard styling, ScrollCapture-safe PullToRefreshBox, and silky coordinated NavHost transitions.
+MessMate AI v2.0.60 (versionCode 62)
+- Added a zero-risk live Glass Appearance switcher in Settings with 5 native Jetpack Compose presets (instant 1-tap switching, saved in SharedPreferences):
+  1. Obsidian Glass (new default) — flat matte charcoal background, ZERO neon glow orbs, crisp frosted Liquid Glass cards.
+  2. Graphite Frost — soft neutral slate backdrop with airy silver frosted glass.
+  3. Pure OLED Glass — pitch-black AMOLED canvas with high-contrast smoked glass.
+  4. Smoked Titanium — warm neutral dark backdrop with subtle luxury glass sheen.
+  5. Classic Neon (Original) — original neon glow theme preserved verbatim for instant side-by-side comparison or 1-tap rollback.
+- Kept all v2.0.59 calibrated button touch physics, premium 22.dp LiquidGlassCard rims, ScrollCapture-safe PullToRefreshBox, and silky NavHost transitions.

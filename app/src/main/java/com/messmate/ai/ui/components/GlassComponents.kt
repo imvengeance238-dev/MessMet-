@@ -93,6 +93,8 @@ import com.messmate.ai.data.update.UpdateDownloadState
 import com.messmate.ai.domain.model.AppLanguage
 import com.messmate.ai.domain.model.SyncState
 import com.messmate.ai.ui.theme.LocalGlassPalette
+import com.messmate.ai.ui.theme.GlassPalette
+import android.content.Context
 import com.messmate.ai.ui.theme.LocalReducedMotion
 import com.messmate.ai.ui.theme.LocalStrings
 import java.time.YearMonth
@@ -267,6 +269,124 @@ fun Modifier.elasticLiquidTouch(
         }
 }
 
+enum class GlassLookPreset(
+    val titleEn: String,
+    val titleBn: String,
+    val subtitleEn: String,
+    val subtitleBn: String,
+    val swatchBg: Color,
+    val swatchGlass: Color
+) {
+    OBSIDIAN_GLASS(
+        titleEn = "Obsidian Glass",
+        titleBn = "অবসিডিয়ান গ্লাস",
+        subtitleEn = "Deep matte charcoal • Zero neon • Crisp frosted glass",
+        subtitleBn = "ম্যাট চারকোল ব্যাকগ্রাউন্ড • নিওন-মুক্ত ক্লিন ফ্রস্টেড গ্লাস",
+        swatchBg = Color(0xFF0A0C10),
+        swatchGlass = Color(0xFF20252E)
+    ),
+    GRAPHITE_FROST(
+        titleEn = "Graphite Frost",
+        titleBn = "গ্রাফাইট ফ্রস্ট",
+        subtitleEn = "Soft neutral slate • Zero neon • Airy silver glass",
+        subtitleBn = "সফট স্লেট ব্যাকগ্রাউন্ড • নিওন-মুক্ত উজ্জ্বল সিলভার গ্লাস",
+        swatchBg = Color(0xFF14181F),
+        swatchGlass = Color(0xFF2B323E)
+    ),
+    PURE_OLED(
+        titleEn = "Pure OLED Glass",
+        titleBn = "পিওর OLED গ্লাস",
+        subtitleEn = "True pitch-black AMOLED • High-contrast smoked glass",
+        subtitleBn = "পিওর ব্ল্যাক AMOLED • হাই-কন্ট্রাস্ট স্মোকড গ্লাস",
+        swatchBg = Color(0xFF000000),
+        swatchGlass = Color(0xFF191C22)
+    ),
+    SMOKED_TITANIUM(
+        titleEn = "Smoked Titanium",
+        titleBn = "স্মোকড টাইটানিয়াম",
+        subtitleEn = "Warm neutral dark • Subtle luxury glass sheen",
+        subtitleBn = "ওয়ার্ম নিউট্রাল ডার্ক • প্রিমিয়াম স্মোকড গ্লাস শিন",
+        swatchBg = Color(0xFF11100F),
+        swatchGlass = Color(0xFF282523)
+    ),
+    CLASSIC_NEON(
+        titleEn = "Classic Neon (Original)",
+        titleBn = "ক্লাসিক নিওন (আগের)",
+        subtitleEn = "Original neon glow backdrop (safe rollback option)",
+        subtitleBn = "আগের নিওন গ্লো ব্যাকগ্রাউন্ড (নিরাপদ ব্যাকআপ অপশন)",
+        swatchBg = Color(0xFF0A1D24),
+        swatchGlass = Color(0xFF2DD4BF)
+    )
+}
+
+object GlassLookStore {
+    private const val PREFS_NAME = "messmate_glass_look"
+    private const val KEY_PRESET = "active_preset"
+
+    var currentPreset by mutableStateOf(GlassLookPreset.OBSIDIAN_GLASS)
+        private set
+
+    private var loaded = false
+
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_PRESET, GlassLookPreset.OBSIDIAN_GLASS.name)
+        currentPreset = GlassLookPreset.entries.firstOrNull { it.name == raw }
+            ?: GlassLookPreset.OBSIDIAN_GLASS
+    }
+
+    fun set(context: Context, preset: GlassLookPreset) {
+        currentPreset = preset
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PRESET, preset.name)
+            .apply()
+    }
+}
+
+fun applyGlassLookPreset(base: GlassPalette, preset: GlassLookPreset): GlassPalette {
+    if (preset == GlassLookPreset.CLASSIC_NEON) return base
+    val isDark = base.backdropTop.red < 0.5f && base.backdropTop.green < 0.5f && base.backdropTop.blue < 0.5f
+    if (!isDark) return base
+    return when (preset) {
+        GlassLookPreset.OBSIDIAN_GLASS -> base.copy(
+            backdropTop = Color(0xFF0A0C10),
+            backdropBottom = Color(0xFF0A0C10),
+            glassSurface = Color(0x14FFFFFF),
+            glassSurfaceElevated = Color(0x21FFFFFF),
+            glassBorderTop = Color(0x47FFFFFF),
+            glassBorderBottom = Color(0x1AFFFFFF)
+        )
+        GlassLookPreset.GRAPHITE_FROST -> base.copy(
+            backdropTop = Color(0xFF14181F),
+            backdropBottom = Color(0xFF14181F),
+            glassSurface = Color(0x17FFFFFF),
+            glassSurfaceElevated = Color(0x26FFFFFF),
+            glassBorderTop = Color(0x52FFFFFF),
+            glassBorderBottom = Color(0x1CFFFFFF)
+        )
+        GlassLookPreset.PURE_OLED -> base.copy(
+            backdropTop = Color(0xFF000000),
+            backdropBottom = Color(0xFF000000),
+            glassSurface = Color(0x15FFFFFF),
+            glassSurfaceElevated = Color(0x22FFFFFF),
+            glassBorderTop = Color(0x44FFFFFF),
+            glassBorderBottom = Color(0x14FFFFFF)
+        )
+        GlassLookPreset.SMOKED_TITANIUM -> base.copy(
+            backdropTop = Color(0xFF11100F),
+            backdropBottom = Color(0xFF11100F),
+            glassSurface = Color(0x15FFFDF8),
+            glassSurfaceElevated = Color(0x24FFFDF8),
+            glassBorderTop = Color(0x4AFFF7E8),
+            glassBorderBottom = Color(0x19FFF7E8)
+        )
+        GlassLookPreset.CLASSIC_NEON -> base
+    }
+}
+
 @Composable
 fun LiquidGlassBackdrop(
     modifier: Modifier = Modifier,
@@ -274,49 +394,76 @@ fun LiquidGlassBackdrop(
 ) {
     val glass = LocalGlassPalette.current
     val onBg = MaterialTheme.colorScheme.onBackground
+    val activePreset = GlassLookStore.currentPreset
+    val useClassicNeon = activePreset == GlassLookPreset.CLASSIC_NEON
+    val isDark = glass.backdropTop.red < 0.5f && glass.backdropTop.green < 0.5f && glass.backdropTop.blue < 0.5f
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(glass.backdropTop, glass.backdropBottom)
-                )
-            )
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-                        Color.Transparent
-                    ),
-                    radius = 900f
-                )
+            .then(
+                if (useClassicNeon) {
+                    Modifier
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(glass.backdropTop, glass.backdropBottom)
+                            )
+                        )
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                                    Color.Transparent
+                                ),
+                                radius = 900f
+                            )
+                        )
+                } else {
+                    // Clean solid monochrome backdrop — ZERO neon glow or multi-color gradients
+                    Modifier.background(glass.backdropTop)
+                }
             )
     ) {
-        // Ambient refractive light orbs behind transparent Liquid Glass surfaces
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 40.dp, y = (-30).dp)
-                .size(220.dp)
-                .background(
-                    Brush.radialGradient(
-                        listOf(Color(0xFF2DD4BF).copy(alpha = 0.16f), Color.Transparent)
-                    ),
-                    CircleShape
-                )
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .offset(x = (-50).dp, y = 40.dp)
-                .size(240.dp)
-                .background(
-                    Brush.radialGradient(
-                        listOf(Color(0xFF38BDF8).copy(alpha = 0.14f), Color.Transparent)
-                    ),
-                    CircleShape
-                )
-        )
+        if (useClassicNeon) {
+            // Original ambient refractive light orbs preserved for safe rollback/comparison
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 40.dp, y = (-30).dp)
+                    .size(220.dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Color(0xFF2DD4BF).copy(alpha = 0.16f), Color.Transparent)
+                        ),
+                        CircleShape
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = (-50).dp, y = 40.dp)
+                    .size(240.dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Color(0xFF38BDF8).copy(alpha = 0.14f), Color.Transparent)
+                        ),
+                        CircleShape
+                    )
+            )
+        } else if (isDark) {
+            // Ultra-subtle neutral top glass luminance only (no color tint, no neon orb)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.032f), Color.Transparent)
+                        )
+                    )
+            )
+        }
         CompositionLocalProvider(LocalContentColor provides onBg) {
             Box(modifier = Modifier.fillMaxSize(), content = content)
         }

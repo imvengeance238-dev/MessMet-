@@ -150,6 +150,8 @@ import com.messmate.ai.ui.components.elasticLiquidTouch
 import com.messmate.ai.ui.components.MonthSelectorBar
 import com.messmate.ai.ui.components.ProfileAvatar
 import com.messmate.ai.ui.components.SettingsRowItem
+import com.messmate.ai.ui.components.GlassLookStore
+import com.messmate.ai.ui.components.GlassLookPreset
 import com.messmate.ai.ui.components.formatTaka
 import com.messmate.ai.ui.theme.LocalGlassPalette
 import com.messmate.ai.ui.theme.LocalStrings
@@ -3576,6 +3578,10 @@ fun SettingsAndAdminScreen(
     onSignOut: () -> Unit
 ) {
     val s = LocalStrings.current
+    val settingsContext = LocalContext.current
+    LaunchedEffect(settingsContext) { GlassLookStore.load(settingsContext) }
+    var showGlassLookDialog by remember { mutableStateOf(false) }
+    val activeGlassPreset = GlassLookStore.currentPreset
     var showLinkEmailDialog by remember { mutableStateOf(false) }
     var transferTargetUid by remember { mutableStateOf<String?>(null) }
     var showRenameMessDialog by remember { mutableStateOf(false) }
@@ -3650,6 +3656,101 @@ fun SettingsAndAdminScreen(
                         }
                     }
                 )
+                HorizontalDivider()
+
+                SettingsRowItem(
+                    icon = Icons.Outlined.AutoAwesome,
+                    title = if (settings.language == AppLanguage.BANGLA) "গ্লাস থিম ও ব্যাকগ্রাউন্ড" else "Glass Appearance",
+                    subtitle = if (settings.language == AppLanguage.BANGLA) activeGlassPreset.titleBn else activeGlassPreset.titleEn,
+                    trailing = {
+                        Icon(
+                            Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    onClick = { showGlassLookDialog = true }
+                )
+
+                if (showGlassLookDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showGlassLookDialog = false },
+                        title = {
+                            Text(
+                                if (settings.language == AppLanguage.BANGLA) "গ্লাস থিম নির্বাচন করুন" else "Choose Glass Appearance",
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                GlassLookPreset.entries.forEach { preset ->
+                                    val selected = preset == activeGlassPreset
+                                    Surface(
+                                        onClick = { GlassLookStore.set(settingsContext, preset) },
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                        border = BorderStroke(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary
+                                            else Color.White.copy(alpha = 0.18f)
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .clip(RoundedCornerShape(11.dp))
+                                                    .background(preset.swatchBg)
+                                                    .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(11.dp)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(width = 22.dp, height = 14.dp)
+                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .background(preset.swatchGlass)
+                                                        .border(0.8.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(5.dp))
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    if (settings.language == AppLanguage.BANGLA) preset.titleBn else preset.titleEn,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(
+                                                    if (settings.language == AppLanguage.BANGLA) preset.subtitleBn else preset.subtitleEn,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            if (selected) {
+                                                Icon(
+                                                    Icons.Outlined.CheckCircle,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showGlassLookDialog = false }) {
+                                Text(if (settings.language == AppLanguage.BANGLA) "হয়েছে" else "Done")
+                            }
+                        }
+                    )
+                }
+
                 HorizontalDivider()
 
                 Column(modifier = Modifier.padding(vertical = 8.dp)) {

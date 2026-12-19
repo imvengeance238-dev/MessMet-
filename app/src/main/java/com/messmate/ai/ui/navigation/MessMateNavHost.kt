@@ -104,6 +104,8 @@ import com.messmate.ai.domain.engine.MonthlyCalculationSummary
 import com.messmate.ai.domain.model.MemberRole
 import com.messmate.ai.domain.model.RefreshThemeMode
 import com.messmate.ai.ui.components.LiquidGlassBackdrop
+import com.messmate.ai.ui.components.applyGlassLookPreset
+import com.messmate.ai.ui.components.GlassLookStore
 import com.messmate.ai.ui.components.LocalAnimatedCardKeys
 import com.messmate.ai.ui.components.elasticLiquidTouch
 import com.messmate.ai.ui.components.LiquidGlassIndication
@@ -410,7 +412,15 @@ private fun AuthenticatedMainScaffold(
         }
     }
 
-    CompositionLocalProvider(LocalIndication provides LiquidGlassIndication) {
+    LaunchedEffect(context) {
+        GlassLookStore.load(context)
+    }
+    val effectiveGlass = applyGlassLookPreset(LocalGlassPalette.current, GlassLookStore.currentPreset)
+
+    CompositionLocalProvider(
+        LocalGlassPalette provides effectiveGlass,
+        LocalIndication provides LiquidGlassIndication
+    ) {
     LiquidGlassBackdrop {
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
