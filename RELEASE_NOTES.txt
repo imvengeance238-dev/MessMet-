@@ -1,5 +1,4 @@
-MessMate v2.0.55 (Build 57)
-- Global Floating Edge-to-Edge Top Pills: Replaced solid TopAppBar layer across Home and all screens with translucent floating Liquid Glass pills so content scrolls seamlessly edge-to-edge behind the icons and status bar
-- Crystal-Clear AI Chat Top Edge: Removed the translucent status-bar gradient strip on the AI chat screen and added proper statusBarsPadding to floating header pills
-- Locked Aurora Ripple Pull-to-Refresh: Set Aurora Ripple (AURORA_RIM) as the sole default pull-to-refresh animation app-wide and removed the Pull to Refresh Theme picker from Settings
-- Polished Settings Layout: Updated Settings edge-to-edge content padding to pair cleanly with the floating top header pills
+MessMate AI v2.0.59 (versionCode 61)
+- Calibrated elasticLiquidTouch physics globally in GlassComponents.kt: capped default maxDragDp (16f -> 6.5f), replaced exaggerated squish/tilt (scaleY 0.83x -> 0.955x, drag stretch 1.16x -> 1.06x, rotation 4deg -> 1.5deg), and tightened release springs (dampingRatio 0.38-0.44 -> 0.68-0.74) for a subtle, premium tactile feel.
+- Refined button & card touch caps across GlassPillButton (6f, pressScale 0.972f), LiquidGlassCard (5.5f), Quick Menu button (bouncePulse 0.93f, maxDragDp 6f), Quick Menu tiles (5f), and AI Chat buttons/menus (5f-6f, damped springs).
+- Kept all v2.0.58 premium LiquidGlassCard styling, ScrollCapture-safe PullToRefreshBox, and silky coordinated NavHost transitions.

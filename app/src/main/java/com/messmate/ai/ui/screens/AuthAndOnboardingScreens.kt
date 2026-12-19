@@ -233,7 +233,7 @@ fun AuthScreen(
             ) {
                 Surface(
                     onClick = { showManualFull = true },
-                    modifier = Modifier.elasticLiquidTouch(maxDragDp = 12f),
+                    modifier = Modifier.elasticLiquidTouch(maxDragDp = 6f),
                     shape = RoundedCornerShape(50),
                     color = glass.glassSurface,
                     border = BorderStroke(1.dp, glass.glassBorderTop)
@@ -257,7 +257,7 @@ fun AuthScreen(
                             val selected = currentLanguage == lang
                             Surface(
                                 onClick = { onLanguageChange(lang) },
-                                modifier = Modifier.elasticLiquidTouch(maxDragDp = 10f),
+                                modifier = Modifier.elasticLiquidTouch(maxDragDp = 6f),
                                 shape = RoundedCornerShape(50),
                                 color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
                             ) {
@@ -278,7 +278,7 @@ fun AuthScreen(
 
             if (mode == AuthScreenMode.FORGOT) {
                 Row(modifier = Modifier.fillMaxWidth().authScatterPiece(isScattered, -56f, -24f, -4f, 15)) {
-                    TextButton(onClick = { switchAuthMode(AuthScreenMode.LOGIN) }, modifier = Modifier.elasticLiquidTouch(maxDragDp = 12f)) {
+                    TextButton(onClick = { switchAuthMode(AuthScreenMode.LOGIN) }, modifier = Modifier.elasticLiquidTouch(maxDragDp = 6f)) {
                         Icon(Icons.Outlined.ArrowBack, null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Back to ${s.signIn}")
@@ -424,7 +424,7 @@ fun AuthScreen(
                                 shape = RoundedCornerShape(11.dp),
                                 color = if (selected) glass.glassSurfaceElevated else Color.Transparent,
                                 shadowElevation = if (selected) 2.dp else 0.dp,
-                                modifier = Modifier.weight(1f).elasticLiquidTouch(maxDragDp = 10f)
+                                modifier = Modifier.weight(1f).elasticLiquidTouch(maxDragDp = 6f)
                             ) {
                                 Text(
                                     text = label,

@@ -178,7 +178,7 @@ fun ReportsScreen(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 116.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, end = 16.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (exportStatus != null) {
@@ -275,7 +275,7 @@ fun PrivateMessagesScreen(
 
     if (isAdmin && activeThreadMemberUid == null) {
         val convMap = remember(conversations) { conversations.associateBy { it.memberUid } }
-        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(start = 16.dp, top = 64.dp, end = 16.dp, bottom = 16.dp)) {
             Text("Messages", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
                 "Tap any member to open your private conversation",
@@ -398,7 +398,7 @@ fun PrivateMessagesScreen(
             }
         }
 
-        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(start = 14.dp, top = 64.dp, end = 14.dp, bottom = 10.dp)) {
             // WhatsApp/Messenger style chat header
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -1924,7 +1924,7 @@ fun AiCommandParserScreen(
                         .fillMaxWidth()
                         .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 104.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
                 ) {
                     item {
                         Column(
@@ -1974,7 +1974,7 @@ fun AiCommandParserScreen(
                         .fillMaxSize()
                         .pointerInput(Unit) { detectTapGestures(onTap = { dismissInputAndCollapse() }) },
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 104.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, bottom = (with(LocalDensity.current) { inputAreaHeightPx.toDp() } + 24.dp).coerceAtLeast(104.dp))
                 ) {
                     items(uiState.messages, key = { it.id }) { msg ->
                         Column(
@@ -2258,7 +2258,7 @@ fun AiCommandParserScreen(
 
             val plusRotation by animateFloatAsState(
                 targetValue = if (showAttachMenu) 45f else 0f,
-                animationSpec = spring(dampingRatio = 0.52f, stiffness = 440f),
+                animationSpec = spring(dampingRatio = 0.70f, stiffness = 480f),
                 label = "plusRot"
             )
 
@@ -2293,9 +2293,9 @@ fun AiCommandParserScreen(
                         launch { boxScaleX.animateTo(0.96f, tween(95, easing = FastOutSlowInEasing)) }
                     }
                     coroutineScope {
-                        launch { sideBallSlide.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 420f)) }
-                        launch { sideBallScale.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 420f)) }
-                        launch { boxScaleX.animateTo(1f, spring(dampingRatio = 0.50f, stiffness = 440f)) }
+                        launch { sideBallSlide.animateTo(0f, spring(dampingRatio = 0.68f, stiffness = 460f)) }
+                        launch { sideBallScale.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 460f)) }
+                        launch { boxScaleX.animateTo(1f, spring(dampingRatio = 0.70f, stiffness = 480f)) }
                         launch { textAlpha.animateTo(1f, tween(120, easing = FastOutSlowInEasing)) }
                     }
                     animatingCap = false
@@ -2322,9 +2322,9 @@ fun AiCommandParserScreen(
                     showSideButtons = false
                     // 3. Prompt box bounces inward-outward and folds smoothly into the collapsed capsule
                     coroutineScope {
-                        launch { widthProgress.animateTo(0f, spring(dampingRatio = 0.50f, stiffness = 350f)) }
-                        launch { boxScaleX.animateTo(1f, spring(dampingRatio = 0.46f, stiffness = 380f)) }
-                        launch { boxScaleY.animateTo(1f, spring(dampingRatio = 0.46f, stiffness = 380f)) }
+                        launch { widthProgress.animateTo(0f, spring(dampingRatio = 0.70f, stiffness = 420f)) }
+                        launch { boxScaleX.animateTo(1f, spring(dampingRatio = 0.70f, stiffness = 440f)) }
+                        launch { boxScaleY.animateTo(1f, spring(dampingRatio = 0.70f, stiffness = 440f)) }
                     }
                     isCapsuleExpanded = false
                     isInputFocused = false
@@ -2366,7 +2366,7 @@ fun AiCommandParserScreen(
                 border = BorderStroke(1.dp, glass.glassBorderTop.copy(alpha = 0.72f)),
                 modifier = Modifier
                     .size(40.dp)
-                    .elasticLiquidTouch(maxDragDp = 10f, cancelOnScroll = false)
+                    .elasticLiquidTouch(maxDragDp = 5f, cancelOnScroll = false)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -2562,7 +2562,7 @@ fun AiCommandParserScreen(
                         modifier = Modifier
                             .width(104.dp)
                             .height(36.dp)
-                            .elasticLiquidTouch(maxDragDp = 16f, cancelOnScroll = false)
+                            .elasticLiquidTouch(maxDragDp = 6f, cancelOnScroll = false)
                     ) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -2596,7 +2596,7 @@ fun AiCommandParserScreen(
                                             scaleY = sideBallScale.value
                                             alpha = sideBallScale.value.coerceIn(0f, 1f)
                                         }
-                                        .elasticLiquidTouch(maxDragDp = 16f, cancelOnScroll = false)
+                                        .elasticLiquidTouch(maxDragDp = 6f, cancelOnScroll = false)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -2759,7 +2759,7 @@ fun AiCommandParserScreen(
                                             scaleY = sideBallScale.value
                                             alpha = sideBallScale.value.coerceIn(0f, 1f)
                                         }
-                                        .elasticLiquidTouch(enabled = actionEnabled, maxDragDp = 16f, cancelOnScroll = false)
+                                        .elasticLiquidTouch(enabled = actionEnabled, maxDragDp = 6f, cancelOnScroll = false)
                                         .clip(RoundedCornerShape(18.dp))
                                         .background(
                                             when {
@@ -2805,7 +2805,7 @@ fun AiCommandParserScreen(
                 attachMenuAlpha.snapTo(0f)
                 coroutineScope {
                     launch { attachMenuAlpha.animateTo(1f, tween(120, easing = FastOutSlowInEasing)) }
-                    launch { attachMenuScale.animateTo(1f, spring(dampingRatio = 0.44f, stiffness = 400f)) }
+                    launch { attachMenuScale.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 460f)) }
                 }
             } else if (attachMenuRendered) {
                 // Expand slightly past normal size, then collapse bouncy-smoothly down into the (+) icon
@@ -2831,7 +2831,7 @@ fun AiCommandParserScreen(
                         scaleY = attachMenuScale.value
                         alpha = attachMenuAlpha.value.coerceIn(0f, 1f)
                     }
-                    .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
+                    .elasticLiquidTouch(maxDragDp = 5.5f, cancelOnScroll = false)
             ) {
                 Surface(
                     shape = RoundedCornerShape(32.dp),
@@ -2863,7 +2863,7 @@ fun AiCommandParserScreen(
                             border = BorderStroke(1.dp, glass.glassBorderTop),
                             modifier = Modifier
                                 .size(46.dp)
-                                .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
+                                .elasticLiquidTouch(maxDragDp = 5.5f, cancelOnScroll = false)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.CameraAlt, contentDescription = "Camera", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
@@ -2881,7 +2881,7 @@ fun AiCommandParserScreen(
                             border = BorderStroke(1.dp, glass.glassBorderTop),
                             modifier = Modifier
                                 .size(46.dp)
-                                .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
+                                .elasticLiquidTouch(maxDragDp = 5.5f, cancelOnScroll = false)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Photos", tint = Color(0xFF38BDF8), modifier = Modifier.size(21.dp))
@@ -2899,7 +2899,7 @@ fun AiCommandParserScreen(
                             border = BorderStroke(1.dp, glass.glassBorderTop),
                             modifier = Modifier
                                 .size(46.dp)
-                                .elasticLiquidTouch(maxDragDp = 14f, cancelOnScroll = false)
+                                .elasticLiquidTouch(maxDragDp = 5.5f, cancelOnScroll = false)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.AttachFile, contentDescription = "Files", tint = Color(0xFFA78BFA), modifier = Modifier.size(21.dp))
@@ -3586,7 +3586,7 @@ fun SettingsAndAdminScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 104.dp, end = 16.dp, bottom = 56.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, end = 16.dp, bottom = 56.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Profile Header Card
@@ -4207,7 +4207,7 @@ fun NotificationsScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 116.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp, end = 16.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (pendingUpdate != null) {
@@ -4444,7 +4444,7 @@ fun LiquidAnimatedToggle(
     val primary = MaterialTheme.colorScheme.primary
     val thumbBias by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.52f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = 0.70f, stiffness = 460f),
         label = "liquidToggleBias"
     )
     val trackAlpha by animateFloatAsState(

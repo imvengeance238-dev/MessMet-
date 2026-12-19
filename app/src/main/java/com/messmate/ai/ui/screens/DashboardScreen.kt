@@ -875,7 +875,7 @@ private fun QuickActionTile(
             if (isPressed) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f) else glass.glassBorderTop
         ),
         modifier = modifier
-            .elasticLiquidTouch(maxDragDp = 12f)
+            .elasticLiquidTouch(maxDragDp = 6f)
             .height(68.dp)
     ) {
         Column(
