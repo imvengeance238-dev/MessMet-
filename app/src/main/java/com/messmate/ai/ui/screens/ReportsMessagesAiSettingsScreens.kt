@@ -1936,7 +1936,7 @@ fun AiCommandParserScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             BanglaAiLogo(size = 62.dp)
-                            Text("আমি বাংলা এআই", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text("আমি এআই মেট", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Text(
                                 if (isAdmin) "বাজার, মিল, জমা, ফাইল বা হিসাব—যেকোনো কিছু বলুন"
                                 else "মিল রিকোয়েস্ট, হিসাব বিশ্লেষণ ও সেটিংস বাংলায় বলুন",
@@ -2068,7 +2068,7 @@ fun AiCommandParserScreen(
                                     ) {
                                         BanglaAiLogo(size = 18.dp)
                                         Text(
-                                            "বাংলা এআই",
+                                            "এআই মেট",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.primary
@@ -2400,7 +2400,7 @@ fun AiCommandParserScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text("বাংলা এআই", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("এআই মেট", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Box(
                             modifier = Modifier
                                 .size(7.dp)
@@ -3697,35 +3697,12 @@ fun SettingsAndAdminScreen(
                 if (isAdmin) {
                     HorizontalDivider()
                     SettingsRowItem(
-                        icon = Icons.Outlined.Schedule,
-                        title = if (settings.language == AppLanguage.BANGLA) "মিল রিকোয়েস্ট কাট-অফ সময়" else "Meal Request Cutoff Hour",
-                        subtitle = if (settings.language == AppLanguage.BANGLA) "সকাল ${formatCutoffTime(settings.breakfastCutoffMinutes)} • দুপুর ${formatCutoffTime(settings.lunchCutoffMinutes)} • রাত ${formatCutoffTime(settings.dinnerCutoffMinutes)}" else "B ${formatCutoffTime(settings.breakfastCutoffMinutes)} • L ${formatCutoffTime(settings.lunchCutoffMinutes)} • D ${formatCutoffTime(settings.dinnerCutoffMinutes)}",
-                        onClick = { showCutoffDialog = true }
-                    )
-                    HorizontalDivider()
-                    SettingsRowItem(
                         icon = Icons.Outlined.AccountBalanceWallet,
                         title = if (settings.language == AppLanguage.BANGLA) "এডমিন bKash / Nagad নম্বর" else "Admin bKash / Nagad Number",
                         subtitle = settings.adminPaymentNumber.ifBlank { if (settings.language == AppLanguage.BANGLA) "সেট করা নেই" else "Not set" },
                         onClick = { showPaymentNumDialog = true }
                     )
                 }
-                HorizontalDivider()
-
-                SettingsRowItem(
-                    icon = Icons.Outlined.CloudSync,
-                    title = if (settings.language == AppLanguage.BANGLA) "সব ডেটা সিঙ্ক করুন" else "Sync All Data",
-                    subtitle = if (settings.language == AppLanguage.BANGLA) "বাকি থাকা লোকাল ও ক্লাউড ডেটা সিঙ্ক করুন" else "Sync any pending local & cloud data",
-                    onClick = onSyncAllData
-                )
-                HorizontalDivider()
-
-                SettingsRowItem(
-                    icon = Icons.Outlined.Assessment,
-                    title = if (settings.language == AppLanguage.BANGLA) "রিপোর্ট ও CSV এক্সপোর্ট" else "Reports & CSV Exports",
-                    subtitle = if (settings.language == AppLanguage.BANGLA) "মাসিক হিসাব, স্ন্যাপশট ও অডিট লগ" else "Monthly summary, snapshots & audit log",
-                    onClick = onOpenReports
-                )
                 HorizontalDivider()
 
                 SettingsRowItem(

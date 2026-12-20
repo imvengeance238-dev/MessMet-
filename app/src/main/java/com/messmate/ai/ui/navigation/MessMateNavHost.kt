@@ -746,22 +746,22 @@ private fun AuthenticatedMainScaffold(
                             translationY = if (rubberStretch > 0.001f) rubberStretch * 20f else 0f
                         },
                 enterTransition = {
-                    fadeIn(animationSpec = tween(220, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
-                        scaleIn(initialScale = 0.982f, animationSpec = tween(260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
-                        slideInHorizontally(animationSpec = tween(260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) { fullWidth -> fullWidth / 18 }
+                    fadeIn(animationSpec = tween(340, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
+                        scaleIn(initialScale = 0.972f, animationSpec = tween(380, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
+                        slideInHorizontally(animationSpec = tween(380, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) { fullWidth -> fullWidth / 14 }
                 },
                 exitTransition = {
-                    fadeOut(animationSpec = tween(130, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f))) +
-                        scaleOut(targetScale = 0.986f, animationSpec = tween(150, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)))
+                    fadeOut(animationSpec = tween(210, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) +
+                        scaleOut(targetScale = 0.980f, animationSpec = tween(240, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
                 },
                 popEnterTransition = {
-                    fadeIn(animationSpec = tween(220, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
-                        scaleIn(initialScale = 0.982f, animationSpec = tween(260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
-                        slideInHorizontally(animationSpec = tween(260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) { fullWidth -> -fullWidth / 18 }
+                    fadeIn(animationSpec = tween(340, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
+                        scaleIn(initialScale = 0.972f, animationSpec = tween(380, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
+                        slideInHorizontally(animationSpec = tween(380, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) { fullWidth -> -fullWidth / 14 }
                 },
                 popExitTransition = {
-                    fadeOut(animationSpec = tween(130, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f))) +
-                        scaleOut(targetScale = 0.986f, animationSpec = tween(150, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)))
+                    fadeOut(animationSpec = tween(210, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) +
+                        scaleOut(targetScale = 0.980f, animationSpec = tween(240, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
                 }
             ) {
                 composable("dashboard") {
@@ -1106,18 +1106,18 @@ private fun AuthenticatedMainScaffold(
                 composable(
                     route = "ai_parser",
                     enterTransition = {
-                        slideInVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) { it / 8 } +
-                            fadeIn(animationSpec = tween(180))
+                        slideInVertically(animationSpec = tween(360, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) { it / 10 } +
+                            fadeIn(animationSpec = tween(300, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)))
                     },
                     exitTransition = {
-                        fadeOut(animationSpec = tween(120))
+                        fadeOut(animationSpec = tween(200, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
                     },
                     popEnterTransition = {
-                        fadeIn(animationSpec = tween(160))
+                        fadeIn(animationSpec = tween(260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)))
                     },
                     popExitTransition = {
-                        slideOutVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) { it / 8 } +
-                            fadeOut(animationSpec = tween(140))
+                        slideOutVertically(animationSpec = tween(280, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) { it / 10 } +
+                            fadeOut(animationSpec = tween(220, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
                     }
                 ) {
                     val vm: AiParserViewModel = hiltViewModel()
@@ -1286,7 +1286,7 @@ private fun AuthenticatedMainScaffold(
                                 shape = CircleShape,
                                 color = floatingGlass.glassSurfaceElevated.copy(alpha = 0.64f),
                                 border = BorderStroke(1.dp, floatingGlass.glassBorderTop.copy(alpha = 0.78f)),
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(40.dp).elasticLiquidTouch(maxDragDp = 6f, cancelOnScroll = false)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", modifier = Modifier.size(20.dp))
@@ -1317,7 +1317,7 @@ private fun AuthenticatedMainScaffold(
                                 shape = CircleShape,
                                 color = floatingGlass.glassSurfaceElevated.copy(alpha = 0.64f),
                                 border = BorderStroke(1.dp, floatingGlass.glassBorderTop.copy(alpha = 0.78f)),
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(40.dp).elasticLiquidTouch(maxDragDp = 6f, cancelOnScroll = false)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     if (notifBadgeCount > 0) {
@@ -1338,6 +1338,7 @@ private fun AuthenticatedMainScaffold(
                                 border = BorderStroke(1.dp, floatingGlass.glassBorderTop.copy(alpha = 0.78f)),
                                 modifier = Modifier
                                     .size(40.dp)
+                                    .elasticLiquidTouch(maxDragDp = 6f, cancelOnScroll = false)
                                     .onGloballyPositioned {
                                         if (showManualAppTour) {
                                             val b = it.boundsInRoot()
@@ -1354,7 +1355,8 @@ private fun AuthenticatedMainScaffold(
                             Surface(
                                 shape = CircleShape,
                                 color = floatingGlass.glassSurfaceElevated.copy(alpha = 0.64f),
-                                border = BorderStroke(1.dp, floatingGlass.glassBorderTop.copy(alpha = 0.78f))
+                                border = BorderStroke(1.dp, floatingGlass.glassBorderTop.copy(alpha = 0.78f)),
+                                modifier = Modifier.elasticLiquidTouch(maxDragDp = 6f, cancelOnScroll = false)
                             ) {
                                 ProfileAvatar(
                                     name = userName,

@@ -1,4 +1,5 @@
-MessMate AI v2.0.62 (versionCode 64)
-- Removed clipping top padding from NavHost so scrolled cards remain 100% visible behind the translucent floating top header pills and status bar (zero hidden horizontal clipping layer).
-- Added LocalTopBarOverlayHeight CompositionLocal so every screen keeps its resting top cards cleanly below the floating pills via contentPadding/top offset without clipping scroll content.
-- Removed the 4 rejected theme-color presets and restored Classic Original as the clean default baseline ready for true architectural layout redesigns.
+MessMate AI v2.0.63 (versionCode 65)
+- Renamed chatbot from "বাংলা এআই" to "এআই মেট" (AI Mate).
+- Removed 3 unused rows from Settings: Meal Request Cutoff Hour, Sync All Data, and Reports & CSV Exports.
+- Expanded AI Mate full app-control tools in AiParserViewModel: change theme, language, reduced motion, notifications, admin bKash/Nagad number, meal cutoff times, send bazar reminders, send private message to 1 member, broadcast message to all members, and instant account summary.
+- Enhanced smooth liquid feel across the entire app: silkier damped elasticLiquidTouch physics (added to floating top header pills & Settings rows too) and smoother deceleration-curved screen transitions (340-380ms enter / 210-240ms exit).
