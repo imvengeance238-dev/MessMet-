@@ -1498,7 +1498,7 @@ class AiParserViewModel @Inject constructor(
             }
 
             "change_setting" -> {
-                val key = args["key"]?.jsonPrimitive?.contentOrNull ?: ""
+                val key = (args["key"]?.jsonPrimitive?.contentOrNull ?: args["setting"]?.jsonPrimitive?.contentOrNull ?: "").trim().lowercase()
                 val value = args["value"]?.jsonPrimitive?.contentOrNull ?: ""
                 when (key) {
                     "theme" -> {

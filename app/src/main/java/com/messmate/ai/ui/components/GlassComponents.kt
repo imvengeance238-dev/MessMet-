@@ -166,7 +166,7 @@ private class LiquidGlassIndicationNode(
 
 fun Modifier.elasticLiquidTouch(
     enabled: Boolean = true,
-    maxDragDp: Float = 7.5f,
+    maxDragDp: Float = 8.5f,
     cancelOnScroll: Boolean = true
 ): Modifier = composed {
     if (!enabled || LocalReducedMotion.current) return@composed this
@@ -185,10 +185,10 @@ fun Modifier.elasticLiquidTouch(
     var pivotX by remember { mutableFloatStateOf(0.5f) }
     var pivotY by remember { mutableFloatStateOf(0.5f) }
 
-    val animX by animateFloatAsState(dragX, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.62f, stiffness = 320f), label = "elX")
-    val animY by animateFloatAsState(dragY, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.62f, stiffness = 320f), label = "elY")
-    val animSX by animateFloatAsState(targetScaleX, if (isPressed) spring(stiffness = 2200f) else spring(dampingRatio = 0.60f, stiffness = 310f), label = "elSX")
-    val animSY by animateFloatAsState(targetScaleY, if (isPressed) spring(stiffness = 2200f) else spring(dampingRatio = 0.60f, stiffness = 310f), label = "elSY")
+    val animX by animateFloatAsState(dragX, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.56f, stiffness = 260f), label = "elX")
+    val animY by animateFloatAsState(dragY, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.56f, stiffness = 260f), label = "elY")
+    val animSX by animateFloatAsState(targetScaleX, if (isPressed) spring(stiffness = 2200f) else spring(dampingRatio = 0.54f, stiffness = 250f), label = "elSX")
+    val animSY by animateFloatAsState(targetScaleY, if (isPressed) spring(stiffness = 2200f) else spring(dampingRatio = 0.54f, stiffness = 250f), label = "elSY")
     val animRot by animateFloatAsState(targetRot, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.64f, stiffness = 330f), label = "elRot")
 
     this
@@ -206,8 +206,8 @@ fun Modifier.elasticLiquidTouch(
 
                 isPressed = true
                 // Corner-aware flatten/squish ("লেপ্টে যাওয়া") even on a quick tap
-                targetScaleX = 1.032f - abs(tapNx) * 0.014f
-                targetScaleY = 0.948f - abs(tapNy) * 0.016f
+                targetScaleX = 1.045f - abs(tapNx) * 0.015f
+                targetScaleY = 0.935f - abs(tapNy) * 0.016f
                 dragX = tapNx * 1.8f
                 dragY = tapNy * 1.8f + 1.2f
                 targetRot = tapNx * 0.9f
@@ -412,8 +412,8 @@ fun LiquidGlassCard(
             enterAnim.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = 320,
-                    easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                    durationMillis = 420,
+                    easing = CubicBezierEasing(0.19f, 1f, 0.22f, 1f)
                 )
             )
         }

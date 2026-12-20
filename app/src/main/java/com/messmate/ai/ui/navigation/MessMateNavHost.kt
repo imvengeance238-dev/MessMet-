@@ -746,22 +746,24 @@ private fun AuthenticatedMainScaffold(
                             translationY = if (rubberStretch > 0.001f) rubberStretch * 20f else 0f
                         },
                 enterTransition = {
-                    fadeIn(animationSpec = tween(340, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
-                        scaleIn(initialScale = 0.972f, animationSpec = tween(380, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
-                        slideInHorizontally(animationSpec = tween(380, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) { fullWidth -> fullWidth / 14 }
+                    fadeIn(animationSpec = tween(420, easing = CubicBezierEasing(0.19f, 1f, 0.22f, 1f))) +
+                        scaleIn(initialScale = 0.93f, animationSpec = tween(460, easing = CubicBezierEasing(0.19f, 1f, 0.22f, 1f))) +
+                        slideInHorizontally(animationSpec = tween(460, easing = CubicBezierEasing(0.19f, 1f, 0.22f, 1f))) { fullWidth -> fullWidth / 4 }
                 },
                 exitTransition = {
-                    fadeOut(animationSpec = tween(210, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) +
-                        scaleOut(targetScale = 0.980f, animationSpec = tween(240, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
+                    fadeOut(animationSpec = tween(280, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) +
+                        scaleOut(targetScale = 0.94f, animationSpec = tween(320, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) +
+                        slideOutHorizontally(animationSpec = tween(320, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) { fullWidth -> -fullWidth / 8 }
                 },
                 popEnterTransition = {
-                    fadeIn(animationSpec = tween(340, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
-                        scaleIn(initialScale = 0.972f, animationSpec = tween(380, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
-                        slideInHorizontally(animationSpec = tween(380, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) { fullWidth -> -fullWidth / 14 }
+                    fadeIn(animationSpec = tween(420, easing = CubicBezierEasing(0.19f, 1f, 0.22f, 1f))) +
+                        scaleIn(initialScale = 0.93f, animationSpec = tween(460, easing = CubicBezierEasing(0.19f, 1f, 0.22f, 1f))) +
+                        slideInHorizontally(animationSpec = tween(460, easing = CubicBezierEasing(0.19f, 1f, 0.22f, 1f))) { fullWidth -> -fullWidth / 4 }
                 },
                 popExitTransition = {
-                    fadeOut(animationSpec = tween(210, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) +
-                        scaleOut(targetScale = 0.980f, animationSpec = tween(240, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
+                    fadeOut(animationSpec = tween(280, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) +
+                        scaleOut(targetScale = 0.94f, animationSpec = tween(320, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) +
+                        slideOutHorizontally(animationSpec = tween(320, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) { fullWidth -> fullWidth / 8 }
                 }
             ) {
                 composable("dashboard") {
@@ -1106,18 +1108,20 @@ private fun AuthenticatedMainScaffold(
                 composable(
                     route = "ai_parser",
                     enterTransition = {
-                        slideInVertically(animationSpec = tween(360, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) { it / 10 } +
-                            fadeIn(animationSpec = tween(300, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)))
+                        slideInVertically(animationSpec = tween(440, easing = CubicBezierEasing(0.19f, 1f, 0.22f, 1f))) { it / 4 } +
+                            scaleIn(initialScale = 0.95f, animationSpec = tween(440, easing = CubicBezierEasing(0.19f, 1f, 0.22f, 1f))) +
+                            fadeIn(animationSpec = tween(360, easing = CubicBezierEasing(0.19f, 1f, 0.22f, 1f)))
                     },
                     exitTransition = {
-                        fadeOut(animationSpec = tween(200, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
+                        fadeOut(animationSpec = tween(260, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
                     },
                     popEnterTransition = {
-                        fadeIn(animationSpec = tween(260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)))
+                        fadeIn(animationSpec = tween(320, easing = CubicBezierEasing(0.19f, 1f, 0.22f, 1f)))
                     },
                     popExitTransition = {
-                        slideOutVertically(animationSpec = tween(280, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) { it / 10 } +
-                            fadeOut(animationSpec = tween(220, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
+                        slideOutVertically(animationSpec = tween(360, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) { it / 4 } +
+                            scaleOut(targetScale = 0.95f, animationSpec = tween(360, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) +
+                            fadeOut(animationSpec = tween(280, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
                     }
                 ) {
                     val vm: AiParserViewModel = hiltViewModel()
