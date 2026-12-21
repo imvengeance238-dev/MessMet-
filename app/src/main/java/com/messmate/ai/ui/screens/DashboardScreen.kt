@@ -473,54 +473,6 @@ fun DashboardScreen(
             }
         }
 
-        // Sleek Bangla AI Assistant Banner (uses standard app navigation transition)
-        item(key = "bangla_ai_hero") {
-            LiquidGlassCard(
-                elevated = true,
-                elasticTouch = false,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { onOpenAiWithExpand(null) }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)),
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                if (isBangla) "বাংলা AI সহকারী" else "Bangla AI Assistant",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Surface(shape = RoundedCornerShape(50), color = glass.positive.copy(alpha = 0.16f)) {
-                                Text("LIVE", modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, color = glass.positive, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        Text(
-                            if (isBangla) "বাজার, মিল, হিসাব বা ফাইল বিশ্লেষণ বাংলায় বলুন" else "Ask or manage meals, market & files in Bangla",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
-
-
         if (isAdmin) {
             item(key = "admin_overview_unified") {
                 LiquidGlassCard(elevated = true, modifier = Modifier.fillMaxWidth()) {

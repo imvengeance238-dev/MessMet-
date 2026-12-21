@@ -35,9 +35,15 @@ class MessMateFirebaseMessagingService : FirebaseMessagingService() {
             ?: title.removePrefix("Message from ").trim().ifBlank { title }
         if (isChatPush && messId.isNotBlank()) {
             val targetConv = convId.ifBlank { "AUTO:$sender" }
-            notificationHelper.showChatNotification(notifId, sender, body, messId, targetConv)
+            notificationHelper.showChatNotificationOnce(
+                "msg_" + (remoteMessage.messageId ?: notifId.toString()),
+                sender, body, messId, targetConv
+            )
         } else {
-            notificationHelper.showNotification(notifId, title, body)
+            notificationHelper.showNotificationOnce(
+                "fcm_" + (remoteMessage.messageId ?: notifId.toString()),
+                title, body
+            )
         }
     }
 

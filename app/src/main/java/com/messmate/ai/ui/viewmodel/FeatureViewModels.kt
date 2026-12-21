@@ -433,6 +433,8 @@ class AttendanceAndRequestsViewModel @Inject constructor(
         }
     }
 
+    private val inFlightRequestIds = mutableSetOf<String>()
+
     fun submitCancellationRequest(
         messId: String, memberUid: String, memberName: String,
         dateIso: String, mealPeriod: MealPeriod, reason: String
@@ -445,10 +447,15 @@ class AttendanceAndRequestsViewModel @Inject constructor(
     }
 
     fun reviewRequest(request: MealCancellationRequest, adminUid: String, adminName: String, decision: CancellationRequestStatus) {
+        if (!inFlightRequestIds.add(request.id)) return
         viewModelScope.launch {
-            operationsRepository.reviewMealCancellationRequest(request, adminUid, adminName, decision)
-                .onSuccess { _feedback.value = "Request ${decision.name.lowercase()}." }
-                .onFailure { _feedback.value = it.localizedMessage }
+            try {
+                operationsRepository.reviewMealCancellationRequest(request, adminUid, adminName, decision)
+                    .onSuccess { _feedback.value = "Request ${decision.name.lowercase()}." }
+                    .onFailure { _feedback.value = it.localizedMessage }
+            } finally {
+                inFlightRequestIds.remove(request.id)
+            }
         }
     }
 
@@ -1249,7 +1256,7 @@ class AiParserViewModel @Inject constructor(
                             createdAt = existingCreatedAt
                         )
                     )
-                    val existingTitle = sessions.value.firstOrNull { it.id == activeSessionId }?.title ?: "এআই মেট চ্যাট"
+                    val existingTitle = sessions.value.firstOrNull { it.id == activeSessionId }?.title ?: "AI Mate"
                     aiChatDao.upsertSession(AiChatSessionEntity(id = activeSessionId, title = existingTitle, updatedAt = now))
                     val remainingMs = minDelayUntilMs - System.currentTimeMillis()
                     if (remainingMs > 0L) {

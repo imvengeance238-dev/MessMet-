@@ -1936,7 +1936,7 @@ fun AiCommandParserScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             BanglaAiLogo(size = 62.dp)
-                            Text("আমি এআই মেট", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text("আমি AI Mate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Text(
                                 if (isAdmin) "বাজার, মিল, জমা, ফাইল বা হিসাব—যেকোনো কিছু বলুন"
                                 else "মিল রিকোয়েস্ট, হিসাব বিশ্লেষণ ও সেটিংস বাংলায় বলুন",
@@ -2068,7 +2068,7 @@ fun AiCommandParserScreen(
                                     ) {
                                         BanglaAiLogo(size = 18.dp)
                                         Text(
-                                            "এআই মেট",
+                                            "AI Mate",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.primary
@@ -2400,7 +2400,7 @@ fun AiCommandParserScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text("এআই মেট", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("AI Mate", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Box(
                             modifier = Modifier
                                 .size(7.dp)

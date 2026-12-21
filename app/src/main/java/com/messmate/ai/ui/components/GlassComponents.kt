@@ -1,6 +1,13 @@
 package com.messmate.ai.ui.components
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -1419,44 +1426,83 @@ fun MandatoryUpdateOverlay(
 @Composable
 fun LiquidGlassToastBanner(
     message: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null
 ) {
-    if (message.isNullOrBlank()) return
+    var lastVisibleMessage by remember { mutableStateOf("") }
+    if (!message.isNullOrBlank()) {
+        lastVisibleMessage = message
+    }
+    val visible = !message.isNullOrBlank()
     val glass = LocalGlassPalette.current
     Box(
         modifier = modifier
             .fillMaxSize()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 92.dp),
+            .padding(horizontal = 18.dp, vertical = 96.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = glass.glassSurfaceElevated.copy(alpha = 0.84f),
-            border = BorderStroke(
-                1.dp,
-                Brush.verticalGradient(
-                    listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), glass.glassBorderBottom)
-                )
-            ),
-            shadowElevation = 0.dp
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(animationSpec = tween(220, easing = CubicBezierEasing(0.19f, 1f, 0.22f, 1f))) +
+                scaleIn(
+                    initialScale = 0.84f,
+                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 320f)
+                ) +
+                slideInVertically(
+                    animationSpec = spring(dampingRatio = 0.58f, stiffness = 300f)
+                ) { it / 2 },
+            exit = fadeOut(animationSpec = tween(190, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) +
+                scaleOut(
+                    targetScale = 0.88f,
+                    animationSpec = tween(200, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))
+                ) +
+                slideOutVertically(
+                    animationSpec = tween(200, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))
+                ) { it / 3 }
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = glass.glassSurfaceElevated.copy(alpha = 0.94f),
+                border = BorderStroke(
+                    1.dp,
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                            glass.glassBorderBottom.copy(alpha = 0.5f)
+                        )
+                    )
+                ),
+                shadowElevation = 14.dp,
+                onClick = { onDismiss?.invoke() }
             ) {
-                Icon(
-                    Icons.Outlined.AutoAwesome,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(
+                    modifier = Modifier.padding(start = 16.dp, end = if (onDismiss != null) 10.dp else 16.dp, top = 11.dp, bottom = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = lastVisibleMessage,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (onDismiss != null) {
+                        Text(
+                            text = "OK",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
             }
         }
     }

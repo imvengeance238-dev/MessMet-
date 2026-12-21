@@ -1,5 +1,6 @@
-MessMate AI v2.0.64 (versionCode 66)
-- Fixed AI Mate setting-control mismatch: worker.js now uses `key` (and Kotlin accepts both `key` and `setting`) plus declares all new full-control tools (send_bazar_reminder, send_message, broadcast_message, get_account_summary, meal_cutoff, reduced_motion, notifications, admin_payment_number).
-- Updated worker.js system prompt so AI Mate never refuses app-setting changes and never outputs raw LaTeX ($...$).
-- Upgraded liquid screen transitions to be unmistakably smooth & fluid (420-460ms glide with 25% slide + scale 0.93->1.0 + iOS exponential deceleration curve; AI Mate 440ms vertical glide).
-- Enhanced elasticLiquidTouch feel across cards and buttons (velvety damping 0.54-0.56, stiffness 250-260f, subtle 0.935x squash).
+MessMate AI v2.0.65 (versionCode 67)
+- Moved all in-screen feedback banners (Meal, Market, Expenses, Payments, Bills, Members) into a single animated floating Liquid Glass popup pill above the bottom navbar with OK dismiss — eliminating top header pill overlap.
+- Removed duplicate toast trigger on Dashboard meal cancellation requests.
+- Restored full rubber-bouncy liquid spring physics on both open AND close for the 3-line Quick Menu button and popup sheet.
+- Added floating AI Mate pill button on the Dashboard (bottom-right above navbar) and kept "AI Mate" in English across Bangla & English modes.
+- Added in-flight double-tap guard on Admin meal cancellation reviewRequest().

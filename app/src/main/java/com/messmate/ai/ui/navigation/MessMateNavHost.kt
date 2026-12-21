@@ -360,17 +360,17 @@ private fun AuthenticatedMainScaffold(
     LaunchedEffect(showQuickMenu) {
         if (showQuickMenu) {
             quickMenuRendered = true
-            quickMenuScale.snapTo(0.22f)
+            quickMenuScale.snapTo(0.14f)
             quickMenuAlpha.snapTo(0f)
             coroutineScope {
-                launch { quickMenuAlpha.animateTo(1f, tween(120, easing = FastOutSlowInEasing)) }
-                launch { quickMenuScale.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 460f)) }
+                launch { quickMenuAlpha.animateTo(1f, tween(180, easing = CubicBezierEasing(0.19f, 1f, 0.22f, 1f))) }
+                launch { quickMenuScale.animateTo(1f, spring(dampingRatio = 0.46f, stiffness = 250f)) }
             }
         } else if (quickMenuRendered) {
-            quickMenuScale.animateTo(1.13f, tween(70, easing = FastOutSlowInEasing))
+            quickMenuScale.animateTo(1.07f, tween(75, easing = FastOutSlowInEasing))
             coroutineScope {
-                launch { quickMenuScale.animateTo(0.16f, tween(145, easing = FastOutSlowInEasing)) }
-                launch { quickMenuAlpha.animateTo(0f, tween(135, easing = FastOutSlowInEasing)) }
+                launch { quickMenuScale.animateTo(0.08f, tween(240, easing = CubicBezierEasing(0.32f, 0f, 0.2f, 1f))) }
+                launch { quickMenuAlpha.animateTo(0f, tween(210, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) }
             }
             quickMenuRendered = false
         }
@@ -394,7 +394,7 @@ private fun AuthenticatedMainScaffold(
         currentRoute == "payments" -> s.payments
         currentRoute == "reports" -> s.reports
         currentRoute == "notifications" -> if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA) "নোটিফিকেশন" else "Notifications"
-        currentRoute == "ai_parser" -> s.offlineAi
+        currentRoute == "ai_parser" -> "AI Mate" 
         currentRoute == "settings" -> s.settingsTitle
         currentRoute == "profile" -> s.profileTitle
         else -> s.appName
@@ -576,7 +576,7 @@ private fun AuthenticatedMainScaffold(
 
                         val morphProgress by animateFloatAsState(
                             targetValue = if (showQuickMenu) 1f else 0f,
-                            animationSpec = spring(dampingRatio = 0.58f, stiffness = 360f),
+                            animationSpec = spring(dampingRatio = 0.46f, stiffness = 270f),
                             label = "fabMorph"
                         )
                         val bouncePulse = remember { androidx.compose.animation.core.Animatable(1f) }
@@ -586,10 +586,10 @@ private fun AuthenticatedMainScaffold(
                             onClick = {
                                 showQuickMenu = !showQuickMenu
                                 navFabScope.launch {
-                                    bouncePulse.snapTo(0.93f)
+                                    bouncePulse.snapTo(0.84f)
                                     bouncePulse.animateTo(
                                         targetValue = 1f,
-                                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 480f)
+                                        animationSpec = spring(dampingRatio = 0.42f, stiffness = 280f)
                                     )
                                 }
                             },
@@ -786,7 +786,6 @@ private fun AuthenticatedMainScaffold(
                         tourActiveTargetKey = activeTourTargetKey,
                         onSubmitMealRequest = { d, period, reason ->
                             dashAttVm.submitCancellationRequest(messId, userUid, userName, d, period, reason)
-                            mainViewModel.showBannerToast(if (session.settings.language == com.messmate.ai.domain.model.AppLanguage.BANGLA) "মিল রিকোয়েস্ট পাঠানো হয়েছে" else "Meal request sent")
                         },
                         onReviewMealRequest = { req, decision ->
                             dashAttVm.reviewRequest(req, userUid, userName, decision)
@@ -833,6 +832,12 @@ private fun AuthenticatedMainScaffold(
                     val statusFilter by vm.statusFilter.collectAsStateWithLifecycle()
                     val sortBy by vm.sortBy.collectAsStateWithLifecycle()
                     val msg by vm.actionMessage.collectAsStateWithLifecycle()
+                    LaunchedEffect(msg) {
+                        if (!msg.isNullOrBlank()) {
+                            mainViewModel.showBannerToast(msg!!)
+                            vm.clearMessage()
+                        }
+                    }
 
                     MemberDirectoryScreen(
                         pagedMembers = paged,
@@ -840,7 +845,7 @@ private fun AuthenticatedMainScaffold(
                         statusFilter = statusFilter,
                         sortBy = sortBy,
                         isAdmin = isAdmin,
-                        actionMessage = msg,
+                        actionMessage = null,
                         onSearchChange = vm::updateSearch,
                         onStatusFilterChange = vm::updateStatusFilter,
                         onSortChange = vm::updateSortBy,
@@ -878,6 +883,12 @@ private fun AuthenticatedMainScaffold(
                     val attendance = hotAttDateAttendance
                     val requests = hotAllRequests
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
+                    LaunchedEffect(feedback) {
+                        if (!feedback.isNullOrBlank()) {
+                            mainViewModel.showBannerToast(feedback!!)
+                            vm.clearFeedback()
+                        }
+                    }
 
                     AttendanceScreen(
                         selectedDateIso = dateIso,
@@ -886,7 +897,7 @@ private fun AuthenticatedMainScaffold(
                         requests = requests,
                         isAdmin = isAdmin,
                         currentUserUid = userUid,
-                        feedback = feedback,
+                        feedback = null,
                         mealCutoffHour = session.settings.mealCutoffHour,
                         appSettings = session.settings,
                         onAddGuestMeal = { targetUid, targetName, period, count ->
@@ -912,13 +923,19 @@ private fun AuthenticatedMainScaffold(
                     val purchases = hotMarketPurchases
                     val members = hotAllMembers
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
+                    LaunchedEffect(feedback) {
+                        if (!feedback.isNullOrBlank()) {
+                            mainViewModel.showBannerToast(feedback!!)
+                            vm.clearFeedback()
+                        }
+                    }
 
                     MarketScreen(
                         monthKey = monthKey,
                         purchases = purchases,
                         members = members,
                         isAdmin = isAdmin,
-                        feedback = feedback,
+                        feedback = null,
                         onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
                         onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
                         onSavePurchase = { id, date, item, qty, unit, price, payer, notes ->
@@ -937,6 +954,12 @@ private fun AuthenticatedMainScaffold(
                     val rents by remember(messId, monthKey) { vm.observeRents(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
                     val other by remember(messId, monthKey) { vm.observeOtherExpenses(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
+                    LaunchedEffect(feedback) {
+                        if (!feedback.isNullOrBlank()) {
+                            mainViewModel.showBannerToast(feedback!!)
+                            vm.clearFeedback()
+                        }
+                    }
 
                     ExpensesScreen(
                         monthKey = monthKey,
@@ -945,7 +968,7 @@ private fun AuthenticatedMainScaffold(
                         rents = rents,
                         otherExpenses = other,
                         isAdmin = isAdmin,
-                        feedback = feedback,
+                        feedback = null,
                         onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
                         onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
                         onUpdateGas = { amt -> vm.updateGasCharge(messId, monthKey, userUid, userName, amt) },
@@ -965,6 +988,12 @@ private fun AuthenticatedMainScaffold(
                     val payments by remember(messId, monthKey) { vm.observePayments(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
                     val purchases by remember(messId, monthKey) { vm.observePurchases(messId, monthKey) }.collectAsStateWithLifecycle(emptyList())
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
+                    LaunchedEffect(feedback) {
+                        if (!feedback.isNullOrBlank()) {
+                            mainViewModel.showBannerToast(feedback!!)
+                            vm.clearFeedback()
+                        }
+                    }
 
                     PaymentsScreen(
                         monthKey = monthKey,
@@ -972,7 +1001,7 @@ private fun AuthenticatedMainScaffold(
                         payments = payments,
                         marketPurchases = purchases,
                         isAdmin = isAdmin,
-                        feedback = feedback,
+                        feedback = null,
                         onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
                         onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
                         onSavePayment = { mUid, mName, amt, date, method, ref, notes ->
@@ -990,6 +1019,12 @@ private fun AuthenticatedMainScaffold(
                     val snapshot = hotBillsSnapshot
                     val validation by vm.closingValidation.collectAsStateWithLifecycle()
                     val feedback by vm.feedback.collectAsStateWithLifecycle()
+                    LaunchedEffect(feedback) {
+                        if (!feedback.isNullOrBlank()) {
+                            mainViewModel.showBannerToast(feedback!!)
+                            vm.clearFeedback()
+                        }
+                    }
 
                     MonthlyBillsScreen(
                         monthKey = monthKey,
@@ -997,7 +1032,7 @@ private fun AuthenticatedMainScaffold(
                         snapshot = snapshot,
                         validationResult = validation,
                         isAdmin = isAdmin,
-                        feedback = feedback,
+                        feedback = null,
                         adminPaymentNumber = session.settings.adminPaymentNumber,
                         onPreviousMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, -1)) },
                         onNextMonth = { mainViewModel.setActiveMonthKey(shiftMonthKey(monthKey, 1)) },
@@ -1374,7 +1409,49 @@ private fun AuthenticatedMainScaffold(
                 }
             }
 
-            LiquidGlassToastBanner(message = updateCheckMessage)
+            if (currentRoute == "dashboard" && !showQuickMenu) {
+                Surface(
+                    onClick = { navController.navigate("ai_parser") { launchSingleTop = true } },
+                    shape = RoundedCornerShape(50),
+                    color = floatingGlass.glassSurfaceElevated.copy(alpha = 0.88f),
+                    border = BorderStroke(
+                        1.dp,
+                        Brush.verticalGradient(
+                            listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.78f), floatingGlass.glassBorderBottom)
+                        )
+                    ),
+                    shadowElevation = 12.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 18.dp, bottom = 92.dp)
+                        .elasticLiquidTouch(maxDragDp = 7f, cancelOnScroll = false)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.AutoAwesome,
+                            contentDescription = "AI Mate",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Text(
+                            text = "AI Mate",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            LiquidGlassToastBanner(
+                message = updateCheckMessage,
+                onDismiss = mainViewModel::clearUpdateCheckMessage
+            )
         if (showQuickCutoffDialog) {
             PerMealCutoffDialog(
                 settings = session.settings,

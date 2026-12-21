@@ -19,8 +19,8 @@ class AppUpdateWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val update = appUpdateManager.checkForUpdate()
         if (update != null) {
-            notificationHelper.showNotification(
-                id = 9091,
+            notificationHelper.showNotificationOnce(
+                "upd_" + update.latestVersion,
                 title = "MessMate AI আপডেট (v${update.latestVersion})",
                 body = "নতুন ভার্সন এসেছে! অ্যাপটি ব্যবহার করতে এখনই আপডেট করুন।"
             )

@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -146,20 +147,33 @@ class MessRealtimeSyncManager @Inject constructor(
                     reason = d.str("reason"),
                     status = runCatching { CancellationRequestStatus.valueOf(d.str("status")) }.getOrDefault(CancellationRequestStatus.PENDING),
                     reviewedByUid = d.optStr("reviewed_by_uid"),
+                    reviewedAt = d.str("reviewed_at").toLongOrNull(),
+                    version = d.str("version").toLongOrNull() ?: 1L,
                     syncState = SyncState.SYNCED
                 ).toEntity()
             }
             if (reqs.isNotEmpty()) {
-                mealRequestDao.upsertRequests(reqs)
+                // Merge-style apply (Supabase/PostgREST upsert is the SetOptions.merge() equivalent):
+                // never let a stale remote PENDING snapshot overwrite a request that was already
+                // decided locally — a local APPROVED/REJECTED row stays until the remote side carries
+                // the same (or a newer) decided status.
+                val localById = mealRequestDao.observeAllRequests(messId).first().associateBy { it.id }
+                val freshReqs = reqs.filter { remote ->
+                    val local = localById[remote.id] ?: return@filter true
+                    val localDecided = local.status != CancellationRequestStatus.PENDING.name
+                    val remotePending = remote.status == CancellationRequestStatus.PENDING.name
+                    !(localDecided && remotePending)
+                }
+                mealRequestDao.upsertRequests(freshReqs)
                 val myUid = currentUserUid
                 val isAdmin = myUid != null && myUid == currentAdminUid
-                reqs.forEach { r ->
+                freshReqs.forEach { r ->
                     if (!seededInitialIds) {
                         seenPendingRequestIds.add(r.id)
                     } else if (r.status == CancellationRequestStatus.PENDING.name && seenPendingRequestIds.add(r.id)) {
                         if (notificationsEnabled && isAdmin && r.memberUid != myUid) {
-                            notificationHelper.showNotification(
-                                r.id.hashCode(),
+                            notificationHelper.showNotificationOnce(
+                                "req_${r.id}",
                                 "New Meal Off Request",
                                 "${r.memberName}: ${r.mealPeriod} on ${r.dateIso}"
                             )
@@ -268,8 +282,8 @@ class MessRealtimeSyncManager @Inject constructor(
                     } else if (seenMessageIds.add(m.id)) {
                         val threadMemberUid = m.conversationId.removePrefix("${messId}_")
                         if (notificationsEnabled && myUid != null && m.senderUid != myUid && (isAdmin || threadMemberUid == myUid)) {
-                            notificationHelper.showChatNotification(
-                                id = m.id.hashCode(),
+                            notificationHelper.showChatNotificationOnce(
+                                "msg_${m.id}",
                                 senderName = m.senderName,
                                 messageText = m.text,
                                 messId = messId,
@@ -309,8 +323,8 @@ class MessRealtimeSyncManager @Inject constructor(
                             val isAdmin = myUid != null && myUid == currentAdminUid
                             val threadMemberUid = convId.removePrefix("${messId}_")
                             if (isNewMsg && myUid != null && senderUid != myUid && (isAdmin || threadMemberUid == myUid)) {
-                                notificationHelper.showChatNotification(
-                                    id = record.str("id").hashCode(),
+                                notificationHelper.showChatNotificationOnce(
+                                    "msg_${record.str("id")}",
                                     senderName = senderName,
                                     messageText = text,
                                     messId = messId,
@@ -323,8 +337,8 @@ class MessRealtimeSyncManager @Inject constructor(
                             val myUid = currentUserUid
                             val isAdmin = myUid != null && myUid == currentAdminUid
                             if (isNewReq && isAdmin && record.str("member_uid") != myUid) {
-                                notificationHelper.showNotification(
-                                    record.str("id").hashCode(),
+                                notificationHelper.showNotificationOnce(
+                                    "req_${record.str("id")}",
                                     "New Meal Off Request",
                                     "${record.str("member_name")}: ${record.str("meal_period")} on ${record.str("date_iso")}"
                                 )

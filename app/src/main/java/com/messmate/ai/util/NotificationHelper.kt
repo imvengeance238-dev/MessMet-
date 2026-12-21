@@ -36,6 +36,8 @@ class NotificationHelper @Inject constructor(
         const val EXTRA_MESS_ID = "extra_mess_id"
         const val EXTRA_CONVERSATION_ID = "extra_conversation_id"
         const val EXTRA_NOTIF_ID = "extra_notif_id"
+        const val KEY_DELIVERED_IDS = "delivered_notif_ids"
+        const val MAX_DELIVERED_IDS = 600
     }
 
     fun ensureChannels() {
@@ -109,6 +111,10 @@ class NotificationHelper @Inject constructor(
         context.getSharedPreferences("messmate_notif_dedup", Context.MODE_PRIVATE)
     }
 
+    private val deliveredPrefs by lazy {
+        context.getSharedPreferences("messmate_notif_delivered", Context.MODE_PRIVATE)
+    }
+
     @Synchronized
     private fun shouldShowDeduped(key: String, windowMs: Long = 10 * 60_000L): Boolean {
         val now = System.currentTimeMillis()
@@ -124,6 +130,55 @@ class NotificationHelper @Inject constructor(
         }
         editor.putLong(key, now).apply()
         return true
+    }
+
+    /** Deterministic notification id for a stable key — the same key always maps to the same id. */
+    fun deterministicNotifId(stableKey: String): Int = stableKey.hashCode()
+
+    @Synchronized
+    fun isAlreadyDelivered(stableKey: String): Boolean =
+        deliveredPrefs.getStringSet(KEY_DELIVERED_IDS, emptySet())!!.contains(stableKey)
+
+    @Synchronized
+    fun markDelivered(stableKey: String) {
+        val current = deliveredPrefs.getStringSet(KEY_DELIVERED_IDS, emptySet())!!.toMutableSet()
+        current.add(stableKey)
+        if (current.size > MAX_DELIVERED_IDS) {
+            val pruned = current.sorted().take(MAX_DELIVERED_IDS / 2).toSet()
+            deliveredPrefs.edit().putStringSet(KEY_DELIVERED_IDS, pruned).apply()
+        } else {
+            deliveredPrefs.edit().putStringSet(KEY_DELIVERED_IDS, current).apply()
+        }
+    }
+
+    /**
+     * Posts a system notification at most once per stable key for the lifetime of the app data.
+     * Stable keys follow the scheme req_<id>, msg_<id>, upd_<version>, bazar_<id>, and the
+     * notification id is the deterministic hash of that key. Never posts again for an id
+     * already present in the delivered_notif_ids SharedPreferences set.
+     */
+    @Synchronized
+    fun showNotificationOnce(stableKey: String, title: String, body: String, isReminder: Boolean = false) {
+        if (isAlreadyDelivered(stableKey)) return
+        markDelivered(stableKey)
+        showNotification(deterministicNotifId(stableKey), title, body, isReminder)
+    }
+
+    /**
+     * Chat variant of showNotificationOnce — deduped via the delivered_notif_ids set using a
+     * msg_<id> stable key, with a deterministic notification id derived from that key.
+     */
+    @Synchronized
+    fun showChatNotificationOnce(
+        stableKey: String,
+        senderName: String,
+        messageText: String,
+        messId: String,
+        conversationId: String
+    ) {
+        if (isAlreadyDelivered(stableKey)) return
+        markDelivered(stableKey)
+        showChatNotification(deterministicNotifId(stableKey), senderName, messageText, messId, conversationId)
     }
 
     fun showChatNotification(

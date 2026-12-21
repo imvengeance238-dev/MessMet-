@@ -11,6 +11,7 @@ import com.messmate.ai.data.local.dao.MealRequestDao
 import com.messmate.ai.data.local.dao.MessagingDao
 import com.messmate.ai.data.local.entity.ChatMessageEntity
 import com.messmate.ai.data.remote.MessRealtimeSyncManager
+import com.messmate.ai.data.sync.MessBackgroundCheckWorker
 import com.messmate.ai.data.repository.MessRepository
 import android.content.Context
 import com.messmate.ai.BuildConfig
@@ -281,6 +282,7 @@ class MainViewModel @Inject constructor(
     init {
         OfflineNoticeBus.init(appContext)
         syncManager.scheduleUpdateChecks()
+        MessBackgroundCheckWorker.schedule(appContext)
         checkAppUpdate()
         viewModelScope.launch {
             kotlinx.coroutines.delay(650)
@@ -321,8 +323,8 @@ class MainViewModel @Inject constructor(
                 is UpdateCheckResult.UpdateAvailable -> {
                     _pendingUpdate.value = res.info
                     if (sessionState.value.settings.notificationsEnabled) {
-                        notificationHelper.showNotification(
-                            id = ("update_" + res.info.latestVersion).hashCode(),
+                        notificationHelper.showNotificationOnce(
+                            "upd_" + res.info.latestVersion,
                             title = if (isBangla) "নতুন আপডেট পাওয়া গেছে (v${res.info.latestVersion})" else "New Update Available (v${res.info.latestVersion})",
                             body = if (isBangla) "নতুন ভার্সন available, অ্যাপ continue করতে latest ভার্সনটা আপডেট করুন।" else "A new version is available. Please update to the latest version to continue."
                         )
