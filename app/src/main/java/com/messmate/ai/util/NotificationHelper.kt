@@ -36,6 +36,19 @@ class NotificationHelper @Inject constructor(
         const val EXTRA_MESS_ID = "extra_mess_id"
         const val EXTRA_CONVERSATION_ID = "extra_conversation_id"
         const val EXTRA_NOTIF_ID = "extra_notif_id"
+
+        /**
+         * FCM topic every device subscribes to for instant new-release pushes
+         * (sent by the notify_app_update GitHub Actions workflow).
+         */
+        const val TOPIC_APP_UPDATES = "app_updates"
+
+        /**
+         * SharedPreferences file recording ids of notifications already shown,
+         * so the same app-update push is never displayed twice.
+         */
+        const val PREFS_DELIVERED_NOTIF_IDS = "delivered_notif_ids"
+        private const val KEY_DELIVERED_IDS = "delivered_ids"
     }
 
     fun ensureChannels() {
@@ -215,5 +228,39 @@ class NotificationHelper @Inject constructor(
             .setAutoCancel(true)
             .build()
         NotificationManagerCompat.from(context).notify(id, notification)
+    }
+
+    /**
+     * Shows a "new app release" push exactly once per version.
+     *
+     * Delivery is deduplicated persistently via the `delivered_notif_ids`
+     * SharedPreferences using the key `upd_<version>`, so the same release
+     * never shows twice even if FCM redelivers the message. The key is only
+     * recorded once the notification permission is held, so a version is not
+     * marked delivered before it could actually be displayed.
+     */
+    fun showAppUpdateNotification(version: String, title: String, body: String) {
+        val cleanVersion = version.trim()
+        if (cleanVersion.isBlank()) {
+            // No version to dedupe on: fall back to the time-windowed dedupe
+            // inside showNotification instead of permanently blocking updates.
+            showNotification(
+                id = "app_update:$title:$body".hashCode(),
+                title = title,
+                body = body
+            )
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val dedupKey = "upd_$cleanVersion"
+        val prefs = context.getSharedPreferences(PREFS_DELIVERED_NOTIF_IDS, Context.MODE_PRIVATE)
+        val delivered = prefs.getStringSet(KEY_DELIVERED_IDS, emptySet()) ?: emptySet()
+        if (dedupKey in delivered) return
+        prefs.edit().putStringSet(KEY_DELIVERED_IDS, delivered + dedupKey).apply()
+        showNotification(id = dedupKey.hashCode(), title = title, body = body)
     }
 }

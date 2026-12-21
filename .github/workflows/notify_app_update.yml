@@ -1,0 +1,227 @@
+name: Notify App Update (FCM)
+
+# Instantly pushes "a new release is available" to every installed device via
+# the FCM HTTP v1 API topic "app_updates". 100% free: GitHub Actions + FCM,
+# authenticated with a Firebase service account stored in the repo secret
+# FIREBASE_SERVICE_ACCOUNT_JSON (no paid notification service involved).
+#
+# One-time setup:
+#   Firebase Console > Project settings > Service accounts >
+#   "Generate new private key" > add the whole JSON as the repository secret
+#   FIREBASE_SERVICE_ACCOUNT_JSON (Settings > Secrets and variables > Actions).
+#   The Firebase project_id is read from that JSON automatically at runtime.
+#
+# Note: releases created by release-apk.yml with the default GITHUB_TOKEN do
+# not fire `release` workflows (GitHub suppresses events triggered by
+# GITHUB_TOKEN). Publish the release manually, or run this workflow via
+# workflow_dispatch (Action > Notify App Update (FCM) > Run workflow) to send
+# the push for an existing/latest release.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to announce (blank = latest release)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notify-app-update-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    name: Send FCM topic push for new release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Resolve release tag and notes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG_EVENT: ${{ github.event.release.tag_name }}
+          RELEASE_BODY_EVENT: ${{ github.event.release.body }}
+          INPUT_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          BODY_FILE="$RUNNER_TEMP/release_body.txt"
+          if [ "$EVENT_NAME" = "release" ]; then
+            TAG="$RELEASE_TAG_EVENT"
+            printf '%s' "$RELEASE_BODY_EVENT" > "$BODY_FILE"
+          else
+            if [ -n "${INPUT_TAG:-}" ]; then
+              TAG="$INPUT_TAG"
+            else
+              TAG="$(gh release view --json tagName --jq '.tagName')"
+            fi
+            gh release view "$TAG" --json body --jq '.body' > "$BODY_FILE"
+          fi
+          if [ -z "${TAG:-}" ]; then
+            echo "::error::Could not resolve a release tag to announce."
+            exit 1
+          fi
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          echo "RELEASE_BODY_FILE=$BODY_FILE" >> "$GITHUB_ENV"
+          echo "Resolved release: $TAG"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: pip install google-auth requests
+
+      - name: Send FCM push to app_updates topic
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
+            echo "::warning::FIREBASE_SERVICE_ACCOUNT_JSON secret is not set - skipping FCM push. Add the Firebase service account JSON in Settings > Secrets and variables > Actions."
+            echo "Skipped: FIREBASE_SERVICE_ACCOUNT_JSON secret is not configured." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 - <<'PYEOF'
+          import base64
+          import json
+          import os
+          import re
+          import sys
+
+          import requests
+          from google.auth.transport.requests import Request
+          from google.oauth2.service_account import Credentials
+
+          TOPIC = "app_updates"
+          TITLE = "MessMate AI Update Available"
+          SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
+          CHANNEL_ID = "messmate_fcm_sound_v3"
+          MAX_BODY_CHARS = 240
+          MAX_SUMMARY_CHARS = 140
+          SKIP_MARKERS = ("sha-256", "direct download", "signing cert", "full changelog")
+
+
+          def load_service_account(raw):
+              """Parse the service-account secret (raw JSON or base64-encoded JSON)."""
+              raw = (raw or "").strip()
+              try:
+                  return json.loads(raw)
+              except json.JSONDecodeError:
+                  pass
+              try:
+                  return json.loads(base64.b64decode(raw).decode("utf-8"))
+              except Exception as exc:
+                  raise SystemExit(
+                      "::error::FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON "
+                      f"(or base64-encoded JSON): {exc}"
+                  )
+
+
+          def short_summary(body, limit=MAX_SUMMARY_CHARS):
+              """Reduce release notes to one short plain-text summary line."""
+              text = body or ""
+              text = re.sub(r"```.*?```", " ", text, flags=re.S)
+              text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", text)
+              text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+              text = re.sub(r"<[^>]+>", " ", text)
+              text = re.sub(r"https?://\S+", " ", text)
+              lines = []
+              for line in text.splitlines():
+                  line = line.strip().lstrip("#").strip().replace("**", "").replace("`", "")
+                  line = re.sub(r"^[-*+>]\s*", "", line).strip()
+                  if not line or line.lower() in ("highlights", "what's changed"):
+                      continue
+                  if any(marker in line.lower() for marker in SKIP_MARKERS):
+                      continue
+                  lines.append(line)
+              summary = re.sub(r"\s+", " ", " ".join(lines)).strip()
+              if len(summary) > limit:
+                  summary = summary[:limit].rsplit(" ", 1)[0].strip() or summary[:limit]
+              return summary
+
+
+          def build_payload(tag, body):
+              return {
+                  "message": {
+                      "topic": TOPIC,
+                      "notification": {"title": TITLE, "body": body},
+                      "data": {"type": "app_update", "version": tag},
+                      "android": {
+                          "priority": "HIGH",
+                          "notification": {
+                              "channel_id": CHANNEL_ID,
+                              "sound": "default",
+                          },
+                      },
+                  }
+              }
+
+
+          def main():
+              tag = os.environ.get("RELEASE_TAG", "").strip()
+              if not tag:
+                  raise SystemExit("::error::No release tag resolved to announce.")
+
+              info = load_service_account(os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON", ""))
+              project_id = str(info.get("project_id", "")).strip()
+              if not project_id:
+                  raise SystemExit("::error::Service account JSON is missing 'project_id'.")
+              for field in ("client_email", "private_key"):
+                  if not info.get(field):
+                      raise SystemExit(f"::error::Service account JSON is missing '{field}'.")
+
+              try:
+                  with open(os.environ["RELEASE_BODY_FILE"], encoding="utf-8") as fh:
+                      release_body = fh.read()
+              except (KeyError, OSError):
+                  release_body = os.environ.get("RELEASE_BODY", "")
+
+              summary = short_summary(release_body)
+              if summary:
+                  body = f"{tag} is available — {summary}"
+              else:
+                  body = f"{tag} is now available. Open MessMate AI to update."
+              body = body[:MAX_BODY_CHARS].strip()
+
+              credentials = Credentials.from_service_account_info(info, scopes=[SCOPE])
+              credentials.refresh(Request())
+              if not credentials.token:
+                  raise SystemExit("::error::Failed to obtain an FCM access token.")
+
+              url = f"https://fcm.googleapis.com/v1/projects/{project_id}/messages:send"
+              response = requests.post(
+                  url,
+                  json=build_payload(tag, body),
+                  headers={
+                      "Authorization": f"Bearer {credentials.token}",
+                      "Content-Type": "application/json",
+                  },
+                  timeout=30,
+              )
+              if response.status_code != 200:
+                  print(f"::error::FCM send failed (HTTP {response.status_code}): {response.text}")
+                  sys.exit(1)
+
+              print(f"FCM message sent to topic '{TOPIC}': {response.json().get('name', '')}")
+              summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary_file:
+                  with open(summary_file, "a", encoding="utf-8") as fh:
+                      fh.write(
+                          "### FCM push sent\n"
+                          f"- **Tag:** {tag}\n"
+                          f"- **Title:** {TITLE}\n"
+                          f"- **Body:** {body}\n"
+                          f"- **Topic:** `{TOPIC}`\n"
+                      )
+
+
+          if __name__ == "__main__":
+              main()
+          PYEOF

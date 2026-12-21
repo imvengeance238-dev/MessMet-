@@ -20,6 +20,27 @@ class MessMateFirebaseMessagingService : FirebaseMessagingService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
+        val data = remoteMessage.data
+        // Instant new-release pushes sent to the "app_updates" topic by the
+        // notify_app_update GitHub Actions workflow (data.type == "app_update").
+        // NotificationHelper dedupes them with the persistent `upd_<version>`
+        // key in `delivered_notif_ids`, so each release is shown exactly once.
+        val type = data["type"]?.trim().orEmpty()
+        val version = data["version"]?.trim().orEmpty()
+        if (type == "app_update") {
+            val title = data["title"]
+                ?: remoteMessage.notification?.title
+                ?: "MessMate AI Update Available"
+            val body = data["body"]
+                ?: remoteMessage.notification?.body
+                ?: if (version.isNotBlank()) {
+                    "$version is now available. Open MessMate AI to update."
+                } else {
+                    "A new version of MessMate AI is now available. Open the app to update."
+                }
+            notificationHelper.showAppUpdateNotification(version = version, title = title, body = body)
+            return
+        }
         val title = remoteMessage.data["title"]
             ?: remoteMessage.notification?.title
             ?: "MessMate AI"
