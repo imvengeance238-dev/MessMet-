@@ -276,7 +276,6 @@ fun Modifier.elasticLiquidTouch(
         }
 }
 
-@Composable
 val LocalTopBarOverlayHeight = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 enum class GlassLookPreset(
