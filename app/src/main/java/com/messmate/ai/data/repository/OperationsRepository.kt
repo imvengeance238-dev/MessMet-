@@ -40,7 +40,7 @@ class OperationsRepository @Inject constructor(
     private val supabaseDataSource: SupabaseDataSource,
     private val accountingEngine: AccountingEngine
 ) {
-    fun observeMonthAttendance(messId: String, monthKey: String): Flow<List&lt;AttendanceRecord&gt;> =
+    fun observeMonthAttendance(messId: String, monthKey: String): Flow<List<AttendanceRecord>> =
         attendanceDao.observeMonthAttendance(messId, monthKey).map { it.map { e -> e.toDomain() } }
 
     fun observeDateAttendance(messId: String, dateIso: String): Flow<List<AttendanceRecord>> =

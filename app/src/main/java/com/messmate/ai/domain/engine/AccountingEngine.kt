@@ -21,8 +21,8 @@ import javax.inject.Singleton
 
 data class MonthlyClosingValidationResult(
     val canClose: Boolean,
-    val blockers: List&lt;String&gt; = emptyList(),
-    val warnings: List&lt;String&gt; = emptyList()
+    val blockers: List<String> = emptyList(),
+    val warnings: List<String> = emptyList()
 )
 
 data class MonthlyCalculationSummary(
@@ -33,7 +33,7 @@ data class MonthlyCalculationSummary(
     val gasChargePerMember: Double,
     val totalOtherExpenses: Double,
     val totalPayments: Double,
-    val bills: List&lt;MonthlyBill&gt;
+    val bills: List<MonthlyBill>
 )
 
 @Singleton
