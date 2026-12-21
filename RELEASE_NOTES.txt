@@ -1,5 +1,15 @@
-MessMate v2.0.55 (Build 57)
-- Global Floating Edge-to-Edge Top Pills: Replaced solid TopAppBar layer across Home and all screens with translucent floating Liquid Glass pills so content scrolls seamlessly edge-to-edge behind the icons and status bar
-- Crystal-Clear AI Chat Top Edge: Removed the translucent status-bar gradient strip on the AI chat screen and added proper statusBarsPadding to floating header pills
-- Locked Aurora Ripple Pull-to-Refresh: Set Aurora Ripple (AURORA_RIM) as the sole default pull-to-refresh animation app-wide and removed the Pull to Refresh Theme picker from Settings
-- Polished Settings Layout: Updated Settings edge-to-edge content padding to pair cleanly with the floating top header pills
+MessMate AI v2.0.66 (versionCode 68)
+- Liquid Glass AI Mate Pill: Redesigned the floating AI Mate button on the Dashboard to match the translucent frosted Liquid Glass style of the other floating buttons (64% elevated glass opacity, specular top-to-bottom rim light border, subtle inner glass sheen, zero heavy flat shadow, matching 6dp elastic liquid touch physics).
+- Deep Logical Bug Fixes:
+  1. AccountingEngine: Included inactive members who have assigned OtherExpense shares in relevantMembers so their shares are never dropped from monthly bills.
+  2. OperationsRepository: Prevented duplicate PENDING meal cancellation requests for the same date/meal, guarded against re-reviewing already-resolved requests, and skipped inactive members in copyYesterdayAttendance.
+  3. DashboardViewModel: Matched bazar reminder sent status against today's assigned duty member UID so reminders to other members never show false positives.
+  4. AI Mate Tools (FeatureViewModels):
+     - add_bazar now supports MESS_FUND, member name fallback, and pre-validates all items before saving to prevent partial writes.
+     - send_meal_off_request validates start <= end and adds a 31-day loop cap for past-cutoff ranges.
+     - send_message locks non-admin members to their own private Admin thread.
+     - broadcast_message catches per-member delivery failures and reports accurate sent counts.
+     - change_setting strictly validates boolean values for reduced_motion and notifications.
+     - get_account_summary now uses AccountingEngine live calculations (including gas, rent, and other expenses) so AI Mate matches Dashboard and Bills 100%.
+     - analyze_meals now supports cross-month date ranges and filters cash payments strictly to the requested date window.
+  5. MessMateNavHost: Replaced unsafe non-null assertions (!!) on activeMess and toast messages with null-safe checks.

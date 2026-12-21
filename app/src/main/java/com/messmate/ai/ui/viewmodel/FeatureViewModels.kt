@@ -26,6 +26,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -37,7 +38,6 @@ import com.messmate.ai.domain.engine.*
 import com.messmate.ai.domain.model.*
 import com.messmate.ai.util.CsvExporter
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
@@ -196,8 +196,8 @@ data class DashboardUiState(
     val myUnreadMessagesCount: Int = 0,
     val recentAdminMessage: String? = null,
     val isClosed: Boolean = false,
-    val myTodayRecords: List<AttendanceRecord> = emptyList(),
-    val pendingRequests: List<MealCancellationRequest> = emptyList(),
+    val myTodayRecords: List&lt;AttendanceRecord&gt; = emptyList(),
+    val pendingRequests: List&lt;MealCancellationRequest&gt; = emptyList(),
     val bazarDutyTodayMember: String? = null,
     val bazarDutyTodayUid: String? = null,
     val bazarDutyTomorrowMember: String? = null,
@@ -233,8 +233,13 @@ class DashboardViewModel @Inject constructor(
             val myConversation = arr[4] as Conversation?
             val todayZone = java.time.ZoneId.systemDefault()
             val todayLocal = LocalDate.now(todayZone)
+            val sortedMembers = activeMembers.sortedWith(compareBy({ it.fullName.lowercase() }, { it.uid }))
+            val dayIndex = todayLocal.dayOfYear
+            val todayDuty = if (sortedMembers.isNotEmpty()) sortedMembers[dayIndex % sortedMembers.size] else null
+            val tomorrowDuty = if (sortedMembers.isNotEmpty()) sortedMembers[(dayIndex + 1) % sortedMembers.size] else null
             val todayReminders = auditLogs.filter {
                 it.actionType == "BAZAR_REMINDER" &&
+                    (todayDuty == null || it.entityId == todayDuty.uid) &&
                     java.time.Instant.ofEpochMilli(it.timestamp).atZone(todayZone).toLocalDate() == todayLocal
             }
             val morningSent = todayReminders.any {
@@ -248,10 +253,6 @@ class DashboardViewModel @Inject constructor(
             val myBill = summary.bills.firstOrNull { it.memberUid == userUid }
             val isClosed = summary.bills.any { it.isClosedSnapshot }
             val pendingList = allRequests.filter { it.status == CancellationRequestStatus.PENDING }
-            val sortedMembers = activeMembers.sortedWith(compareBy({ it.fullName.lowercase() }, { it.uid }))
-            val dayIndex = LocalDate.now().dayOfYear
-            val todayDuty = if (sortedMembers.isNotEmpty()) sortedMembers[dayIndex % sortedMembers.size] else null
-            val tomorrowDuty = if (sortedMembers.isNotEmpty()) sortedMembers[(dayIndex + 1) % sortedMembers.size] else null
 
             DashboardUiState(
                 monthKey = monthKey,
@@ -432,6 +433,8 @@ class AttendanceAndRequestsViewModel @Inject constructor(
         }
     }
 
+    private val inFlightRequestIds = mutableSetOf<String>()
+
     fun submitCancellationRequest(
         messId: String, memberUid: String, memberName: String,
         dateIso: String, mealPeriod: MealPeriod, reason: String
@@ -444,10 +447,15 @@ class AttendanceAndRequestsViewModel @Inject constructor(
     }
 
     fun reviewRequest(request: MealCancellationRequest, adminUid: String, adminName: String, decision: CancellationRequestStatus) {
+        if (!inFlightRequestIds.add(request.id)) return
         viewModelScope.launch {
-            operationsRepository.reviewMealCancellationRequest(request, adminUid, adminName, decision)
-                .onSuccess { _feedback.value = "Request ${decision.name.lowercase()}." }
-                .onFailure { _feedback.value = it.localizedMessage }
+            try {
+                operationsRepository.reviewMealCancellationRequest(request, adminUid, adminName, decision)
+                    .onSuccess { _feedback.value = "Request ${decision.name.lowercase()}." }
+                    .onFailure { _feedback.value = it.localizedMessage }
+            } finally {
+                inFlightRequestIds.remove(request.id)
+            }
         }
     }
 
@@ -650,7 +658,7 @@ data class AiChatBubble(
     val isToolStatus: Boolean = false,
     val isFailed: Boolean = false,
     val rawPrompt: String = "",
-    val attachments: List<AiAttachmentDto> = emptyList(),
+    val attachments: List&lt;AiAttachmentDto&gt; = emptyList(),
     val animateReveal: Boolean = false
 )
 
@@ -662,9 +670,9 @@ data class PendingAiToolCall(
 
 data class BanglaAiUiState(
     val sessionId: String = UUID.randomUUID().toString(),
-    val messages: List<AiChatBubble> = emptyList(),
+    val messages: List&lt;AiChatBubble&gt; = emptyList(),
     val pendingToolCall: PendingAiToolCall? = null,
-    val attachedFiles: List<AiAttachmentDto> = emptyList(),
+    val attachedFiles: List&lt;AiAttachmentDto&gt; = emptyList(),
     val isLoading: Boolean = false,
     val isTranscribingVoice: Boolean = false,
     val transcribedTextEvent: String? = null,
@@ -679,7 +687,8 @@ class AiParserViewModel @Inject constructor(
     private val operationsRepository: OperationsRepository,
     private val settingsDataStore: SettingsDataStore,
     private val accountingEngine: AccountingEngine,
-    private val aiChatDao: AiChatDao
+    private val aiChatDao: AiChatDao,
+    private val messagingAndLogsRepository: MessagingAndLogsRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BanglaAiUiState())
@@ -1086,7 +1095,8 @@ class AiParserViewModel @Inject constructor(
             text = displayPrompt,
             rawPrompt = clean,
             attachments = updatedAtts,
-            isFailed = false
+            isError = false,
+            errorText = null
         )
 
         // Replace target bubble IN PLACE and drop subsequent messages belonging to old prompt
@@ -1122,7 +1132,8 @@ class AiParserViewModel @Inject constructor(
                             isUser = b.isUser,
                             text = if (b.isUser) b.rawPrompt.ifBlank { b.text } else b.text,
                             attachmentNames = if (b.id == updatedBubble.id) encodedAtts else if (b.isUser) encodeAttachments(b.attachments) else "",
-                            createdAt = now - (kept.size - idx) * 10L                        )
+                            timestamp = now - (kept.size - idx) * 10L
+                        )
                     )
                 }
             }
@@ -1246,7 +1257,7 @@ class AiParserViewModel @Inject constructor(
                             createdAt = existingCreatedAt
                         )
                     )
-                    val existingTitle = sessions.value.firstOrNull { it.id == activeSessionId }?.title ?: "বাংলা এআই চ্যাট"
+                    val existingTitle = sessions.value.firstOrNull { it.id == activeSessionId }?.title ?: "AI Mate"
                     aiChatDao.upsertSession(AiChatSessionEntity(id = activeSessionId, title = existingTitle, updatedAt = now))
                     val remainingMs = minDelayUntilMs - System.currentTimeMillis()
                     if (remainingMs > 0L) {
@@ -1347,42 +1358,59 @@ class AiParserViewModel @Inject constructor(
         return when (tool) {
             "add_bazar" -> {
                 val date = args["date"]?.jsonPrimitive?.contentOrNull ?: LocalDate.now().toString()
-                val paidBy = args["paidBy"]?.jsonPrimitive?.contentOrNull ?: ""
-                val payer = members.firstOrNull { it.uid == paidBy }
-                    ?: return "[TOOL_RESULT tool=\"add_bazar\" status=\"error\"] Invalid paidBy memberId."
+                val paidBy = args["paidBy"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val isMessFund = paidBy.equals("MESS_FUND", ignoreCase = true) ||
+                    paidBy.contains("mess fund", ignoreCase = true) ||
+                    paidBy.contains("মেস ফান্ড")
+                val payerMember = if (isMessFund) null else {
+                    members.firstOrNull { it.uid == paidBy }
+                        ?: members.firstOrNull { paidBy.isNotBlank() && it.fullName.contains(paidBy, ignoreCase = true) }
+                }
+                if (!isMessFund && payerMember == null) {
+                    return "[TOOL_RESULT tool=\"add_bazar\" status=\"error\"] Invalid paidBy memberId."
+                }
+                val finalPaidByUid = if (isMessFund) "MESS_FUND" else payerMember!!.uid
+                val finalPaidByName = if (isMessFund) "Mess Fund" else payerMember!!.fullName
                 val items = args["items"]?.jsonArray ?: emptyList()
                 if (items.isEmpty()) {
                     return "[TOOL_RESULT tool=\"add_bazar\" status=\"error\"] No items provided."
                 }
+                data class ValidatedItem(val name: String, val qty: Double, val unit: String, val unitPrice: Double)
+                val validated = items.mapIndexed { idx, el ->
+                    val obj = el.jsonObject
+                    val name = obj["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { "Bazar Item" }
+                    val qty = obj["quantity"]?.jsonPrimitive?.doubleOrNull ?: 1.0
+                    val unit = obj["unit"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { "pc" }
+                    val unitPrice = obj["unitPrice"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                    if (qty <= 0.0 || unitPrice < 0.0) {
+                        return "[TOOL_RESULT tool=\"add_bazar\" status=\"error\"] Item #${idx + 1} ($name) has invalid quantity ($qty) or unit price ($unitPrice)."
+                    }
+                    ValidatedItem(name, qty, unit, unitPrice)
+                }
                 var savedCount = 0
                 var totalAmount = 0.0
-                for (el in items) {
-                    val obj = el.jsonObject
-                    val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: "Bazar Item"
-                    val qty = obj["quantity"]?.jsonPrimitive?.doubleOrNull ?: 1.0
-                    val unit = obj["unit"]?.jsonPrimitive?.contentOrNull ?: "pc"
-                    val unitPrice = obj["unitPrice"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                for (item in validated) {
                     val res = operationsRepository.saveMarketPurchase(
                         messId = messId,
                         actorUid = userUid,
                         actorName = userName,
                         existingId = null,
                         purchaseDateIso = date,
-                        itemName = name,
-                        quantity = qty,
-                        unit = unit,
-                        unitPrice = unitPrice,
-                        paidByUid = payer.uid,
-                        notes = "Added via Bangla AI"
+                        itemName = item.name,
+                        quantity = item.qty,
+                        unit = item.unit,
+                        unitPrice = item.unitPrice,
+                        paidByUid = finalPaidByUid,
+                        notes = "Added via AI Mate"
                     )
                     if (res.isSuccess) {
                         savedCount++
-                        totalAmount += res.getOrNull()?.totalPrice ?: (qty * unitPrice)
+                        totalAmount += res.getOrNull()?.totalPrice ?: (item.qty * item.unitPrice)
                     } else {
-                        return "[TOOL_RESULT tool=\"add_bazar\" status=\"error\"] ${res.exceptionOrNull()?.message}"
+                        return "[TOOL_RESULT tool=\"add_bazar\" status=\"error\"] Saved $savedCount/${validated.size} item(s) before error: ${res.exceptionOrNull()?.message}"
                     }
                 }
-                "[TOOL_RESULT tool=\"add_bazar\" status=\"success\"] Saved $savedCount item(s) totaling ৳${"%.2f".format(totalAmount)} under ${payer.fullName} on $date."
+                "[TOOL_RESULT tool=\"add_bazar\" status=\"success\"] Saved $savedCount item(s) totaling ৳${"%.2f".format(totalAmount)} under $finalPaidByName on $date."
             }
 
             "set_meal" -> {
@@ -1431,10 +1459,15 @@ class AiParserViewModel @Inject constructor(
                 val currentSettings = settingsDataStore.settingsFlow.first()
                 val start = runCatching { LocalDate.parse(fromStr) }.getOrElse { LocalDate.now() }
                 val end = runCatching { LocalDate.parse(toStr) }.getOrElse { start }
+                if (start.isAfter(end)) {
+                    return "[TOOL_RESULT tool=\"send_meal_off_request\" status=\"error\"] Start date ($start) cannot be after end date ($end)."
+                }
                 var d = start
                 var count = 0
+                var daysChecked = 0
                 val blockedList = mutableListOf<String>()
-                while (!d.isAfter(end) && count < 42) {
+                while (!d.isAfter(end) && count < 42 && daysChecked < 31) {
+                    daysChecked++
                     for (m in mealsArr) {
                         if (isMealCutoffPassed(d.toString(), m, currentSettings)) {
                             blockedList.add("${m.displayName} ($d, cutoff ${formatCutoffTime(currentSettings.cutoffMinutesFor(m))})")
@@ -1495,7 +1528,7 @@ class AiParserViewModel @Inject constructor(
             }
 
             "change_setting" -> {
-                val key = args["key"]?.jsonPrimitive?.contentOrNull ?: ""
+                val key = (args["key"]?.jsonPrimitive?.contentOrNull ?: args["setting"]?.jsonPrimitive?.contentOrNull ?: "").trim().lowercase()
                 val value = args["value"]?.jsonPrimitive?.contentOrNull ?: ""
                 when (key) {
                     "theme" -> {
@@ -1516,26 +1549,181 @@ class AiParserViewModel @Inject constructor(
                         settingsDataStore.setRefreshTheme(anim)
                         "[TOOL_RESULT tool=\"change_setting\" status=\"success\"] Refresh animation changed to ${anim.name}."
                     }
+                    "reduced_motion" -> {
+                        val enabled = when (value.trim().lowercase()) {
+                            "true", "on", "1", "yes" -> true
+                            "false", "off", "0", "no" -> false
+                            else -> return "[TOOL_RESULT tool=\"change_setting\" status=\"error\"] Invalid boolean value for reduced_motion: $value"
+                        }
+                        settingsDataStore.setReducedMotion(enabled)
+                        "[TOOL_RESULT tool=\"change_setting\" status=\"success\"] Reduced motion set to $enabled."
+                    }
+                    "notifications" -> {
+                        val enabled = when (value.trim().lowercase()) {
+                            "true", "on", "1", "yes" -> true
+                            "false", "off", "0", "no" -> false
+                            else -> return "[TOOL_RESULT tool=\"change_setting\" status=\"error\"] Invalid boolean value for notifications: $value"
+                        }
+                        settingsDataStore.setNotificationsEnabled(enabled)
+                        "[TOOL_RESULT tool=\"change_setting\" status=\"success\"] Notifications set to $enabled."
+                    }
+                    "admin_payment_number", "payment_number" -> {
+                        if (!isAdmin) return "[TOOL_RESULT tool=\"change_setting\" status=\"error\"] Only admins can update the payment number."
+                        settingsDataStore.setAdminPaymentNumber(value.trim())
+                        "[TOOL_RESULT tool=\"change_setting\" status=\"success\"] Admin payment number updated to ${value.trim()}."
+                    }
+                    "meal_cutoff", "cutoff" -> {
+                        if (!isAdmin) return "[TOOL_RESULT tool=\"change_setting\" status=\"error\"] Only admins can update meal cutoff times."
+                        val bMin = args["breakfastMinutes"]?.jsonPrimitive?.intOrNull
+                            ?: value.split(",").getOrNull(0)?.trim()?.toIntOrNull()
+                        val lMin = args["lunchMinutes"]?.jsonPrimitive?.intOrNull
+                            ?: value.split(",").getOrNull(1)?.trim()?.toIntOrNull()
+                        val dMin = args["dinnerMinutes"]?.jsonPrimitive?.intOrNull
+                            ?: value.split(",").getOrNull(2)?.trim()?.toIntOrNull()
+                        if (bMin != null && lMin != null && dMin != null) {
+                            settingsDataStore.setMealCutoffs(bMin.coerceIn(0, 1439), lMin.coerceIn(0, 1439), dMin.coerceIn(0, 1439))
+                            "[TOOL_RESULT tool=\"change_setting\" status=\"success\"] Meal cutoff times updated (B=$bMin, L=$lMin, D=$dMin min)."
+                        } else {
+                            val singleHour = value.trim().toIntOrNull()
+                            if (singleHour != null) {
+                                settingsDataStore.setMealCutoffHour(singleHour.coerceIn(0, 23))
+                                "[TOOL_RESULT tool=\"change_setting\" status=\"success\"] Meal cutoff hour updated to $singleHour."
+                            } else {
+                                "[TOOL_RESULT tool=\"change_setting\" status=\"error\"] Provide breakfastMinutes, lunchMinutes, dinnerMinutes or value='420,660,1020'."
+                            }
+                        }
+                    }
                     else -> "[TOOL_RESULT tool=\"change_setting\" status=\"error\"] Unknown setting key: $key"
                 }
+            }
+
+            "send_bazar_reminder" -> {
+                if (!isAdmin) return "[TOOL_RESULT tool=\"send_bazar_reminder\" status=\"error\"] Only admins can send bazar duty reminders."
+                val targetUid = args["memberId"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val targetNameArg = args["memberName"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val target = members.firstOrNull { it.uid == targetUid }
+                    ?: members.firstOrNull { targetNameArg.isNotBlank() && it.fullName.contains(targetNameArg, ignoreCase = true) }
+                    ?: return "[TOOL_RESULT tool=\"send_bazar_reminder\" status=\"error\"] Target member not found."
+                messagingAndLogsRepository.sendBazarReminderNotification(
+                    messId = messId,
+                    targetUid = target.uid,
+                    targetName = target.fullName,
+                    senderUid = userUid,
+                    senderName = userName
+                )
+                "[TOOL_RESULT tool=\"send_bazar_reminder\" status=\"success\"] Bazar reminder notification sent to ${target.fullName}."
+            }
+
+            "send_message" -> {
+                val text = args["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (text.isBlank()) return "[TOOL_RESULT tool=\"send_message\" status=\"error\"] Message text cannot be empty."
+                val targetUid = args["memberId"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val targetNameArg = args["memberName"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val target = if (!isAdmin) {
+                    members.firstOrNull { it.uid == userUid }
+                        ?: return "[TOOL_RESULT tool=\"send_message\" status=\"error\"] Member profile not found."
+                } else {
+                    members.firstOrNull { it.uid == targetUid }
+                        ?: members.firstOrNull { targetNameArg.isNotBlank() && it.fullName.contains(targetNameArg, ignoreCase = true) }
+                        ?: return "[TOOL_RESULT tool=\"send_message\" status=\"error\"] Recipient member not found."
+                }
+                messagingAndLogsRepository.sendMessage(
+                    messId = messId,
+                    memberUid = target.uid,
+                    memberName = target.fullName,
+                    senderUid = userUid,
+                    senderName = userName,
+                    senderRole = if (isAdmin) MemberRole.ADMIN else MemberRole.MEMBER,
+                    text = text
+                )
+                "[TOOL_RESULT tool=\"send_message\" status=\"success\"] Message sent to ${target.fullName}."
+            }
+
+            "broadcast_message" -> {
+                if (!isAdmin) return "[TOOL_RESULT tool=\"broadcast_message\" status=\"error\"] Only admins can broadcast to all members."
+                val text = args["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (text.isBlank()) return "[TOOL_RESULT tool=\"broadcast_message\" status=\"error\"] Broadcast message text cannot be empty."
+                val activeTargets = members.filter { it.status == MembershipStatus.ACTIVE && it.uid != userUid }
+                if (activeTargets.isEmpty()) return "[TOOL_RESULT tool=\"broadcast_message\" status=\"error\"] No active members to notify."
+                var sentCount = 0
+                activeTargets.forEach { target ->
+                    val sent = runCatching {
+                        messagingAndLogsRepository.sendMessage(
+                            messId = messId,
+                            memberUid = target.uid,
+                            memberName = target.fullName,
+                            senderUid = userUid,
+                            senderName = userName,
+                            senderRole = MemberRole.ADMIN,
+                            text = text
+                        )
+                    }.isSuccess
+                    if (sent) sentCount++
+                }
+                if (sentCount == 0) {
+                    return "[TOOL_RESULT tool=\"broadcast_message\" status=\"error\"] Failed to deliver broadcast message to active members."
+                }
+                "[TOOL_RESULT tool=\"broadcast_message\" status=\"success\"] Broadcast message sent to $sentCount/${activeTargets.size} active member(s)."
+            }
+
+            "get_account_summary" -> {
+                val monthKey = args["monthKey"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: LocalDate.now().toString().take(7)
+                val summary = operationsRepository.observeLiveMonthlyCalculation(messId, monthKey).first()
+                val myBill = summary.bills.firstOrNull { it.memberUid == userUid }
+                val myMeals = myBill?.weightedMeals ?: 0.0
+                val myMarket = myBill?.marketPayerCredit ?: 0.0
+                val myPayments = myBill?.paymentsTotal ?: 0.0
+                val myGas = myBill?.gasCharge ?: 0.0
+                val myRent = myBill?.rentCharge ?: 0.0
+                val myOther = myBill?.otherExpenseShare ?: 0.0
+                val myTotalBill = myBill?.totalCharges ?: 0.0
+                val myRemaining = myBill?.remainingBalance ?: 0.0
+                "[TOOL_RESULT tool=\"get_account_summary\" status=\"success\"] Month $monthKey: messTotalMarket=৳${"%.2f".format(summary.totalMarketExpense)}, messOtherExpenses=৳${"%.2f".format(summary.totalOtherExpenses)}, messTotalMeals=${summary.totalWeightedMeals}, mealRate=৳${"%.2f".format(summary.mealRate)}. Your meals=$myMeals, gasCharge=৳${"%.2f".format(myGas)}, rentCharge=৳${"%.2f".format(myRent)}, otherExpenseShare=৳${"%.2f".format(myOther)}, totalCharges=৳${"%.2f".format(myTotalBill)}, yourBazarCredit=৳${"%.2f".format(myMarket)}, yourCashPaid=৳${"%.2f".format(myPayments)}, yourRemainingBalance=৳${"%.2f".format(myRemaining)} (positive=due, negative=advance)."
             }
 
             "analyze_meals" -> {
                 val fromStr = args["from"]?.jsonPrimitive?.contentOrNull ?: LocalDate.now().withDayOfMonth(1).toString()
                 val toStr = args["to"]?.jsonPrimitive?.contentOrNull ?: LocalDate.now().toString()
-                val targetUid = args["memberId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-                val monthKey = fromStr.take(7)
+                val fromDate = runCatching { LocalDate.parse(fromStr) }.getOrElse { LocalDate.now().withDayOfMonth(1) }
+                val toDate = runCatching { LocalDate.parse(toStr) }.getOrElse { LocalDate.now() }
+                if (fromDate.isAfter(toDate)) {
+                    return "[TOOL_RESULT tool=\"analyze_meals\" status=\"error\"] Start date ($fromDate) cannot be after end date ($toDate)."
+                }
+                val normFrom = fromDate.toString()
+                val normTo = toDate.toString()
+                val targetArg = args["memberId"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+                val targetMember = targetArg?.let { key ->
+                    members.firstOrNull { it.uid == key }
+                        ?: members.firstOrNull { it.fullName.contains(key, ignoreCase = true) }
+                }
+                val targetUid = targetMember?.uid ?: targetArg
 
-                val attendance = operationsRepository.observeMonthAttendance(messId, monthKey).first()
-                    .filter { it.dateIso in fromStr..toStr && it.status == AttendanceStatus.PRESENT }
-                val purchases = operationsRepository.observeMonthPurchases(messId, monthKey).first()
-                    .filter { it.purchaseDateIso in fromStr..toStr }
+                val monthKeys = mutableListOf<String>()
+                var cursorYm = java.time.YearMonth.from(fromDate)
+                val endYm = java.time.YearMonth.from(toDate)
+                var ymCount = 0
+                while (!cursorYm.isAfter(endYm) && ymCount < 12) {
+                    monthKeys.add(cursorYm.toString())
+                    cursorYm = cursorYm.plusMonths(1)
+                    ymCount++
+                }
+
+                val attendance = monthKeys.flatMap { mk ->
+                    operationsRepository.observeMonthAttendance(messId, mk).first()
+                }.filter { it.dateIso in normFrom..normTo && it.status == AttendanceStatus.PRESENT }
+                val purchases = monthKeys.flatMap { mk ->
+                    operationsRepository.observeMonthPurchases(messId, mk).first()
+                }.filter { it.purchaseDateIso in normFrom..normTo }
+                val rangePayments = monthKeys.flatMap { mk ->
+                    operationsRepository.observeMonthPayments(messId, mk).first()
+                }.filter { it.paymentDateIso in normFrom..normTo }
+
                 val totalMarket = purchases.sumOf { it.totalPrice }
                 val totalMessWeightedMeals = attendance.sumOf { it.mealPeriod.weight }
                 val mealRate = if (totalMessWeightedMeals > 0.0) totalMarket / totalMessWeightedMeals else 0.0
 
                 if (targetUid != null) {
-                    val memberName = members.firstOrNull { it.uid == targetUid }?.fullName ?: targetUid
+                    val memberName = targetMember?.fullName ?: targetUid
                     val memberAtt = attendance.filter { it.memberUid == targetUid }
                     val bCount = memberAtt.count { it.mealPeriod == MealPeriod.BREAKFAST }
                     val lCount = memberAtt.count { it.mealPeriod == MealPeriod.LUNCH }
@@ -1543,10 +1731,9 @@ class AiParserViewModel @Inject constructor(
                     val guestWeighted = memberAtt.filter { it.id.contains("_GUEST_") }.sumOf { it.mealPeriod.weight }
                     val weighted = memberAtt.sumOf { it.mealPeriod.weight }
                     val memberPaidMarket = purchases.filter { it.paidByUid == targetUid }.sumOf { it.totalPrice }
-                    val memberCashPaid = operationsRepository.observeMonthPayments(messId, monthKey).first()
-                        .filter { it.memberUid == targetUid }.sumOf { it.amount }
+                    val memberCashPaid = rangePayments.filter { it.memberUid == targetUid }.sumOf { it.amount }
                     val estMealCost = weighted * mealRate
-                    "[TOOL_RESULT tool=\"analyze_meals\" status=\"success\"] Range $fromStr to $toStr for $memberName: totalWeightedMeals=$weighted (including guestMeals=$guestWeighted; breakfast=$bCount, lunch=$lCount, dinner=$dCount), messTotalMeals=$totalMessWeightedMeals, messMarket=৳${"%.2f".format(totalMarket)}, estMealRate=৳${"%.2f".format(mealRate)}, estMealCost=৳${"%.2f".format(estMealCost)}, memberBazarCredit=৳${"%.2f".format(memberPaidMarket)}, memberCashPaid=৳${"%.2f".format(memberCashPaid)}."
+                    "[TOOL_RESULT tool=\"analyze_meals\" status=\"success\"] Range $normFrom to $normTo for $memberName: totalWeightedMeals=$weighted (including guestMeals=$guestWeighted; breakfast=$bCount, lunch=$lCount, dinner=$dCount), messTotalMeals=$totalMessWeightedMeals, messMarket=৳${"%.2f".format(totalMarket)}, estMealRate=৳${"%.2f".format(mealRate)}, estMealCost=৳${"%.2f".format(estMealCost)}, memberBazarCredit=৳${"%.2f".format(memberPaidMarket)}, memberCashPaid=৳${"%.2f".format(memberCashPaid)}."
                 } else {
                     val perMember = members.filter { it.status == MembershipStatus.ACTIVE }.joinToString("; ") { m ->
                         val w = attendance.filter { it.memberUid == m.uid }.sumOf { it.mealPeriod.weight }
