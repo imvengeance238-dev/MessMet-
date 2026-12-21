@@ -772,8 +772,8 @@ private fun AuthenticatedMainScaffold(
                     val dashState = hotDashState
                     val dashAttVm = sharedAttVm
                     val dashMsgVm = sharedMsgVm
-                    val activeMess = session.activeMess ?: return@composable
-                    DashboardScreen(
+                    val activeMess = session.activeMess
+                    if (activeMess != null) DashboardScreen(
                         mess = activeMess,
                         isAdmin = isAdmin,
                         currentUserUid = userUid,

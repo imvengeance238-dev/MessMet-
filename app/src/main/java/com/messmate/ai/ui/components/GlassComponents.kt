@@ -1,6 +1,13 @@
 package com.messmate.ai.ui.components
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -93,6 +100,8 @@ import com.messmate.ai.data.update.UpdateDownloadState
 import com.messmate.ai.domain.model.AppLanguage
 import com.messmate.ai.domain.model.SyncState
 import com.messmate.ai.ui.theme.LocalGlassPalette
+import com.messmate.ai.ui.theme.GlassPalette
+import android.content.Context
 import com.messmate.ai.ui.theme.LocalReducedMotion
 import com.messmate.ai.ui.theme.LocalStrings
 import java.time.YearMonth
@@ -164,7 +173,7 @@ private class LiquidGlassIndicationNode(
 
 fun Modifier.elasticLiquidTouch(
     enabled: Boolean = true,
-    maxDragDp: Float = 16f,
+    maxDragDp: Float = 8.5f,
     cancelOnScroll: Boolean = true
 ): Modifier = composed {
     if (!enabled || LocalReducedMotion.current) return@composed this
@@ -183,11 +192,11 @@ fun Modifier.elasticLiquidTouch(
     var pivotX by remember { mutableFloatStateOf(0.5f) }
     var pivotY by remember { mutableFloatStateOf(0.5f) }
 
-    val animX by animateFloatAsState(dragX, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.42f, stiffness = 380f), label = "elX")
-    val animY by animateFloatAsState(dragY, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.42f, stiffness = 380f), label = "elY")
-    val animSX by animateFloatAsState(targetScaleX, if (isPressed) spring(stiffness = 2200f) else spring(dampingRatio = 0.38f, stiffness = 360f), label = "elSX")
-    val animSY by animateFloatAsState(targetScaleY, if (isPressed) spring(stiffness = 2200f) else spring(dampingRatio = 0.38f, stiffness = 360f), label = "elSY")
-    val animRot by animateFloatAsState(targetRot, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.44f, stiffness = 380f), label = "elRot")
+    val animX by animateFloatAsState(dragX, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.56f, stiffness = 260f), label = "elX")
+    val animY by animateFloatAsState(dragY, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.56f, stiffness = 260f), label = "elY")
+    val animSX by animateFloatAsState(targetScaleX, if (isPressed) spring(stiffness = 2200f) else spring(dampingRatio = 0.54f, stiffness = 250f), label = "elSX")
+    val animSY by animateFloatAsState(targetScaleY, if (isPressed) spring(stiffness = 2200f) else spring(dampingRatio = 0.54f, stiffness = 250f), label = "elSY")
+    val animRot by animateFloatAsState(targetRot, if (isPressed) spring(stiffness = 2400f) else spring(dampingRatio = 0.64f, stiffness = 330f), label = "elRot")
 
     this
         .onSizeChanged { sizePx = it }
@@ -204,11 +213,11 @@ fun Modifier.elasticLiquidTouch(
 
                 isPressed = true
                 // Corner-aware flatten/squish ("লেপ্টে যাওয়া") even on a quick tap
-                targetScaleX = 1.07f - abs(tapNx) * 0.04f
-                targetScaleY = 0.87f - abs(tapNy) * 0.04f
-                dragX = tapNx * 3.5f
-                dragY = tapNy * 3.5f + 2.5f
-                targetRot = tapNx * 2.8f
+                targetScaleX = 1.045f - abs(tapNx) * 0.015f
+                targetScaleY = 0.935f - abs(tapNy) * 0.016f
+                dragX = tapNx * 1.8f
+                dragY = tapNy * 1.8f + 1.2f
+                targetRot = tapNx * 0.9f
 
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -251,9 +260,9 @@ fun Modifier.elasticLiquidTouch(
                     val ny = (ty / maxPxY).coerceIn(-1f, 1f)
                     dragX = tx
                     dragY = ty
-                    targetScaleX = 1.04f + abs(nx) * 0.12f - abs(ny) * 0.04f
-                    targetScaleY = 0.89f + abs(ny) * 0.14f - abs(nx) * 0.03f
-                    targetRot = (nx * 2.6f) + (tapNx * 1.4f)
+                    targetScaleX = 1.015f + abs(nx) * 0.045f - abs(ny) * 0.015f
+                    targetScaleY = 0.965f + abs(ny) * 0.045f - abs(nx) * 0.012f
+                    targetRot = (nx * 1.0f) + (tapNx * 0.5f)
                 }
             }
         }
@@ -268,6 +277,65 @@ fun Modifier.elasticLiquidTouch(
 }
 
 @Composable
+val LocalTopBarOverlayHeight = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
+enum class GlassLookPreset(
+    val titleEn: String,
+    val titleBn: String,
+    val subtitleEn: String,
+    val subtitleBn: String,
+    val swatchBg: Color,
+    val swatchGlass: Color,
+    val swatchBorder: Color,
+    val cardCornerDp: Float,
+    val borderWidthDp: Float,
+    val showTopSheen: Boolean,
+    val cardPaddingV: Float,
+    val navCornerDp: Float
+) {
+    CLASSIC_NEON(
+        titleEn = "Classic Original",
+        titleBn = "ক্লাসিক (আগের ডিজাইন)",
+        subtitleEn = "Original MessMate Liquid Glass design",
+        subtitleBn = "MessMate-এর মূল ডিফল্ট ডিজাইন",
+        swatchBg = Color(0xFF0A1D24),
+        swatchGlass = Color(0xFF152932),
+        swatchBorder = Color(0xFF2DD4BF),
+        cardCornerDp = 22f,
+        borderWidthDp = 1.0f,
+        showTopSheen = true,
+        cardPaddingV = 15f,
+        navCornerDp = 30f
+    )
+}
+
+object GlassLookStore {
+    private const val PREFS_NAME = "messmate_glass_look"
+    private const val KEY_PRESET = "active_preset"
+
+    var currentPreset by mutableStateOf(GlassLookPreset.CLASSIC_NEON)
+        private set
+
+    private var loaded = false
+
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        currentPreset = GlassLookPreset.CLASSIC_NEON
+    }
+
+    fun set(context: Context, preset: GlassLookPreset) {
+        currentPreset = GlassLookPreset.CLASSIC_NEON
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PRESET, GlassLookPreset.CLASSIC_NEON.name)
+            .apply()
+    }
+}
+
+fun applyGlassLookPreset(base: GlassPalette, preset: GlassLookPreset): GlassPalette = base
+
+@Composable
 fun LiquidGlassBackdrop(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
@@ -278,30 +346,22 @@ fun LiquidGlassBackdrop(
         modifier = modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    colors = listOf(glass.backdropTop, glass.backdropBottom)
-                )
+                Brush.verticalGradient(colors = listOf(glass.backdropTop, glass.backdropBottom))
             )
             .background(
                 Brush.radialGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-                        Color.Transparent
-                    ),
+                    colors = listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f), Color.Transparent),
                     radius = 900f
                 )
             )
     ) {
-        // Ambient refractive light orbs behind transparent Liquid Glass surfaces
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .offset(x = 40.dp, y = (-30).dp)
                 .size(220.dp)
                 .background(
-                    Brush.radialGradient(
-                        listOf(Color(0xFF2DD4BF).copy(alpha = 0.16f), Color.Transparent)
-                    ),
+                    Brush.radialGradient(listOf(Color(0xFF2DD4BF).copy(alpha = 0.16f), Color.Transparent)),
                     CircleShape
                 )
         )
@@ -311,9 +371,7 @@ fun LiquidGlassBackdrop(
                 .offset(x = (-50).dp, y = 40.dp)
                 .size(240.dp)
                 .background(
-                    Brush.radialGradient(
-                        listOf(Color(0xFF38BDF8).copy(alpha = 0.14f), Color.Transparent)
-                    ),
+                    Brush.radialGradient(listOf(Color(0xFF38BDF8).copy(alpha = 0.14f), Color.Transparent)),
                     CircleShape
                 )
         )
@@ -338,10 +396,20 @@ fun LiquidGlassCard(
     val glass = LocalGlassPalette.current
     val reducedMotion = LocalReducedMotion.current
     val haptic = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(20.dp)
+    val activePreset = GlassLookStore.currentPreset
+    val shape = RoundedCornerShape(activePreset.cardCornerDp.dp)
     val bgColor = if (elevated) glass.glassSurfaceElevated else glass.glassSurface
+    val accentCol = MaterialTheme.colorScheme.primary
     val borderBrush = Brush.verticalGradient(
-        colors = listOf(glass.glassBorderTop, glass.glassBorderBottom)
+        colorStops = if (elevated) arrayOf(
+            0.0f to glass.glassBorderTop.copy(alpha = 0.95f),
+            0.4f to accentCol.copy(alpha = 0.30f),
+            1.0f to glass.glassBorderBottom.copy(alpha = 0.72f)
+        ) else arrayOf(
+            0.0f to glass.glassBorderTop.copy(alpha = 0.85f),
+            0.5f to glass.glassBorderTop.copy(alpha = 0.28f),
+            1.0f to glass.glassBorderBottom.copy(alpha = 0.65f)
+        )
     )
 
     val enterAnim = remember(animateEntrance, reducedMotion) {
@@ -352,8 +420,8 @@ fun LiquidGlassCard(
             enterAnim.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = 560,
-                    easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+                    durationMillis = 420,
+                    easing = CubicBezierEasing(0.19f, 1f, 0.22f, 1f)
                 )
             )
         }
@@ -362,8 +430,8 @@ fun LiquidGlassCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (onClick != null && isPressed && !reducedMotion) 0.972f else 1f,
-        animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
+        targetValue = if (onClick != null && isPressed && !reducedMotion) 0.976f else 1f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f),
         label = "cardGlassPress"
     )
     val baseScale = if (onClick != null) pressScale else 1f
@@ -375,16 +443,16 @@ fun LiquidGlassCard(
 
     Surface(
         modifier = animatedModifier
-            .elasticLiquidTouch(enabled = onClick != null && elasticTouch, maxDragDp = 14f)
+            .elasticLiquidTouch(enabled = onClick != null && elasticTouch, maxDragDp = 5.5f)
             .graphicsLayer {
                 clip = true
                 this.shape = shape
                 val p = enterAnim.value
-                val sc = baseScale * (0.935f + 0.065f * p)
+                val sc = baseScale * (0.972f + 0.028f * p)
                 scaleX = sc
                 scaleY = sc
-                translationY = (1f - p) * 54f
-                alpha = 0.38f + 0.62f * p
+                translationY = (1f - p) * 18f
+                alpha = 0.72f + 0.28f * p
             }
             .then(
                 if (onClick != null) {
@@ -401,14 +469,32 @@ fun LiquidGlassCard(
         shape = shape,
         color = bgColor,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, borderBrush),
+        border = BorderStroke(activePreset.borderWidthDp.dp, borderBrush),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            content = content
-        )
+        Box {
+            if (activePreset.showTopSheen) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = if (elevated) 0.28f else 0.14f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+            }
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = activePreset.cardPaddingV.dp),
+                content = content
+            )
+        }
     }
 }
 
@@ -1161,8 +1247,8 @@ fun GlassPillButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.945f else 1f,
-        animationSpec = spring(dampingRatio = 0.52f, stiffness = 540f),
+        targetValue = if (isPressed && enabled) 0.972f else 1f,
+        animationSpec = spring(dampingRatio = 0.70f, stiffness = 520f),
         label = "pillGlassPress"
     )
     val bg = if (primary) {
@@ -1193,7 +1279,7 @@ fun GlassPillButton(
         color = bg,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
-            .elasticLiquidTouch(enabled = enabled, maxDragDp = 16f)
+            .elasticLiquidTouch(enabled = enabled, maxDragDp = 6f)
             .height(42.dp)
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
@@ -1341,44 +1427,83 @@ fun MandatoryUpdateOverlay(
 @Composable
 fun LiquidGlassToastBanner(
     message: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null
 ) {
-    if (message.isNullOrBlank()) return
+    var lastVisibleMessage by remember { mutableStateOf("") }
+    if (!message.isNullOrBlank()) {
+        lastVisibleMessage = message
+    }
+    val visible = !message.isNullOrBlank()
     val glass = LocalGlassPalette.current
     Box(
         modifier = modifier
             .fillMaxSize()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 92.dp),
+            .padding(horizontal = 18.dp, vertical = 96.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = glass.glassSurfaceElevated.copy(alpha = 0.84f),
-            border = BorderStroke(
-                1.dp,
-                Brush.verticalGradient(
-                    listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), glass.glassBorderBottom)
-                )
-            ),
-            shadowElevation = 0.dp
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(animationSpec = tween(220, easing = CubicBezierEasing(0.19f, 1f, 0.22f, 1f))) +
+                scaleIn(
+                    initialScale = 0.84f,
+                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 320f)
+                ) +
+                slideInVertically(
+                    animationSpec = spring(dampingRatio = 0.58f, stiffness = 300f)
+                ) { it / 2 },
+            exit = fadeOut(animationSpec = tween(190, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))) +
+                scaleOut(
+                    targetScale = 0.88f,
+                    animationSpec = tween(200, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))
+                ) +
+                slideOutVertically(
+                    animationSpec = tween(200, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))
+                ) { it / 3 }
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = glass.glassSurfaceElevated.copy(alpha = 0.94f),
+                border = BorderStroke(
+                    1.dp,
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                            glass.glassBorderBottom.copy(alpha = 0.5f)
+                        )
+                    )
+                ),
+                shadowElevation = 14.dp,
+                onClick = { onDismiss?.invoke() }
             ) {
-                Icon(
-                    Icons.Outlined.AutoAwesome,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(
+                    modifier = Modifier.padding(start = 16.dp, end = if (onDismiss != null) 10.dp else 16.dp, top = 11.dp, bottom = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = lastVisibleMessage,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (onDismiss != null) {
+                        Text(
+                            text = "OK",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
             }
         }
     }
