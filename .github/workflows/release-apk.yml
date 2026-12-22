@@ -248,6 +248,10 @@ jobs:
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "$APK_PATH" --clobber
+            # AppUpdateManager.kt reads /releases/latest, so promote explicitly.
+            if [ "${INPUT_PRERELEASE:-false}" != "true" ]; then
+              gh release edit "$RELEASE_TAG" --latest --draft=false --prerelease=false
+            fi
           else
             EXTRA_FLAGS=()
             if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
@@ -255,6 +259,8 @@ jobs:
             fi
             if [ "${INPUT_PRERELEASE:-false}" = "true" ]; then
               EXTRA_FLAGS+=(--prerelease)
+            else
+              EXTRA_FLAGS+=(--latest)
             fi
             HIGHLIGHTS=""
             if [ -f "RELEASE_NOTES.txt" ]; then
