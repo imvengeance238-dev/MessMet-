@@ -5,8 +5,8 @@
   "versionCode": 44,
   "versionName": "2.0.42",
   "source_directory": "MessMate-v2.0.42",
-  "tracked_file_count": 87,
-  "text_file_count": 85,
+  "tracked_file_count": 77,
+  "text_file_count": 75,
   "binary_files": [
     "gradle/wrapper/gradle-wrapper.jar",
     "signing/debug.jks"
@@ -151,12 +151,11 @@
     {
       "file": "bundles/10_BUILD_CI_AND_PROJECT_CONFIG.txt",
       "title_bn": "Gradle, CI/release workflows, project rules ও configuration",
-      "file_count": 17,
+      "file_count": 16,
       "bytes": 53240,
       "paths": [
         ".gitattributes",
         ".github/workflows/android-build.yml",
-        ".github/workflows/flutter-build.yml",
         ".github/workflows/release-apk.yml",
         ".gitignore",
         "README.md",
@@ -171,23 +170,6 @@
         "gradlew.bat",
         "settings.gradle.kts",
         "signing/README.md"
-      ]
-    },
-    {
-      "file": "bundles/11_FLUTTER_OPTIONAL.txt",
-      "title_bn": "Optional Flutter implementation—Kotlin release build-এ ব্যবহৃত হয় না",
-      "file_count": 9,
-      "bytes": 155477,
-      "paths": [
-        "flutter_app/lib/main.dart",
-        "flutter_app/lib/screens/auth_screen.dart",
-        "flutter_app/lib/screens/bills_messages_ai_tabs.dart",
-        "flutter_app/lib/screens/dashboard_tab.dart",
-        "flutter_app/lib/screens/home_shell.dart",
-        "flutter_app/lib/screens/meals_market_tabs.dart",
-        "flutter_app/lib/state/mess_controller.dart",
-        "flutter_app/lib/theme/liquid_glass_theme.dart",
-        "flutter_app/pubspec.yaml"
       ]
     }
   ]

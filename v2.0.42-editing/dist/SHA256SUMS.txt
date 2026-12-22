@@ -1,2 +1,0 @@
-54799b91398ae8cbeb03c3562115900eb412297bf849c5a77e1c7023a09eb305  MessMate-v2.0.42-source-only.zip
-cac6bdba21f531271c353bc89cfb1a6da915d6326b07a41f9b520b2ff4f40edd  MessMate-v2.0.42-editing-pack.zip

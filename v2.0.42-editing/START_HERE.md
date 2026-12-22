@@ -22,7 +22,7 @@ v2.0.42-editing/
 
 ## সবচেয়ে সহজ কাজের নিয়ম
 
-1. **সরাসরি কোড এডিট করতে:** শুধু `MessMate-v2.0.42/` folder ব্যবহার করুন। এর মধ্যে guide/bundle/checksum রাখা হয়নি, তাই এটি clean Android/Flutter repository source।
+1. **সরাসরি কোড এডিট করতে:** শুধু `MessMate-v2.0.42/` folder ব্যবহার করুন। এর মধ্যে guide/bundle/checksum রাখা হয়নি, তাই এটি clean Android repository source।
 2. **ফাইল খুঁজতে:** আগে `FILE_INDEX.md` দেখুন; নির্দিষ্ট screen/function চিনতে `SYMBOL_INDEX.md` ব্যবহার করুন।
 3. **AI-কে ছোট অংশ দিয়ে কাজ করাতে:** `bundles/` থেকে প্রয়োজনীয় `.txt` দিন। প্রতিটি code block-এর exact repository path লেখা আছে।
 4. **একাধিক সম্পর্কিত ফাইল লাগলে:** screen-এর পাশাপাশি নিচের cross-file তালিকা থেকে ViewModel/repository/model-ও দিন।
@@ -46,7 +46,6 @@ v2.0.42-editing/
 | Local Room data / migration | `data/local/entity/Entities.kt`, `dao/Daos.kt`, `MessMateDatabase.kt` | `AppModules.kt`-এ migration; repository ও ViewModel |
 | Offline/background/realtime sync | `data/sync/*`, `MessRealtimeSyncManager.kt` | `SyncManager.kt`, `AndroidManifest.xml`, `NotificationHelper.kt` |
 | In-app update | `data/update/AppUpdateManager.kt`, `AppUpdateWorker.kt` | `MainViewModel.kt`, `app/build.gradle.kts`, release workflow |
-| Optional Flutter version | `flutter_app/**` | Kotlin release-এর notes-এ `(Kotlin Release)` থাকলে এটি build হয় না |
 
 ## গুরুত্বপূর্ণ cross-file সতর্কতা
 
@@ -57,7 +56,6 @@ v2.0.42-editing/
 - **Path ঠিক রাখুন:** package `com.messmate.ai` ও `=== FILE: ... ===`-এর path না বদলানোই নিরাপদ।
 - **Code HTML-escape করবেন না:** Kotlin generic-এর `<` / `>` এবং XML-এর quotation যেন `&lt;`, `&gt;`, `&quot;` হয়ে না যায়।
 - **Duplicate import এড়িয়ে চলুন:** বিশেষ করে একাধিক AI-generated edit merge করার সময়।
-- **Kotlin release marker রাখুন:** `RELEASE_NOTES.txt`-এর প্রথম লাইনে `(Kotlin Release)` না থাকলে release workflow Flutter branch নিতে পারে।
 - **নতুন release দিলে:** আগের release-এর চেয়ে বড় unused `versionCode` ও সামঞ্জস্যপূর্ণ `versionName` দিন এবং release notes heading-ও মিলিয়ে দিন।
 - **Binary text-edit করবেন না:** `gradle/wrapper/gradle-wrapper.jar` ও `signing/debug.jks`। `debug.jks` শুধু permanent development/fallback signing-এর; private production keystore বা password Git-এ দেবেন না।
 
@@ -87,7 +85,6 @@ AI/agent-কে দিলে লিখুন: **“এই bundle-এর exact pa
 | `bundles/08_REPOSITORIES_SYNC_UPDATES_AND_UTIL.txt` | 15 | 149,195 | Repositories, Supabase, sync, notifications, updates ও utilities |
 | `bundles/09_ROOM_DATABASE_DI_AND_TESTS.txt` | 9 | 52,741 | Room database, DataStore, Hilt DI ও unit tests |
 | `bundles/10_BUILD_CI_AND_PROJECT_CONFIG.txt` | 17 | 53,240 | Gradle, CI/release workflows, project rules ও configuration |
-| `bundles/11_FLUTTER_OPTIONAL.txt` | 9 | 155,477 | Optional Flutter implementation—Kotlin release build-এ ব্যবহৃত হয় না |
 
 ## Verified source ও release
 

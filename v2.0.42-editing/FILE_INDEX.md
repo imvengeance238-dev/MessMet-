@@ -134,8 +134,7 @@ Gradle, CI/release workflows, project rules ও configuration
 |---|---:|---:|---|
 | `.gitattributes` | 7 | 198 | Git line-ending ও file attributes |
 | `.github/workflows/android-build.yml` | 150 | 5922 | Push/PR-তে tests, APK builds, artifacts ও apksigner verification |
-| `.github/workflows/flutter-build.yml` | 96 | 3685 | Optional Flutter CI build workflow |
-| `.github/workflows/release-apk.yml` | 379 | 17037 | Signed Kotlin/Flutter APK build ও GitHub Release publish workflow |
+| `.github/workflows/release-apk.yml` | 379 | 17037 | Signed Kotlin APK build ও GitHub Release publish workflow |
 | `.gitignore` | 23 | 375 | Git-এ ignore হওয়ার generated/local files |
 | `README.md` | 25 | 1474 | Project overview ও build requirements |
 | `app/google-services.json` | 29 | 672 | বিদ্যমান Google/Firebase project configuration—অপ্রয়োজনে পরিবর্তন করবেন না |
@@ -149,22 +148,6 @@ Gradle, CI/release workflows, project rules ও configuration
 | `gradlew.bat` | 94 | 2894 | Windows Gradle wrapper script |
 | `settings.gradle.kts` | 24 | 535 | Gradle repositories, plugin management ও included modules |
 | `signing/README.md` | 29 | 1780 | Permanent debug fingerprints ও private release signing setup নির্দেশিকা |
-
-## 11_FLUTTER_OPTIONAL.txt
-
-Optional Flutter implementation—Kotlin release build-এ ব্যবহৃত হয় না
-
-| Path | Lines | Bytes | কোন কাজে এডিট করবেন |
-|---|---:|---:|---|
-| `flutter_app/lib/main.dart` | 104 | 3073 | Optional Flutter app entry point |
-| `flutter_app/lib/screens/auth_screen.dart` | 222 | 11796 | Flutter authentication screen |
-| `flutter_app/lib/screens/bills_messages_ai_tabs.dart` | 813 | 36430 | Flutter bills, messages ও AI tabs |
-| `flutter_app/lib/screens/dashboard_tab.dart` | 348 | 16208 | Flutter dashboard tab |
-| `flutter_app/lib/screens/home_shell.dart` | 385 | 15118 | Flutter navigation/home shell |
-| `flutter_app/lib/screens/meals_market_tabs.dart` | 402 | 18039 | Flutter meals ও market tabs |
-| `flutter_app/lib/state/mess_controller.dart` | 991 | 37250 | Flutter state, backend actions ও calculations controller |
-| `flutter_app/lib/theme/liquid_glass_theme.dart` | 483 | 16079 | Flutter Liquid Glass theme/components |
-| `flutter_app/pubspec.yaml` | 25 | 462 | Flutter package metadata, SDK ও dependencies |
 
 ## Binary files (source ও ZIP-এ exact আছে; text bundle-এ নেই)
 
