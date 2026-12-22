@@ -37,6 +37,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
+    outputs:
+      release-tag: ${{ steps.resolve-tag.outputs.tag }}
+
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g
       KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -314,6 +317,7 @@ jobs:
           if-no-files-found: error
 
       - name: Resolve release tag
+        id: resolve-tag
         env:
           INPUT_TAG: ${{ inputs.tag }}
         shell: bash
@@ -335,6 +339,7 @@ jobs:
             fi
           fi
           echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Resolved release tag: $TAG"
 
       - name: Publish GitHub Release with app-release.apk
@@ -387,3 +392,15 @@ jobs:
       - name: Clean up release keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
+
+  # Instant FCM push to every installed device ("app_updates" topic) as soon
+  # as the APK release above is published. This must be a reusable-workflow
+  # call rather than relying on the `release: published` event: releases
+  # created here with the default GITHUB_TOKEN do not trigger other workflows.
+  notify-app-update:
+    name: Send instant FCM push for the new release
+    needs: release
+    uses: ./.github/workflows/notify_app_update.yml
+    with:
+      tag: ${{ needs.release.outputs.release-tag }}
+    secrets: inherit

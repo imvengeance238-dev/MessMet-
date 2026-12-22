@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.messmate.ai.ui.navigation.MessMateAppRoot
 import com.messmate.ai.ui.theme.MessMateTheme
 import com.messmate.ai.ui.viewmodel.MainViewModel
+import com.google.firebase.messaging.FirebaseMessaging
 import com.messmate.ai.util.NotificationHelper
 import javax.inject.Inject
 import dagger.hilt.android.AndroidEntryPoint
@@ -55,6 +56,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Subscribes this device once to the FCM "app_updates" topic so every new
+     * app release can be pushed instantly (see the notify_app_update GitHub
+     * Actions workflow). The flag is only stored on success, so a failed
+     * subscription is retried on the next launch.
+     */
+    private fun subscribeToAppUpdatesTopicOnce() {
+        val prefs = getSharedPreferences("messmate_fcm_topics", MODE_PRIVATE)
+        if (prefs.getBoolean("subscribed_app_updates", false)) return
+        runCatching {
+            FirebaseMessaging.getInstance()
+                .subscribeToTopic(NotificationHelper.TOPIC_APP_UPDATES)
+                .addOnCompleteListener { task ->
+                    if (task.isSuccessful) {
+                        prefs.edit().putBoolean("subscribed_app_updates", true).apply()
+                    }
+                }
+        }
+    }
+
     private fun enableHighRefreshRate() {
         runCatching {
             val bestMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -76,6 +97,7 @@ class MainActivity : ComponentActivity() {
         enableHighRefreshRate()
         enableEdgeToEdge()
         notificationHelper.ensureChannels()
+        subscribeToAppUpdatesTopicOnce()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {

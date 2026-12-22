@@ -236,12 +236,17 @@ class AccountingEngine @Inject constructor() {
         val displayMealRate = roundMoney(rawMealRate).toDouble()
 
         // Include active members + any member who has activity in this month
+        val expenseAssignedUids = monthExpenses
+            .flatMap { it.assignedMemberUids }
+            .toSet()
+
         val relevantMembers = members.filter { member ->
             member.status == MembershipStatus.ACTIVE ||
                 (weightedMealsByMember[member.uid] ?: 0.0) > 0.0 ||
                 monthPurchases.any { it.paidByUid == member.uid } ||
                 monthPayments.any { it.memberUid == member.uid } ||
-                (rentByMember[member.uid] ?: BigDecimal.ZERO) > BigDecimal.ZERO
+                (rentByMember[member.uid] ?: BigDecimal.ZERO) > BigDecimal.ZERO ||
+                member.uid in expenseAssignedUids
         }
 
         val mealsMapForAllocation = relevantMembers.associate {

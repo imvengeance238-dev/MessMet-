@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -249,7 +250,9 @@ class OperationsRepository @Inject constructor(
             yesterdayRecords.forEach { prev ->
                 val period = runCatching { MealPeriod.valueOf(prev.mealPeriod) }.getOrNull() ?: return@forEach
                 val st = runCatching { AttendanceStatus.valueOf(prev.status) }.getOrNull() ?: return@forEach
-                val memberName = memberDao.getMember(messId, prev.memberUid)?.fullName ?: prev.memberUid
+                val member = memberDao.getMember(messId, prev.memberUid)
+                if (member != null && member.status != MembershipStatus.ACTIVE.name) return@forEach
+                val memberName = member?.fullName ?: prev.memberUid
                 setAttendance(
                     messId = messId,
                     actorUid = actorUid,
@@ -277,6 +280,15 @@ class OperationsRepository @Inject constructor(
         runCatching {
             if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             ensureMonthOpen(messId, dateIso.take(7))
+            val existingPending = mealRequestDao.observeMemberRequests(messId, memberUid).firstOrNull()
+                ?.any {
+                    it.dateIso == dateIso &&
+                        it.mealPeriod == mealPeriod.name &&
+                        it.status == CancellationRequestStatus.PENDING.name
+                } == true
+            if (existingPending) {
+                error("A pending meal cancellation request already exists for ${mealPeriod.displayName} on $dateIso.")
+            }
             val now = System.currentTimeMillis()
             val req = MealCancellationRequest(
                 id = UUID.randomUUID().toString(),
@@ -326,6 +338,9 @@ class OperationsRepository @Inject constructor(
         runCatching {
             if (!OfflineNoticeBus.requireOnline()) error(NetworkUtils.offlineActionMessage(OfflineNoticeBus.isBangla))
             require(decision == CancellationRequestStatus.APPROVED || decision == CancellationRequestStatus.REJECTED || decision == CancellationRequestStatus.CANCELLED)
+            if (request.status != CancellationRequestStatus.PENDING) {
+                error("This request has already been ${request.status.name.lowercase()}.")
+            }
             ensureMonthOpen(request.messId, request.monthKey)
             val now = System.currentTimeMillis()
             val updated = request.copy(
