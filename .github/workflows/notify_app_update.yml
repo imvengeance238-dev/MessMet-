@@ -61,6 +61,8 @@ jobs:
           RELEASE_BODY_EVENT: ${{ github.event.release.body }}
           INPUT_TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # No checkout in this workflow, so tell gh which repo to query.
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           BODY_FILE="$RUNNER_TEMP/release_body.txt"

@@ -1,8 +1,7 @@
 ﻿bundle,path,type,lines,bytes,sha256,editing_purpose_bn
 10_BUILD_CI_AND_PROJECT_CONFIG.txt,.gitattributes,text,7,198,b2d13087cb73d938d7c1365117327c67e1d7c8b41ab19c898c78d697eb1c48e8,Git line-ending ও file attributes
 10_BUILD_CI_AND_PROJECT_CONFIG.txt,.github/workflows/android-build.yml,text,150,5922,bc2c7c3af14e2e473960bc62d472662e757befa174071db05b828c69b63bd276,"Push/PR-তে tests, APK builds, artifacts ও apksigner verification"
-10_BUILD_CI_AND_PROJECT_CONFIG.txt,.github/workflows/flutter-build.yml,text,96,3685,f588e478a63d75a0d36f0f828b05e88c9df0fe9c168ba44604e7394693403e89,Optional Flutter CI build workflow
-10_BUILD_CI_AND_PROJECT_CONFIG.txt,.github/workflows/release-apk.yml,text,379,17037,65f674be675cec371fda05c486d07934d396930e4bab73049fd6e30c1d26eba5,Signed Kotlin/Flutter APK build ও GitHub Release publish workflow
+10_BUILD_CI_AND_PROJECT_CONFIG.txt,.github/workflows/release-apk.yml,text,379,17037,65f674be675cec371fda05c486d07934d396930e4bab73049fd6e30c1d26eba5,Signed Kotlin APK build ও GitHub Release publish workflow
 10_BUILD_CI_AND_PROJECT_CONFIG.txt,.gitignore,text,23,375,4f278e8351652fbf73a4b1e19c097894d3b963cb9d014b049d24694e210be6fc,Git-এ ignore হওয়ার generated/local files
 10_BUILD_CI_AND_PROJECT_CONFIG.txt,README.md,text,25,1474,9772e181d9018665b13ef893318f385f13a7a499381b50e80810ff4f7585f987,Project overview ও build requirements
 01_VERSION_MANIFEST_AND_APP_ENTRY.txt,RELEASE_NOTES.txt,text,5,466,4cf8008012c678ff118259acb54c5a7ff978c1976cbbbbe6720b5ca91b616704,"Release title, highlights এবং Kotlin Release workflow selector"
@@ -68,15 +67,6 @@
 09_ROOM_DATABASE_DI_AND_TESTS.txt,app/src/test/java/com/messmate/ai/RoleManagerTest.kt,text,38,1836,c6d45ee3ffefcad5dc9820b5b4a327050a48b80ca0444726e9b85fe90bf32769,RoleManagerTest—unit test ও regression verification
 10_BUILD_CI_AND_PROJECT_CONFIG.txt,build.gradle.kts,text,9,368,3bf0c6507e4f894171742a1f381626bc5b01fdf2563c4dfee5a9f5c80abff6ad,Root Android/Kotlin/Hilt/KSP plugin declarations
 10_BUILD_CI_AND_PROJECT_CONFIG.txt,firestore.rules,text,70,2061,12ed102a5ba9fc80bbb4962cab1f9682386ce04eb0621cf6ddf4bb5db75b5786,Firestore security rules—বর্তমান backend rules reference
-11_FLUTTER_OPTIONAL.txt,flutter_app/lib/main.dart,text,104,3073,0699d09f840d209e6f62e371ae803bd8ff718569aa82bfd551d2996f92c1736e,Optional Flutter app entry point
-11_FLUTTER_OPTIONAL.txt,flutter_app/lib/screens/auth_screen.dart,text,222,11796,6e64fdbff250a309d8579026775c585dd6e4273b3553f1b10eac6be466590eba,Flutter authentication screen
-11_FLUTTER_OPTIONAL.txt,flutter_app/lib/screens/bills_messages_ai_tabs.dart,text,813,36430,55d236e94c71ce09b3c8d7d13b91fd7b8d54f236fbf18d348e3cca3956f18ed3,"Flutter bills, messages ও AI tabs"
-11_FLUTTER_OPTIONAL.txt,flutter_app/lib/screens/dashboard_tab.dart,text,348,16208,49c57f113aa61ae78d2ccc334e5d6d4282418f8098210e38d88ada02545eed0d,Flutter dashboard tab
-11_FLUTTER_OPTIONAL.txt,flutter_app/lib/screens/home_shell.dart,text,385,15118,9407634a836780e29127337e981b570f2548ab01b44adf998dc64281ec08841a,Flutter navigation/home shell
-11_FLUTTER_OPTIONAL.txt,flutter_app/lib/screens/meals_market_tabs.dart,text,402,18039,f94da6c5e8429272bd16980d046f7d8f5964695ad740cb596f2ce19c74ada73c,Flutter meals ও market tabs
-11_FLUTTER_OPTIONAL.txt,flutter_app/lib/state/mess_controller.dart,text,991,37250,96f02e4c53f8cc8aa1b30d169db81c88d938257f4c20134d13c05d32aaf55e1c,"Flutter state, backend actions ও calculations controller"
-11_FLUTTER_OPTIONAL.txt,flutter_app/lib/theme/liquid_glass_theme.dart,text,483,16079,8e465bd8fa5530e18a3fbea8a915e8b4427c24015b15c7afc42a6756646c2482,Flutter Liquid Glass theme/components
-11_FLUTTER_OPTIONAL.txt,flutter_app/pubspec.yaml,text,25,462,dcd30b691aa9e94a5b1819553f66901555c2f06fdca8fa2af1e8994a0380fb93,"Flutter package metadata, SDK ও dependencies"
 10_BUILD_CI_AND_PROJECT_CONFIG.txt,gradle.properties,text,4,136,678c35a27eeda302d6a960484179d118d08fb1edf05c1b40745bc7aed6e88f03,Gradle JVM ও AndroidX build properties
 10_BUILD_CI_AND_PROJECT_CONFIG.txt,gradle/libs.versions.toml,text,89,5526,031aa2cbec02ac5c3d493e266204a64fa59ec0d82a5582ae2f074b4446165f6c,সব dependency ও plugin-এর central version catalog
 BINARY_SOURCE_ONLY,gradle/wrapper/gradle-wrapper.jar,binary,,43504,498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17,Binary Gradle wrapper runtime—text হিসেবে edit করবেন না
