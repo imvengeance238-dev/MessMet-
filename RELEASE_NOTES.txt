@@ -1,27 +1,15 @@
-MessMate AI v2.0.67 (versionCode 69)
-
-✨ UI & Design Polish
-- Liquid Glass AI Mate Pill: Upgraded the floating AI Mate button on the Dashboard to match the translucent frosted Liquid Glass style of the top header and bottom bar buttons (64% elevated glass surface, specular top-to-bottom rim light border, subtle inner glass sheen, clean zero heavy shadow, and 6dp elastic liquid touch physics).
-- Smooth Glass Presets & Overlay Sync: Included the complete GlassComponents and Reports/AI/Settings screens sync so top-bar overlay spacing, glass look presets, and meal cutoff dialogs stay consistent across the app.
-
-🛠️ Core Logic & Accuracy Fixes
-- AccountingEngine: Inactive members with assigned OtherExpense shares are now preserved in monthly bill calculations so shared expenses are never silently dropped.
-- OperationsRepository:
-  • Prevented duplicate PENDING meal cancellation requests for the same member, date, and meal period.
-  • Guarded meal request review so already-approved or rejected requests cannot be re-processed from stale UI state or concurrent devices.
-  • copyYesterdayAttendance now skips inactive members.
-- DashboardViewModel: Scoped bazar reminder sent status to today's assigned duty member UID to eliminate false-positive reminder states.
-
-🤖 AI Mate Tools & Security
-- add_bazar: Supports MESS_FUND, member name fallback, and pre-validates all items before saving to avoid partial writes.
-- send_meal_off_request: Validates start <= end and adds a 31-day loop safety cap for past-cutoff date ranges.
-- send_message: Locks non-admin members strictly to their own private Admin thread.
-- broadcast_message: Isolates per-member delivery failures and reports accurate sent counts.
-- change_setting: Strictly validates boolean values for reduced_motion and notifications.
-- get_account_summary: Uses AccountingEngine live calculations (meals, gas, rent, and other expenses) so AI Mate matches Dashboard and Bills 100%.
-- analyze_meals: Supports cross-month date ranges and filters cash payments strictly to the requested date window.
-
-🧹 Stability & Code Hygiene
-- Replaced unsafe non-null assertions (!!) in MessMateNavHost with null-safe checks.
-- Fixed @ApplicationContext import, AiChatBubble/AiChatMessageEntity field names (isFailed, createdAt), and stray @Composable annotation on LocalTopBarOverlayHeight.
-- Repository cleanup: Removed unused legacy Dart/Flutter leftovers not referenced by the native Kotlin Android build.
+MessMate AI v2.0.68 (versionCode 70)
+- Liquid Glass AI Mate Pill: Redesigned the floating AI Mate button on the Dashboard to match the translucent frosted Liquid Glass style of the other floating buttons (64% elevated glass opacity, specular top-to-bottom rim light border, subtle inner glass sheen, zero heavy flat shadow, matching 6dp elastic liquid touch physics).
+- Deep Logical Bug Fixes & Stability:
+  1. AccountingEngine: Included inactive members who have assigned OtherExpense shares in relevantMembers so their shares are never dropped from monthly bills.
+  2. OperationsRepository: Prevented duplicate PENDING meal cancellation requests for the same date/meal, guarded against re-reviewing already-resolved requests, and skipped inactive members in copyYesterdayAttendance.
+  3. DashboardViewModel: Matched bazar reminder sent status against today's assigned duty member UID so reminders to other members never show false positives.
+  4. AI Mate Tools (FeatureViewModels):
+     - add_bazar supports MESS_FUND, member name fallback, and pre-validates all items before saving.
+     - send_meal_off_request validates start <= end and adds a 31-day loop cap for past-cutoff ranges.
+     - send_message locks non-admin members to their own private Admin thread.
+     - broadcast_message catches per-member delivery failures and reports accurate sent counts.
+     - change_setting strictly validates boolean values for reduced_motion and notifications.
+     - get_account_summary uses AccountingEngine live calculations (including gas, rent, and other expenses).
+     - analyze_meals supports cross-month date ranges and filters cash payments strictly to the requested date window.
+  5. Compile & Crash Fixes: Removed stray @Composable on LocalTopBarOverlayHeight, added @ApplicationContext and firstOrNull imports, fixed AiChatBubble (isFailed) and AiChatMessageEntity (createdAt) fields, fixed activeMess null-safe guard in MessMateNavHost, and synced GlassComponents + ReportsMessagesAiSettingsScreens.
