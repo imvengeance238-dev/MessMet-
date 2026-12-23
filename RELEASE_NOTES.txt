@@ -1,5 +1,2 @@
-MessMate AI v2.0.67 (versionCode 69)
-- Top Bar Overlap Fix (All Screens): Applied status bar + floating header height padding directly on NavHost (with LocalTopBarOverlayHeight set to 0.dp to prevent double-padding) so every screen's first card sits cleanly below the app name, notification, settings, and profile pills instead of sliding under the status bar.
-- AI Mate Swipe Hint Redesign: Removed the cramped bottom swipe-history banner from beneath the input capsule and replaced it with a sleek frosted Liquid Glass edge-pull pill anchored cleanly at the top-left just below the AI Mate header (animated gentle rightward nudge, tap to open recent chats, quick dismiss button).
-- AI Mate Header Cleanup: Removed the green dot next to "AI Mate" in the chat screen header pill for a cleaner look.
-- Includes all v2.0.66 logic fixes, compile fixes, and the Liquid Glass AI Mate pill button.
+MessMate AI v2.0.69 (versionCode 71)
+- UI Layout Fix: Restored proper top bar inset padding (`statusBars + 58.dp`) on `NavHost` and set `LocalTopBarOverlayHeight` to `0.dp` so Dashboard ("Green Mansion") and all other screens sit cleanly below the floating header pills without overlapping or sliding to the top edge.
