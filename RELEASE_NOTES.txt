@@ -1,15 +1,5 @@
-MessMate AI v2.0.68 (versionCode 70)
-- Liquid Glass AI Mate Pill: Redesigned the floating AI Mate button on the Dashboard to match the translucent frosted Liquid Glass style of the other floating buttons (64% elevated glass opacity, specular top-to-bottom rim light border, subtle inner glass sheen, zero heavy flat shadow, matching 6dp elastic liquid touch physics).
-- Deep Logical Bug Fixes & Stability:
-  1. AccountingEngine: Included inactive members who have assigned OtherExpense shares in relevantMembers so their shares are never dropped from monthly bills.
-  2. OperationsRepository: Prevented duplicate PENDING meal cancellation requests for the same date/meal, guarded against re-reviewing already-resolved requests, and skipped inactive members in copyYesterdayAttendance.
-  3. DashboardViewModel: Matched bazar reminder sent status against today's assigned duty member UID so reminders to other members never show false positives.
-  4. AI Mate Tools (FeatureViewModels):
-     - add_bazar supports MESS_FUND, member name fallback, and pre-validates all items before saving.
-     - send_meal_off_request validates start <= end and adds a 31-day loop cap for past-cutoff ranges.
-     - send_message locks non-admin members to their own private Admin thread.
-     - broadcast_message catches per-member delivery failures and reports accurate sent counts.
-     - change_setting strictly validates boolean values for reduced_motion and notifications.
-     - get_account_summary uses AccountingEngine live calculations (including gas, rent, and other expenses).
-     - analyze_meals supports cross-month date ranges and filters cash payments strictly to the requested date window.
-  5. Compile & Crash Fixes: Removed stray @Composable on LocalTopBarOverlayHeight, added @ApplicationContext and firstOrNull imports, fixed AiChatBubble (isFailed) and AiChatMessageEntity (createdAt) fields, fixed activeMess null-safe guard in MessMateNavHost, and synced GlassComponents + ReportsMessagesAiSettingsScreens.
+MessMate AI v2.0.67 (versionCode 69)
+- Top Bar Overlap Fix (All Screens): Applied status bar + floating header height padding directly on NavHost (with LocalTopBarOverlayHeight set to 0.dp to prevent double-padding) so every screen's first card sits cleanly below the app name, notification, settings, and profile pills instead of sliding under the status bar.
+- AI Mate Swipe Hint Redesign: Removed the cramped bottom swipe-history banner from beneath the input capsule and replaced it with a sleek frosted Liquid Glass edge-pull pill anchored cleanly at the top-left just below the AI Mate header (animated gentle rightward nudge, tap to open recent chats, quick dismiss button).
+- AI Mate Header Cleanup: Removed the green dot next to "AI Mate" in the chat screen header pill for a cleaner look.
+- Includes all v2.0.66 logic fixes, compile fixes, and the Liquid Glass AI Mate pill button.

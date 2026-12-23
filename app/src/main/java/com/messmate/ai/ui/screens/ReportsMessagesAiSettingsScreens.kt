@@ -2216,34 +2216,7 @@ fun AiCommandParserScreen(
                 }
             }
 
-            if (!hasSeenAiSwipeHint) {
-                val hintInf = rememberInfiniteTransition(label = "swipe_hint")
-                val slideDp by hintInf.animateFloat(
-                    initialValue = 0f,
-                    targetValue = 28f,
-                    animationSpec = infiniteRepeatable(animation = tween(950, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
-                    label = "swipe_dx"
-                )
-                Surface(
-                    onClick = { onMarkAiSwipeHintSeen() },
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(modifier = Modifier.width(48.dp), contentAlignment = Alignment.CenterStart) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.offset(x = slideDp.dp).size(20.dp))
-                        }
-                        Text("চ্যাট হিস্ট্রি দেখতে বাম থেকে ডানে সোয়াইপ করুন", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Text("বুঝেছি", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
+
 
             // Bottom Morphing Liquid Capsule -> Bouncy Collapse & Side-Ball Tuck + Dynamic Height Tracking
         }
@@ -2349,7 +2322,84 @@ fun AiCommandParserScreen(
 
 
         // Truly floating Liquid Glass top header (menu, AI title, new chat pill float OVER scrolling messages)
-        Row(
+if (!hasSeenAiSwipeHint) {
+                val hintInf = rememberInfiniteTransition(label = "swipe_hint_edge")
+                val nudgeDp by hintInf.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 8f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(850, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "swipe_edge_dx"
+                )
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .padding(top = 66.dp, start = 0.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(4.dp)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f))
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Surface(
+                        onClick = {
+                            onMarkAiSwipeHintSeen()
+                            scope.launch { drawerState.open() }
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = glass.glassSurfaceElevated.copy(alpha = 0.72f),
+                        border = BorderStroke(
+                            1.dp,
+                            Brush.verticalGradient(
+                                listOf(
+                                    glass.glassBorderTop.copy(alpha = 0.82f),
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                )
+                            )
+                        ),
+                        modifier = Modifier.offset(x = nudgeDp.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Outlined.ArrowForward,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "সাম্প্রতিক চ্যাট",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            IconButton(
+                                onClick = { onMarkAiSwipeHintSeen() },
+                                modifier = Modifier.size(18.dp)
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Close,
+                                    contentDescription = "Dismiss",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+                    Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
@@ -2396,18 +2446,7 @@ fun AiCommandParserScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     BanglaAiLogo(size = 26.dp)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text("AI Mate", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(glass.positive)
-                        )
-                    }
+                    Text("AI Mate", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 }
             }
 

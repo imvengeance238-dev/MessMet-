@@ -735,12 +735,13 @@ private fun AuthenticatedMainScaffold(
                 } else {
                     0.dp
                 }
-                CompositionLocalProvider(LocalTopBarOverlayHeight provides topBarOverlayHeight) {
+                CompositionLocalProvider(LocalTopBarOverlayHeight provides 0.dp) {
                 NavHost(
                     navController = navController,
                     startDestination = "dashboard",
                     modifier = Modifier
                         .fillMaxSize()
+                        .padding(top = topBarOverlayHeight)
                         .nestedScroll(blockFlingRefreshConnection)
                         .graphicsLayer {
                             translationY = if (rubberStretch > 0.001f) rubberStretch * 20f else 0f
