@@ -752,11 +752,15 @@ class AiParserViewModel @Inject constructor(
     }
 
     fun startNewChat() {
+        activeChatJob?.cancel()
+        activeChatJob = null
         apiHistory.clear()
         _uiState.value = BanglaAiUiState(sessionId = UUID.randomUUID().toString())
     }
 
     fun loadSession(sessionId: String) {
+        activeChatJob?.cancel()
+        activeChatJob = null
         viewModelScope.launch {
             val saved = aiChatDao.getMessagesForSession(sessionId)
             apiHistory.clear()
@@ -780,6 +784,10 @@ class AiParserViewModel @Inject constructor(
     }
 
     fun deleteSession(sessionId: String) {
+        if (_uiState.value.sessionId == sessionId) {
+            activeChatJob?.cancel()
+            activeChatJob = null
+        }
         viewModelScope.launch {
             aiChatDao.deleteMessagesForSession(sessionId)
             aiChatDao.deleteSession(sessionId)

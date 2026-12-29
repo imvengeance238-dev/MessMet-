@@ -1,4 +1,4 @@
-MessMate AI v2.0.70
-- Updated the Bengali User Manual to reflect the latest Liquid Glass UI, AI Mate capsule & Cloud History sidebar, per-meal cutoff times, WhatsApp-style chat, and bKash/Nagad receipt features.
-- Fixed Spotlight App Tour Guide highlight boxes: validated viewport visibility, eliminated (0,0) fly-in glitch, and measured real banner height so the guide card never overlaps the highlighted target.
-- Refined tour step descriptions to match current screens, navigation shortcuts, and per-meal cutoff rules (Breakfast 7:00 AM, Lunch 7:00 AM, Dinner 5:00 PM).
+MessMate AI v2.0.71
+- Upgraded Dark & Light Glass palettes to a refined, non-neon Architectural Sapphire-Slate / Pearl Studio theme with true translucent 3D clear glass surfaces and specular bevel highlights.
+- Enhanced GlassPillButton with multi-layer 3D clear glass shading and elastic liquid tap spring response.
+- Hardened AI Mate session lifecycle against race conditions: cleanly cancels stale in-flight jobs when switching chats, creating a new chat, or deleting the active chat from the sidebar so late replies never leak into another chat.
