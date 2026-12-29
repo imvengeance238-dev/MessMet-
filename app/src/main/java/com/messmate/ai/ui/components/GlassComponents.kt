@@ -68,6 +68,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
+import kotlin.math.roundToInt
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -1021,8 +1028,8 @@ fun SpotlightAppTourOverlay(
             TourStep(
                 "tour_live_balance", "dashboard", Icons.Outlined.AccountBalanceWallet,
                 "${baseNum + 2}. Live Balance & Requests", "${baseNum + 2}. চলতি ব্যালেন্স ও রিকোয়েস্ট",
-                "Track your live Paid + Market Credit vs. Est. Bill right on Home, plus 1-tap Meal Request (with Cutoff warning) or Admin approval.",
-                "হোমেই আপনার মোট জমা (ক্যাশ+বাজার) বনাম সম্ভাব্য বিল দেখুন, সাথে কাট-অফ টাইমসহ ১-ট্যাপ মিল রিকোয়েস্ট ও অ্যাপ্রুভাল।"
+                "Track live Paid + Market Credit vs. Est. Bill on Home, plus 1-tap Meal Request with per-meal cutoff status and AI Mate floating capsule.",
+                "হোমেই মোট জমা (ক্যাশ+বাজার) বনাম সম্ভাব্য বিল দেখুন, সাথে প্রতিটি বেলার কাট-অফ স্ট্যাটাসসহ ১-ট্যাপ মিল রিকোয়েস্ট ও ভাসমান AI Mate বাটন।"
             ),
             TourStep(
                 "tour_bazar_roster", "dashboard", Icons.Outlined.ShoppingCart,
@@ -1063,8 +1070,8 @@ fun SpotlightAppTourOverlay(
             TourStep(
                 "tour_settings", "dashboard", Icons.Outlined.Settings,
                 "${baseNum + 9}. Settings, Cutoff & Payment", "${baseNum + 9}. সেটিংস, কাট-অফ ও পেমেন্ট নম্বর",
-                "Set Meal Cutoff hour, Admin bKash/Nagad number, switch language/theme, or transfer Admin role.",
-                "মিল কাট-অফ সময়, অ্যাডমিন বিকাশ/নগদ নম্বর, ভাষা/থিম ও অ্যাডমিন হ্যান্ডওভার এখান থেকে সেট করুন।"
+                "Set per-meal Cutoff times (Breakfast 7:00 AM, Lunch 7:00 AM, Dinner 5:00 PM), Admin bKash/Nagad number, language/theme, or replay this guide.",
+                "সকাল/দুপুর/রাতের আলাদা কাট-অফ সময় (ডিফল্ট ৭টা/৭টা/৫টা), বিকাশ/নগদ নম্বর, ভাষা/থিম, অ্যাডমিন হ্যান্ডওভার ও গাইড রিপ্লে এখান থেকে পাবেন।"
             )
         )
     }
@@ -1076,34 +1083,79 @@ fun SpotlightAppTourOverlay(
         onStepChanged(step.route, step.targetKey)
     }
 
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val density = LocalDensity.current
+    val screenWidthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
+    val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val statusTopPx = WindowInsets.statusBars.getTop(density).toFloat()
+    val navBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
+    val padPx = with(density) { 8.dp.toPx() }
+    val gapPx = with(density) { 14.dp.toPx() }
+    val sideMarginPx = with(density) { 12.dp.toPx() }
+    val cornerPx = with(density) { 18.dp.toPx() }
+
     val rawRect = targets[step.targetKey]
-    val hasRect = rawRect != null && !rawRect.isEmpty
+    val hasRect = rawRect != null &&
+        !rawRect.isEmpty &&
+        rawRect.width > 6f &&
+        rawRect.height > 6f &&
+        rawRect.bottom > statusTopPx * 0.25f &&
+        rawRect.top < screenHeightPx &&
+        rawRect.right > 0f &&
+        rawRect.left < screenWidthPx
+
+    var hadRectBefore by remember { mutableStateOf(false) }
+    var cardHeightPx by remember { mutableIntStateOf(with(density) { 210.dp.roundToPx() }) }
+    LaunchedEffect(hasRect) {
+        hadRectBefore = hasRect
+    }
+
+    val targetSpec = if (!hadRectBefore && hasRect) {
+        snap<Float>()
+    } else {
+        spring(dampingRatio = 0.84f, stiffness = 360f)
+    }
+
     val animLeft by animateFloatAsState(
-        targetValue = rawRect?.left ?: 0f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 340f),
+        targetValue = if (hasRect) rawRect!!.left else 0f,
+        animationSpec = targetSpec,
         label = "spotLeft"
     )
     val animTop by animateFloatAsState(
-        targetValue = rawRect?.top ?: 0f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 340f),
+        targetValue = if (hasRect) rawRect!!.top else 0f,
+        animationSpec = targetSpec,
         label = "spotTop"
     )
     val animWidth by animateFloatAsState(
-        targetValue = rawRect?.width ?: 0f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 340f),
+        targetValue = if (hasRect) rawRect!!.width else 0f,
+        animationSpec = targetSpec,
         label = "spotWidth"
     )
     val animHeight by animateFloatAsState(
-        targetValue = rawRect?.height ?: 0f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 340f),
+        targetValue = if (hasRect) rawRect!!.height else 0f,
+        animationSpec = targetSpec,
         label = "spotHeight"
     )
 
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val density = LocalDensity.current
-    val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
-    val padPx = with(density) { 8.dp.toPx() }
-    val cornerPx = with(density) { 18.dp.toPx() }
+    // Compute exact non-overlapping vertical slot in root window coordinates
+    val safeTopY = statusTopPx + sideMarginPx
+    val safeBottomY = (screenHeightPx - navBottomPx - sideMarginPx).coerceAtLeast(safeTopY + 120f)
+    val spotTop = (animTop - padPx).coerceIn(0f, screenHeightPx)
+    val spotBottom = (animTop + animHeight + padPx).coerceIn(spotTop, screenHeightPx)
+    val cardH = cardHeightPx.toFloat().coerceAtLeast(120f)
+
+    val cardTopY = if (!hasRect) {
+        ((safeTopY + safeBottomY - cardH) / 2f).coerceIn(safeTopY, (safeBottomY - cardH).coerceAtLeast(safeTopY))
+    } else {
+        val spaceBelow = safeBottomY - (spotBottom + gapPx)
+        val spaceAbove = (spotTop - gapPx) - safeTopY
+        when {
+            spaceBelow >= cardH -> spotBottom + gapPx
+            spaceAbove >= cardH -> spotTop - gapPx - cardH
+            spaceBelow >= spaceAbove -> (spotBottom + gapPx).coerceAtMost((safeBottomY - cardH).coerceAtLeast(safeTopY))
+            else -> safeTopY.coerceAtMost((spotTop - gapPx - cardH).coerceAtLeast(safeTopY))
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -1119,18 +1171,25 @@ fun SpotlightAppTourOverlay(
                 .fillMaxSize()
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
         ) {
-            drawRect(Color.Black.copy(alpha = 0.74f))
+            drawRect(Color.Black.copy(alpha = 0.72f))
             if (hasRect && animWidth > 4f && animHeight > 4f) {
-                val left = (animLeft - padPx).coerceAtLeast(0f)
-                val top = (animTop - padPx).coerceAtLeast(0f)
-                val w = animWidth + padPx * 2
-                val h = animHeight + padPx * 2
+                val left = (animLeft - padPx).coerceAtLeast(4f)
+                val top = (animTop - padPx).coerceAtLeast(4f)
+                val w = (animWidth + padPx * 2).coerceAtMost(size.width - left - 4f).coerceAtLeast(12f)
+                val h = (animHeight + padPx * 2).coerceAtMost(size.height - top - 4f).coerceAtLeast(12f)
                 drawRoundRect(
                     color = Color.Transparent,
                     topLeft = Offset(left, top),
                     size = Size(w, h),
                     cornerRadius = CornerRadius(cornerPx, cornerPx),
                     blendMode = BlendMode.Clear
+                )
+                drawRoundRect(
+                    color = primaryColor.copy(alpha = 0.28f),
+                    topLeft = Offset(left - 3.dp.toPx(), top - 3.dp.toPx()),
+                    size = Size(w + 6.dp.toPx(), h + 6.dp.toPx()),
+                    cornerRadius = CornerRadius(cornerPx + 3.dp.toPx(), cornerPx + 3.dp.toPx()),
+                    style = Stroke(width = 4.dp.toPx())
                 )
                 drawRoundRect(
                     color = primaryColor,
@@ -1142,25 +1201,14 @@ fun SpotlightAppTourOverlay(
             }
         }
 
-        val placeAbove = hasRect && animTop > screenHeightPx * 0.50f
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .offset { IntOffset(0, cardTopY.roundToInt()) }
+                .onSizeChanged { sz -> if (sz.height > 0 && sz.height != cardHeightPx) cardHeightPx = sz.height }
         ) {
-            val cardModifier = if (!hasRect) {
-                Modifier.align(Alignment.Center).fillMaxWidth()
-            } else if (placeAbove) {
-                val bottomPadDp = with(density) { (screenHeightPx - animTop + 22.dp.toPx()).coerceIn(16f, screenHeightPx * 0.45f).toDp() }
-                Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPadDp).fillMaxWidth()
-            } else {
-                val topPadDp = with(density) { (animTop + animHeight + 18.dp.toPx()).coerceIn(16f, screenHeightPx * 0.55f).toDp() }
-                Modifier.align(Alignment.TopCenter).padding(top = topPadDp).fillMaxWidth()
-            }
-
-            LiquidGlassCard(elevated = true, animateSize = true, animateEntrance = false, modifier = cardModifier) {
+            LiquidGlassCard(elevated = true, animateSize = false, animateEntrance = false, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

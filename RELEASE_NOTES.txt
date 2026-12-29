@@ -1,2 +1,4 @@
-MessMate AI v2.0.69 (versionCode 71)
-- UI Layout Fix: Restored proper top bar inset padding (`statusBars + 58.dp`) on `NavHost` and set `LocalTopBarOverlayHeight` to `0.dp` so Dashboard ("Green Mansion") and all other screens sit cleanly below the floating header pills without overlapping or sliding to the top edge.
+MessMate AI v2.0.70
+- Updated the Bengali User Manual to reflect the latest Liquid Glass UI, AI Mate capsule & Cloud History sidebar, per-meal cutoff times, WhatsApp-style chat, and bKash/Nagad receipt features.
+- Fixed Spotlight App Tour Guide highlight boxes: validated viewport visibility, eliminated (0,0) fly-in glitch, and measured real banner height so the guide card never overlaps the highlighted target.
+- Refined tour step descriptions to match current screens, navigation shortcuts, and per-meal cutoff rules (Breakfast 7:00 AM, Lunch 7:00 AM, Dinner 5:00 PM).
