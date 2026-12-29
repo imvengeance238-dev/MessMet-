@@ -1,4 +1,4 @@
-MessMate AI v2.0.71
-- Upgraded Dark & Light Glass palettes to a refined, non-neon Architectural Sapphire-Slate / Pearl Studio theme with true translucent 3D clear glass surfaces and specular bevel highlights.
-- Enhanced GlassPillButton with multi-layer 3D clear glass shading and elastic liquid tap spring response.
-- Hardened AI Mate session lifecycle against race conditions: cleanly cancels stale in-flight jobs when switching chats, creating a new chat, or deleting the active chat from the sidebar so late replies never leak into another chat.
+MessMate AI v2.0.72
+- Restored the exact original MessMate UI theme and GlassPillButton styling (reverted v2.0.71 visual theme changes on Android only).
+- Kept all AI Mate session lifecycle and race-condition fixes, updated User Manual, and Spotlight App Tour Guide fixes.
+- Fixed the floating top header bar across Home and all other screens by removing the hard NavHost top clipping padding and applying LocalTopBarOverlayHeight cleanly inside screen contentPadding, keeping every screen at its normal resting position with smooth edge-to-edge scrolling underneath the floating pills.

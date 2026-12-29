@@ -19,6 +19,7 @@ import com.messmate.ai.ui.components.EmptyStateGlass
 import com.messmate.ai.ui.components.GlassModalDialog
 import com.messmate.ai.ui.components.GlassPillButton
 import com.messmate.ai.ui.components.LiquidGlassCard
+import com.messmate.ai.ui.components.LocalTopBarOverlayHeight
 import com.messmate.ai.ui.components.ReadOnlyArchiveBanner
 import com.messmate.ai.ui.components.isCurrentMonth
 import com.messmate.ai.ui.theme.LocalGlassPalette
@@ -176,7 +177,7 @@ fun AttendanceScreen(
                         .eachCount()
                 }
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 116.dp),
+                    contentPadding = PaddingValues(top = LocalTopBarOverlayHeight.current + 8.dp, bottom = 116.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(members, key = { it.uid }) { member ->
@@ -263,7 +264,7 @@ fun AttendanceScreen(
                 )
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 116.dp),
+                    contentPadding = PaddingValues(top = LocalTopBarOverlayHeight.current + 8.dp, bottom = 116.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(visibleRequests, key = { it.id }) { req ->

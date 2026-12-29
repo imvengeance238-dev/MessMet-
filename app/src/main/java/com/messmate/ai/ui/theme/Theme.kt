@@ -27,24 +27,24 @@ data class GlassPalette(
 )
 
 private val LightGlassPalette = GlassPalette(
-    glassSurface = Color(0x7AFFFFFF),
-    glassSurfaceElevated = Color(0xB8FFFFFF),
-    glassBorderTop = Color(0xF5FFFFFF),
-    glassBorderBottom = Color(0x26475569),
-    backdropTop = Color(0xFFF1F4FA),
-    backdropBottom = Color(0xFFDDE5F2),
-    positive = Color(0xFF0D9488),
+    glassSurface = Color(0xCCFFFFFF),
+    glassSurfaceElevated = Color(0xF2FFFFFF),
+    glassBorderTop = Color(0xFFFFFFFF),
+    glassBorderBottom = Color(0x2E64748B),
+    backdropTop = Color(0xFFF3F5F9),
+    backdropBottom = Color(0xFFE7ECF4),
+    positive = Color(0xFF0F766E),
     warning = Color(0xFFB45309),
-    negative = Color(0xFFE11D48)
+    negative = Color(0xFFBE123C)
 )
 
 private val DarkGlassPalette = GlassPalette(
-    glassSurface = Color(0x1CFFFFFF),
-    glassSurfaceElevated = Color(0x2BFFFFFF),
-    glassBorderTop = Color(0x52FFFFFF),
-    glassBorderBottom = Color(0x18FFFFFF),
-    backdropTop = Color(0xFF111726),
-    backdropBottom = Color(0xFF1A2236),
+    glassSurface = Color(0xB319202B),
+    glassSurfaceElevated = Color(0xD9202938),
+    glassBorderTop = Color(0x33FFFFFF),
+    glassBorderBottom = Color(0x1494A3B8),
+    backdropTop = Color(0xFF0B0E14),
+    backdropBottom = Color(0xFF131822),
     positive = Color(0xFF34D399),
     warning = Color(0xFFFBBF24),
     negative = Color(0xFFFB7185)

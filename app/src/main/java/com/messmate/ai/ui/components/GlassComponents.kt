@@ -1294,31 +1294,24 @@ fun GlassPillButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.945f else 1f,
-        animationSpec = spring(dampingRatio = 0.58f, stiffness = 460f),
+        targetValue = if (isPressed && enabled) 0.972f else 1f,
+        animationSpec = spring(dampingRatio = 0.70f, stiffness = 520f),
         label = "pillGlassPress"
     )
-    val bgTop = if (primary) {
-        MaterialTheme.colorScheme.primary.copy(alpha = if (!enabled) 0.10f else if (isPressed) 0.42f else 0.30f)
+    val bg = if (primary) {
+        MaterialTheme.colorScheme.primary.copy(alpha = if (!enabled) 0.08f else if (isPressed) 0.34f else 0.22f)
     } else {
-        Color.White.copy(alpha = if (!enabled) 0.06f else if (isPressed) 0.26f else 0.16f)
+        glass.glassSurfaceElevated.copy(alpha = if (!enabled) 0.45f else if (isPressed) 0.96f else 0.85f)
     }
-    val bgBottom = if (primary) {
-        MaterialTheme.colorScheme.primary.copy(alpha = if (!enabled) 0.05f else if (isPressed) 0.24f else 0.16f)
+    val borderColor = if (primary) {
+        MaterialTheme.colorScheme.primary.copy(alpha = if (!enabled) 0.2f else if (isPressed) 0.85f else 0.55f)
     } else {
-        glass.glassSurface.copy(alpha = if (!enabled) 0.08f else if (isPressed) 0.32f else 0.18f)
+        if (isPressed && enabled) Color.White.copy(alpha = 0.5f) else glass.glassBorderTop
     }
-    val borderBrush = Brush.verticalGradient(
-        listOf(
-            Color.White.copy(alpha = if (!enabled) 0.18f else if (isPressed) 0.72f else 0.48f),
-            if (primary) MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 0.42f else 0.15f)
-            else Color.White.copy(alpha = if (enabled) 0.12f else 0.06f)
-        )
-    )
     val textColor = if (primary) {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f)
+        MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.45f)
     } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.96f else 0.45f)
+        MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f)
     }
 
     Surface(
@@ -1329,17 +1322,14 @@ fun GlassPillButton(
             }
         },
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(16.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, borderBrush),
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
-            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-            .elasticLiquidTouch(enabled = enabled, maxDragDp = 7f)
-            .height(44.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Brush.verticalGradient(listOf(bgTop, bgBottom)))
+            .elasticLiquidTouch(enabled = enabled, maxDragDp = 6f)
+            .height(42.dp)
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
