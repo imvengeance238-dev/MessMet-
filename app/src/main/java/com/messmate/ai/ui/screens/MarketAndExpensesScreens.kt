@@ -1,5 +1,7 @@
 package com.messmate.ai.ui.screens
 
+import com.messmate.ai.ui.components.LocalTopBarOverlayHeight
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -54,7 +56,7 @@ fun MarketScreen(
     }
     val totalMarket = remember(filtered) { filtered.sumOf { it.totalPrice } }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = LocalTopBarOverlayHeight.current + 12.dp, end = 16.dp, bottom = 16.dp)) {
         if (feedback != null) {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -315,7 +317,7 @@ fun ExpensesScreen(
     var showExpenseDialog by remember { mutableStateOf(false) }
     val canEditMonth = isCurrentMonth(monthKey)
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = LocalTopBarOverlayHeight.current + 12.dp, end = 16.dp, bottom = 16.dp)) {
         if (feedback != null) {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

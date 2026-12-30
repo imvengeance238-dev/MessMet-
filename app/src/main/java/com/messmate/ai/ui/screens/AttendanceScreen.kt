@@ -63,7 +63,7 @@ fun AttendanceScreen(
     val todayIso = remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
     val isPastCutoffToday = selectedDateIso == todayIso && LocalTime.now().hour >= mealCutoffHour
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, top = LocalTopBarOverlayHeight.current + 12.dp, end = 16.dp, bottom = 0.dp)) {
         if (feedback != null) {
             LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -177,7 +177,7 @@ fun AttendanceScreen(
                         .eachCount()
                 }
                 LazyColumn(
-                    contentPadding = PaddingValues(top = LocalTopBarOverlayHeight.current + 8.dp, bottom = 116.dp),
+                    contentPadding = PaddingValues(bottom = 116.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(members, key = { it.uid }) { member ->
@@ -264,7 +264,7 @@ fun AttendanceScreen(
                 )
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(top = LocalTopBarOverlayHeight.current + 8.dp, bottom = 116.dp),
+                    contentPadding = PaddingValues(bottom = 116.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(visibleRequests, key = { it.id }) { req ->

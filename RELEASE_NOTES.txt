@@ -1,4 +1,3 @@
-MessMate AI v2.0.72
-- Restored the exact original MessMate UI theme and GlassPillButton styling (reverted v2.0.71 visual theme changes on Android only).
-- Kept all AI Mate session lifecycle and race-condition fixes, updated User Manual, and Spotlight App Tour Guide fixes.
-- Fixed the floating top header bar across Home and all other screens by removing the hard NavHost top clipping padding and applying LocalTopBarOverlayHeight cleanly inside screen contentPadding, keeping every screen at its normal resting position with smooth edge-to-edge scrolling underneath the floating pills.
+MessMate AI v2.0.73
+- Applied LocalTopBarOverlayHeight top inset cleanly to every remaining screen (AttendanceScreen, MarketScreen, ExpensesScreen, MemberDirectoryScreen, MemberDetailsScreen, PaymentsScreen, MonthlyBillsScreen, and ProfileScreen) so no screen jumps under the status bar or floating top header pills.
+- Fixed AttendanceScreen so its top header/tabs sit at the exact normal resting position while list content scrolls smoothly underneath the floating pills.
