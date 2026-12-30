@@ -1,3 +1,4 @@
-MessMate AI v2.0.73
-- Applied LocalTopBarOverlayHeight top inset cleanly to every remaining screen (AttendanceScreen, MarketScreen, ExpensesScreen, MemberDirectoryScreen, MemberDetailsScreen, PaymentsScreen, MonthlyBillsScreen, and ProfileScreen) so no screen jumps under the status bar or floating top header pills.
-- Fixed AttendanceScreen so its top header/tabs sit at the exact normal resting position while list content scrolls smoothly underneath the floating pills.
+MessMate AI v2.0.74
+- Added Android system Share Sheet support (ACTION_SEND for images, PDFs, text, and general files) so MessMate appears directly inside File Manager and Gallery Share menus.
+- Added Incoming Share Chooser allowing users to send shared files either to Chat (Admin picks a member; Member routes straight to Admin) or directly to AI Mate.
+- Kept exact original UI theme, v2.0.73 floating top-bar fixes across all screens, and zero image compression for full AI and receipt detail fidelity.

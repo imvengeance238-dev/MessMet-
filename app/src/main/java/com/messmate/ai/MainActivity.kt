@@ -1,6 +1,11 @@
 package com.messmate.ai
 
 import android.Manifest
+import android.app.AlertDialog
+import android.provider.OpenableColumns
+import com.messmate.ai.util.IncomingSharePayload
+import com.messmate.ai.util.ShareDestination
+import com.messmate.ai.util.ShareInboxHolder
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -94,6 +99,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIncomingShareIntent(intent)
         enableHighRefreshRate()
         enableEdgeToEdge()
         notificationHelper.ensureChannels()
@@ -120,5 +126,56 @@ class MainActivity : ComponentActivity() {
                 MessMateAppRoot(mainViewModel = mainViewModel)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingShareIntent(intent)
+    }
+
+    private fun handleIncomingShareIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val mime = intent.type ?: "*/*"
+        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+        @Suppress("DEPRECATION")
+        val streamUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        if (streamUri == null && sharedText.isNullOrBlank()) return
+        val displayName = streamUri?.let { resolveDisplayName(it) } ?: "Shared text"
+        ShareInboxHolder.submitIncoming(
+            IncomingSharePayload(
+                uri = streamUri,
+                mimeType = mime,
+                text = sharedText,
+                displayName = displayName
+            )
+        )
+        runCatching {
+            AlertDialog.Builder(this)
+                .setTitle("Share to MessMate")
+                .setMessage(displayName)
+                .setPositiveButton("AI Mate") { _, _ ->
+                    ShareInboxHolder.selectDestination(ShareDestination.AI_CHAT)
+                }
+                .setNegativeButton("Chat (মেসেজ)") { _, _ ->
+                    ShareInboxHolder.selectDestination(ShareDestination.CHAT)
+                }
+                .setNeutralButton("Cancel") { _, _ ->
+                    ShareInboxHolder.clear()
+                }
+                .show()
+        }
+    }
+
+    private fun resolveDisplayName(uri: Uri): String {
+        return runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment ?: "Shared file"
     }
 }
